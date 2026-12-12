@@ -1,0 +1,6 @@
+{
+"name":"linea-degenerada",
+"template":{"id":"linea-degenerada","layers":[{"id":"a","items":[{"type":"line","x1":20,"y1":30,"x2":20,"y2":30,"lw":1},{"type":"line","x1":46,"y1":30,"x2":46,"y2":30,"lw":2},{"type":"line","x1":72,"y1":30,"x2":72,"y2":30,"lw":3},{"type":"line","x1":98,"y1":30,"x2":98,"y2":30,"lw":4},{"type":"line","x1":124,"y1":30,"x2":124,"y2":30,"lw":7},{"type":"line","x1":150,"y1":30,"x2":150,"y2":30,"lw":12},{"type":"line","x1":20,"y1":60,"x2":20,"y2":60,"lw":0},{"type":"line","x1":20,"y1":80,"x2":150,"y2":80,"lw":0},{"type":"pixels","pts":[[20,100],[22,100],[0,0],[171,319],[200,10]],"color":"#FF0000"}]}]},
+"steps":[
+{"frame":{"w":172,"h":320,"rle":"AAH4ABFcAAAADP//AKAAAAAM//8AiAAAAAf//wARAAAADP//AIgAAAAH//8AEQAAAAz//wBWAAAAA///ABcAAAAE//8AFAAAAAf//wARAAAADP//ACMAAAAB//8AGQAAAAL//wAXAAAAA///ABcAAAAE//8AFAAAAAf//wARAAAADP//AD0AAAAC//8AFwAAAAP//wAXAAAABP//ABQAAAAH//8AEQAAAAz//wBwAAAABP//ABQAAAAH//8AEQAAAAz//wCIAAAAB///ABEAAAAM//8AoAAAAAz//wCgAAAADP//AKAAAAAM//8qdwAAAAH4AAABAAAAAfgAk7gAAAAB+AA=","blended":false}}
+]}

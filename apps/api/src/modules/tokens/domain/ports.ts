@@ -26,8 +26,8 @@ export interface TokenRepository {
 	}): Promise<ApiToken>
 	/** Incluye los revocados; más reciente primero. */
 	listByUser(userId: string): Promise<ApiToken[]>
-	/** Devuelve el hash del token, o null si no existe o es de otro usuario. */
-	revoke(id: string, userId: string): Promise<string | null>
+	/** null si no existe o es de otro usuario. */
+	revoke(id: string, userId: string): Promise<{ hash: string; displayId: string | null; scopes: Scope[] } | null>
 	/** revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()) */
 	findActiveByHash(hash: string): Promise<VerifiedToken | null>
 	touchLastUsed(id: string): Promise<void>

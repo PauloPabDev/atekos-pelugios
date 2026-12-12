@@ -1,9 +1,12 @@
 import type { Db } from 'mongodb'
-import type { DisplayEventLog, NewCommandEvent, NewTouchEvent } from '../domain/ports'
+import type { DisplayEventLog, NewCommandEvent, NewDeviceEvent, NewTouchEvent } from '../domain/ports'
 
-// Los dos tipos de documento de DISENO §2. `displayId` es el uuid como string (metaField).
-type Doc = { ts: Date } & ((NewTouchEvent & { kind: 'touch' }) | (NewCommandEvent & { kind: 'command' }))
+// Los documentos de DISENO §2 y los eventos MDP2. `displayId` es el uuid como string (metaField).
+type Doc = { ts: Date } & (
+	(NewTouchEvent & { kind: 'touch' }) | (NewCommandEvent & { kind: 'command' }) | (NewDeviceEvent & { kind: 'event' })
+)
 type TouchDoc = Extract<Doc, { kind: 'touch' }>
+type EventDoc = Extract<Doc, { kind: 'event' }>
 
 export const makeMongoDisplayEventLog = (db: Db): DisplayEventLog => {
 	const events = db.collection<Doc>('display_events')
@@ -35,6 +38,17 @@ export const makeMongoDisplayEventLog = (db: Db): DisplayEventLog => {
 		},
 		async appendCommand(e) {
 			await events.insertOne({ ts: new Date(), kind: 'command', ...e })
+		},
+		async appendDeviceEvent(e) {
+			await events.insertOne({ ts: new Date(), kind: 'event', ...e })
+		},
+		async listDeviceEvents(displayId, limit) {
+			const docs = await events
+				.find<EventDoc>({ displayId, kind: 'event' })
+				.sort({ ts: -1, _id: -1 })
+				.limit(limit)
+				.toArray()
+			return docs.map((d) => ({ ts: d.ts.toISOString(), name: d.name, data: d.data, id: d.id, boot: d.boot }))
 		},
 	}
 }

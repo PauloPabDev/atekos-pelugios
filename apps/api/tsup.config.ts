@@ -1,6 +1,9 @@
 import { defineConfig } from 'tsup'
 export default defineConfig({
-	entry: ['src/main.ts'],
+	// asset-worker es un worker_thread: necesita su propio archivo en dist/
+	entry: { main: 'src/main.ts', 'asset-worker': 'src/modules/displays/infrastructure/asset-worker.ts' },
+	// el contrato 2 se lee en ejecución (src/contract.ts)
+	publicDir: '../../docs/metadisplay2',
 	format: 'esm',
 	target: 'node24',
 	// Todo en dist/main.js para que la imagen no lleve node_modules; argon2 es un addon nativo (.node) y se copia aparte.

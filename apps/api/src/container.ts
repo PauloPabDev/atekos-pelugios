@@ -4,10 +4,11 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { MongoClient } from 'mongodb'
 import { createClient } from 'redis'
+import { hkdfSync } from 'node:crypto'
 import type { Logger } from 'pino'
 import type { Env } from './config/env'
 import { ensureMongo } from './db/mongo'
-import { makeTokenHasher } from './shared/crypto'
+import { makeCipher, makeTokenHasher } from './shared/crypto'
 import { Login } from './modules/auth/application/login'
 import { Logout } from './modules/auth/application/logout'
 import { Me } from './modules/auth/application/me'
@@ -49,10 +50,30 @@ import { PutData } from './modules/displays/application/put-data'
 import { PutTemplate } from './modules/displays/application/put-template'
 import { PutTemplateById } from './modules/displays/application/put-template-by-id'
 import { SendCommand } from './modules/displays/application/send-command'
+import {
+	DeleteAsset,
+	GetAsset,
+	ListAssets,
+	PreviewAsset,
+	UploadAsset,
+} from './modules/displays/application/mdp2/assets'
+import { ListDeviceEvents, ReceiveEvent, SendCmd, SendEvent } from './modules/displays/application/mdp2/events'
+import { GetDisplayV2, PutTemplateV2, ValidateTemplateV2 } from './modules/displays/application/mdp2/template'
+import { SetVars } from './modules/displays/application/mdp2/vars'
+import { PreviewDisplay } from './modules/displays/application/mdp2/preview'
+import { ListHooks, makeWebhookDispatcher, PutHooks } from './modules/displays/application/mdp2/webhooks'
+import { makePgDisplayWebhookRepository } from './modules/displays/infrastructure/pg-display-webhook-repository'
+import { webhookSender } from './modules/displays/infrastructure/webhook-sender'
 import { makeMongoDisplayEventLog } from './modules/displays/infrastructure/mongo-display-event-log'
 import { makePgDisplayRepository } from './modules/displays/infrastructure/pg-display-repository'
 import { makeRedisDisplayOutbox } from './modules/displays/infrastructure/redis-display-outbox'
 import { makeRedisDisplayPresence } from './modules/displays/infrastructure/redis-display-presence'
+import { makePgDisplayAssetRepository } from './modules/displays/infrastructure/pg-display-asset-repository'
+import { makeRedisDisplayState } from './modules/displays/infrastructure/redis-display-state'
+import {
+	makeWorkerImageConverter,
+	makeWorkerPreviewRenderer,
+} from './modules/displays/infrastructure/worker-image-converter'
 import { IngestTelemetry } from './modules/telemetry/application/ingest-telemetry'
 import { QueryTelemetry } from './modules/telemetry/application/query-telemetry'
 import { makeMongoTelemetryRepository } from './modules/telemetry/infrastructure/mongo-telemetry-repository'
@@ -107,6 +128,21 @@ export async function createContainer(env: Env, logger: Logger) {
 		eventLog: makeMongoDisplayEventLog(mongo),
 		maxMessageBytes: env.DISPLAY_MAX_TEMPLATE_BYTES,
 	}
+	// MDP2 (contrato 2.0). La clave que cifra los secretos de webhook se deriva del pepper: sin otra variable de entorno.
+	const setVars = new SetVars(dd)
+	const wd = {
+		repo: dd.repo,
+		webhooks: makePgDisplayWebhookRepository(db),
+		sender: webhookSender,
+		cipher: makeCipher(Buffer.from(hkdfSync('sha256', env.TOKEN_PEPPER, '', 'mdp2-webhooks', 32)).toString('base64')),
+	}
+	const d2 = {
+		...dd,
+		assets: makePgDisplayAssetRepository(db),
+		state: makeRedisDisplayState(redis),
+		hooks: makeWebhookDispatcher({ ...wd, setVars, redis, logger }),
+		converter: makeWorkerImageConverter(),
+	}
 
 	const od = { repo: makePgOAuthRepository(db), store: makeRedisOAuthStore(redis), hasher }
 
@@ -134,7 +170,7 @@ export async function createContainer(env: Env, logger: Logger) {
 		tokens: {
 			create: new CreateToken({ repo, hasher }),
 			list: new ListTokens({ repo }),
-			revoke: new RevokeToken({ repo, redis }),
+			revoke: new RevokeToken({ repo, redis, outbox: dd.outbox }),
 			verify: new VerifyToken({ repo, redis, hasher }),
 		},
 		devices: {
@@ -169,6 +205,26 @@ export async function createContainer(env: Env, logger: Logger) {
 			patchData: new PatchDisplayData(dd),
 			listEvents: new ListDisplayEvents(dd),
 			sendCommand,
+			v2: {
+				assets: d2.assets,
+				state: d2.state,
+				receiveEvent: new ReceiveEvent(d2),
+				get: new GetDisplayV2(d2),
+				putTemplate: new PutTemplateV2(d2),
+				validate: new ValidateTemplateV2(d2),
+				preview: new PreviewDisplay({ ...d2, redis, renderer: makeWorkerPreviewRenderer() }),
+				setVars,
+				listHooks: new ListHooks(wd),
+				putHooks: new PutHooks(wd),
+				sendEvent: new SendEvent(d2),
+				sendCmd: new SendCmd(d2),
+				listEvents: new ListDeviceEvents(d2),
+				uploadAsset: new UploadAsset(d2),
+				listAssets: new ListAssets(d2),
+				getAsset: new GetAsset(d2),
+				previewAsset: new PreviewAsset(d2),
+				deleteAsset: new DeleteAsset(d2),
+			},
 		},
 		// OAuth y MCP (docs/MCP.md): sin PUBLIC_URL no hay issuer, así que no se montan.
 		oauth: env.PUBLIC_URL

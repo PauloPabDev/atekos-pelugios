@@ -31,7 +31,7 @@ async function device(agent: request.Agent) {
 }
 async function display(agent: request.Agent) {
 	const id = `md-${String(++n).padStart(12, '0')}`
-	await agent.post(api('/displays')).send({ deviceId: id, name: 'Cocina' }).expect(201)
+	await agent.post(api('/displays')).send({ deviceId: id, name: 'Cocina', protocol: 1 }).expect(201)
 	return id.toUpperCase().replace('MD-', 'md-')
 }
 

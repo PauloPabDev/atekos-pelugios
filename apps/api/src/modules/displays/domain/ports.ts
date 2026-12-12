@@ -6,6 +6,24 @@ import type {
 	DisplayTemplate,
 	DisplayValues,
 } from '@atekos/shared'
+import type { ClientMessage, EncodedAsset, Scalar, ServerMessage, TemplateV2 } from '@atekos/shared/v2'
+
+type Hello = Extract<ClientMessage, { type: 'hello' }>
+
+/** Algo que la pantalla no pudo cargar (o no se le pudo mandar): lo ve el dueño en `info.problems`. */
+export type SyncProblem = { code: string; message: string }
+
+/** Ficha de una pantalla MDP2: su último `hello`, ampliado con `info`. */
+export type Mdp2Info = Pick<Hello, 'fw' | 'boot' | 'display' | 'caps' | 'limits' | 'board'> & {
+	protocol: 2
+	receivedAt: string
+	problems?: SyncProblem[]
+	heap?: number
+	uptime?: number
+	errors?: number
+	fps?: number
+	rssi?: number
+}
 
 /** Fila de `displays` con las fechas en ISO. `hardwareId` es el `deviceId` público ('md-34B7DA01ABCD'). */
 export type DisplayRecord = {
@@ -13,19 +31,26 @@ export type DisplayRecord = {
 	ownerId: string
 	hardwareId: string
 	name: string
+	protocol: 1 | 2
 	activeTemplateId: string
 	values: DisplayValues
-	info: DisplayInfo | null
+	info: DisplayInfo | Mdp2Info | null
 	lastSeenAt: string | null
 	createdAt: string
 	updatedAt: string
 }
 
+export type TemplateV2Record = { template: TemplateV2; version: number; rev: string }
+
 export interface DisplayRepository {
-	/** Inserta la pantalla y `template` como su plantilla activa, en una transacción. null si el hardwareId ya existe. */
+	/**
+	 * Inserta la pantalla y `template` como su plantilla activa, en una transacción. null si el hardwareId ya existe.
+	 * Con `maxPerOwner`, 422 `quota_exceeded` si el dueño ya tiene esas pantallas.
+	 */
 	create(
-		d: { ownerId: string; hardwareId: string; name: string },
-		template: DisplayTemplate,
+		d: { ownerId: string; hardwareId: string; name: string; protocol: 1 | 2 },
+		template: DisplayTemplate | TemplateV2,
+		opts?: { maxPerOwner?: number },
 	): Promise<DisplayRecord | null>
 	findById(id: string): Promise<DisplayRecord | null>
 	/** `hardwareId` ya normalizado con DisplayHardwareId. */
@@ -47,10 +72,93 @@ export interface DisplayRepository {
 	/** Merge superficial (jsonb ||). 422 `invalid_data` si el resultado pasa de 64 claves. */
 	mergeValues(id: string, patch: DisplayValues): Promise<DisplayRecord>
 	/** Último contacto de la placa (ahora) y, si llega, su ficha. No toca `updatedAt`: no es un cambio del dueño. */
-	seen(id: string, info?: DisplayInfo): Promise<void>
+	seen(id: string, info?: DisplayInfo | Mdp2Info): Promise<void>
 	/** Borra la pantalla y devuelve los hashes de sus tokens ligados (caen en cascada). */
 	delete(id: string): Promise<string[]>
+
+	// ---------- MDP2 ----------
+	/** Por `templateId`. */
+	listTemplatesV2(displayId: string): Promise<TemplateV2Record[]>
+	/** Guarda (versión + 1) y activa. 422 `quota_exceeded` si sería una plantilla más de `max`. */
+	saveTemplateV2(displayId: string, template: TemplateV2, max: number): Promise<DisplayRecord>
+	/** Lee y escribe los valores con la fila bloqueada: dos escrituras a la vez no se pisan. */
+	updateValues(id: string, fn: (current: DisplayValues) => DisplayValues): Promise<DisplayRecord>
 }
+
+export type AssetMeta = Omit<EncodedAsset, 'data'> & { id: string; updatedAt: string }
+export type StoredAsset = AssetMeta & { data: Buffer }
+export type AssetQuota = { count: number; displayBytes: number; userBytes: number }
+
+export interface DisplayAssetRepository {
+	/** Por id. */
+	list(displayId: string): Promise<AssetMeta[]>
+	find(displayId: string, assetId: string): Promise<StoredAsset | null>
+	/** Inserta o sustituye; las cuotas se comprueban con el dueño bloqueado. 422/413 `quota_exceeded`. */
+	put(ownerId: string, displayId: string, asset: Omit<StoredAsset, 'updatedAt'>, quota: AssetQuota): Promise<AssetMeta>
+	/** false si no existía. */
+	delete(displayId: string, assetId: string): Promise<boolean>
+}
+
+/** PNG/JPEG → asset de MDP2 (§10.4), fuera del event loop. */
+export interface ImageConverter {
+	/** `ownerId`: 429 si ese usuario ya tiene demasiados trabajos pesados en curso (también en `render`). */
+	convert(ownerId: string, file: Buffer, opts: ConvertOptions): Promise<EncodedAsset>
+}
+export type ConvertOptions = {
+	frames: number
+	fit: 'contain' | 'cover' | 'stretch'
+	w?: number | undefined
+	h?: number | undefined
+}
+
+/** Estado efímero por pantalla (Redis, hash `mdp2:{id}`). */
+export interface DisplayDeviceState {
+	/** Generación de una conexión nueva: las anteriores (menores) se cierran. */
+	nextGeneration(displayId: string): Promise<number>
+	/** Reintento de un evento ya procesado: mismo `boot` e `id` ≤ último. */
+	isDuplicate(displayId: string, boot: number, eventId: number): Promise<boolean>
+	markEvent(displayId: string, boot: number, eventId: number): Promise<void>
+	/** false si hoy ya se guardaron `max` eventos de esta pantalla. */
+	takeEventSlot(displayId: string, max: number): Promise<boolean>
+}
+
+/** Se llama al aceptar un evento nuevo y antes de su `ack`: solo encola (nunca espera a la entrega) y no lanza. */
+export interface DisplayEventHooks {
+	dispatch(display: DisplayRecord, event: DeviceEvent): void
+}
+
+export type Webhook = { id: string; event: string; url: string; secretEnc: string }
+
+export interface DisplayWebhookRepository {
+	list(displayId: string): Promise<Webhook[]>
+	/** Conserva las de `keep` y añade `added`, con la pantalla bloqueada. */
+	replace(displayId: string, keep: string[], added: Webhook[]): Promise<void>
+}
+
+/** HTTPS saliente a una URL elegida por un usuario, con guardia SSRF. */
+export interface WebhookSender {
+	/** false si la URL no vale o su nombre no resuelve solo a direcciones públicas. */
+	allows(url: string): Promise<boolean>
+	/** Cuerpo de una respuesta 2xx; lanza en cualquier otro caso. */
+	post(url: string, headers: Record<string, string>, body: string): Promise<Buffer>
+}
+
+/** Dibuja una plantilla ya validada sin placa (renderizador de referencia) y devuelve un PNG. */
+export interface DisplayPreviewRenderer {
+	render(input: {
+		ownerId: string
+		template: TemplateV2
+		vars: Record<string, Scalar>
+		assets: StoredAsset[]
+		t?: number | undefined // ms desde la carga
+		rot?: 0 | 90 | 180 | 270 | undefined
+		scale?: number | undefined // ampliación entera (vecino más próximo)
+	}): Promise<Buffer>
+}
+
+/** `data` como pares: así ninguna clave de la pantalla llega a ser una clave de Mongo. */
+export type DeviceEvent = { name: string; data: [string, Scalar][]; id: number; boot: number }
+export type NewDeviceEvent = DeviceEvent & { displayId: string; ownerId: string }
 
 /** ZSET `dpres:{displayId}` (DISENO §2): conexiones vivas del dispositivo en cualquier instancia. */
 export interface DisplayPresence {
@@ -61,8 +169,17 @@ export interface DisplayPresence {
 	isOnline(displayId: string): Promise<boolean>
 }
 
-/** `close` termina los sockets de la pantalla (borrado). */
-export type DisplayOutMessage = DisplayServerMessage | { type: 'close' }
+export type Mdp2Cmd = Extract<ServerMessage, { type: 'cmd' }>
+
+/** Lo que una conexión MDP2 tiene que hacer: carga de la BD lo que toque y lo envía por su propia cola. */
+export type Mdp2Signal =
+	| { kind: 'resync' }
+	| { kind: 'vars'; keys: string[] | null } // null = todas (`vars replace`)
+	| { kind: 'event'; name: string; v?: Record<string, Scalar> | undefined }
+	| { kind: 'cmd'; cmd: Mdp2Cmd }
+
+/** `close` termina los sockets de la pantalla (borrado, token revocado u otra conexión: las de generación < `before`). */
+export type DisplayOutMessage = DisplayServerMessage | { type: 'close'; reason?: string; before?: number } | Mdp2Signal
 
 /** Canal `display-out`: cada instancia entrega a sus sockets los mensajes de las pantallas que tiene conectadas. */
 export interface DisplayOutbox {
@@ -74,7 +191,7 @@ export type NewTouchEvent = Omit<DisplayEvent, 'ts'> & { displayId: string; owne
 export type NewCommandEvent = {
 	displayId: string
 	ownerId: string
-	command: DisplayCommand
+	command: DisplayCommand | Mdp2Cmd
 	actor: { kind: 'user' | 'token'; id: string }
 }
 
@@ -84,4 +201,7 @@ export interface DisplayEventLog {
 	/** Solo toques, más reciente primero. */
 	listTouches(displayId: string, limit: number): Promise<DisplayEvent[]>
 	appendCommand(e: NewCommandEvent): Promise<void>
+	appendDeviceEvent(e: NewDeviceEvent): Promise<void>
+	/** Eventos MDP2, más reciente primero. */
+	listDeviceEvents(displayId: string, limit: number): Promise<(DeviceEvent & { ts: string })[]>
 }

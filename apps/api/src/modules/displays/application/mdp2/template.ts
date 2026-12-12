@@ -1,0 +1,85 @@
+import { LIMITS, canonicalJson, validateTemplate, type ValidateResult } from '@atekos/shared/v2'
+import type { Actor } from '../../../devices/domain/policy'
+import type { DisplayAssetRepository, DisplayRecord, Mdp2Info } from '../../domain/ports'
+import { findV2, toDisplay, type DisplayDeps } from '../access'
+import { invalid } from './issues'
+
+export const MAX_TEMPLATES_PER_DISPLAY = 16
+
+type Deps = Pick<DisplayDeps, 'repo' | 'presence' | 'outbox'> & { assets: DisplayAssetRepository }
+
+// La plantilla se valida contra los assets que tiene la pantalla y contra lo que anunció su último hello.
+async function check(assets: DisplayAssetRepository, d: DisplayRecord, body: unknown): Promise<ValidateResult> {
+	const own = Object.fromEntries((await assets.list(d.id)).map((a) => [a.id, a]))
+	const info = d.info as Mdp2Info | null
+	return validateTemplate(body, {
+		assets: own,
+		...(info && {
+			caps: info.caps,
+			limits: info.limits,
+			// lienzo nativo en vertical
+			display: { w: Math.min(info.display.w, info.display.h), h: Math.max(info.display.w, info.display.h) },
+		}),
+	})
+}
+
+export async function toDetailV2(deps: Omit<Deps, 'outbox'>, d: DisplayRecord) {
+	const [templates, assets, online] = await Promise.all([
+		deps.repo.listTemplatesV2(d.id),
+		deps.assets.list(d.id),
+		deps.presence.isOnline(d.id),
+	])
+	const active = templates.find((t) => t.template.id === d.activeTemplateId)!
+	return {
+		...toDisplay(d, online),
+		template: active.template,
+		rev: active.rev,
+		version: active.version,
+		templates: templates.map(({ template, version, rev }) => ({ id: template.id, version, rev })),
+		vars: d.values,
+		assets,
+		info: d.info,
+	}
+}
+
+export class GetDisplayV2 {
+	constructor(private readonly deps: Omit<Deps, 'outbox'>) {}
+
+	async execute(actor: Actor, hardwareId: string) {
+		return toDetailV2(this.deps, await findV2(this.deps.repo, actor, hardwareId))
+	}
+}
+
+export class ValidateTemplateV2 {
+	constructor(private readonly deps: Pick<Deps, 'repo' | 'assets'>) {}
+
+	async execute(actor: Actor, hardwareId: string, body: unknown) {
+		const r = await check(this.deps.assets, await findV2(this.deps.repo, actor, hardwareId), body)
+		return r.ok ? { ok: true, issues: [], stats: r.stats } : { ok: false, issues: r.issues }
+	}
+}
+
+/** La plantilla validada, o 422/413 `invalid_template` con `issues`. */
+export async function assertTemplate(assets: DisplayAssetRepository, d: DisplayRecord, body: unknown) {
+	const r = await check(assets, d, body)
+	if (r.ok) return r.template
+	// validateTemplate ya comprobó la profundidad antes de medir: aquí canonicalJson no puede desbordar la pila
+	const tooBig =
+		r.issues[0]?.path === '' &&
+		r.issues[0].code === 'limit' &&
+		Buffer.byteLength(canonicalJson(body)) > LIMITS.templateBytes
+	throw invalid('invalid_template', 'Plantilla inválida', r.issues, tooBig ? 413 : 422)
+}
+
+export class PutTemplateV2 {
+	constructor(private readonly deps: Deps) {}
+
+	// Valida, guarda (versión y rev los pone el servidor), activa y avisa a la pantalla.
+	async execute(actor: Actor, hardwareId: string, body: unknown) {
+		const d = await findV2(this.deps.repo, actor, hardwareId)
+		const template = await assertTemplate(this.deps.assets, d, body)
+		const display = await this.deps.repo.saveTemplateV2(d.id, template, MAX_TEMPLATES_PER_DISPLAY)
+		await this.deps.outbox.publish(d.id, { kind: 'resync' })
+		return toDetailV2(this.deps, display)
+	}
+}

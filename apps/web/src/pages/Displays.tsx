@@ -84,7 +84,7 @@ export function Displays() {
 								/>
 							</label>
 							<small id="device-id-hint">
-								«md-» y 12 hexadecimales: el deviceId que la pantalla envía en su device.hello.
+								«md-» y 12 hexadecimales: el deviceId que la pantalla envía al conectarse.
 							</small>
 						</div>
 						<label className="field">
@@ -136,6 +136,7 @@ export function Displays() {
 							</Link>
 							<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted">
 								<span className="mono">{d.deviceId}</span>
+								{d.protocol !== 2 && <span className="badge">1.x (histórico)</span>}
 								{/* Un id de plantilla llega a 64 caracteres: parte la línea antes que desbordar */}
 								<span className="wrap-anywhere">plantilla {d.activeTemplateId}</span>
 								{!d.online && (

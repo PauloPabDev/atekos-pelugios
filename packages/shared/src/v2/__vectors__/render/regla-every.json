@@ -1,0 +1,14 @@
+{
+"name":"regla-every",
+"template":{"id":"regla-every","vars":{"a":0,"b":0},"layers":[{"id":"hud","items":[{"type":"text","x":4,"y":4,"text":"a={a}","font":"mono","size":16},{"type":"text","x":4,"y":24,"text":"b={b}","font":"mono","size":16}]}],"rules":[{"on":"every","ms":100,"do":[{"inc":"a"}]},{"on":"every","ms":250,"if":"a > 1","do":[{"inc":"b"},{"send":"tic","data":{"a":"=a","t":"=$t","tick":"=$tick"}}]}]},
+"steps":[
+{"expectVars":{"a":0}},
+{"advance":99,"expectVars":{"a":0}},
+{"advance":1,"expectVars":{"a":1}},
+{"advance":1000,"expectVars":{"a":2,"b":1},"expectSends":[{"name":"tic","data":{"a":2,"t":1100,"tick":3}}]},
+{"advance":50,"expectVars":{"a":2}},
+{"advance":50,"expectVars":{"a":3}},
+{"advance":49},
+{"advance":1,"expectVars":{"a":3,"b":2},"expectSends":[{"name":"tic","data":{"a":3,"t":1250,"tick":7}}]},
+{"advance":250,"expectVars":{"a":4,"b":3},"expectSends":[{"name":"tic","data":{"a":4,"t":1500,"tick":8}}],"frame":{"w":172,"h":320,"rle":"BNEAAAAC//8AqQAAAAP//wCpAAAAAf//AAEAAAAB//8AlAAAAAX//wAPAAAAAv//AAEAAAAB//8AkwAAAAH//wAEAAAAAv//AA4AAAAB//8AAgAAAAH//wCZAAAAAf//AAIAAAAI//8AAwAAAAH//wADAAAAAf//AJQAAAAG//8ADQAAAAH//wADAAAAAf//AJIAAAAC//8ABQAAAAH//wAMAAAAAf//AAQAAAAB//8AkgAAAAH//wAGAAAAAf//AAIAAAAI//8AAgAAAAj//wCQAAAAAf//AAUAAAAC//8AEQAAAAH//wCSAAAAAv//AAMAAAAD//8AEQAAAAH//wCTAAAABf//AAEAAAAB//8AEQAAAAH//wXyAAAAAf//ABQAAAAF//8AkgAAAAH//wATAAAAAf//AAUAAAAB//8AkQAAAAH//wAaAAAAAf//AJAAAAAB//8AAQAAAAT//wAVAAAAAf//AJAAAAAC//8ABAAAAAH//wATAAAAAv//AJAAAAAB//8ABgAAAAH//wACAAAACP//AAQAAAAE//8AkgAAAAH//wAGAAAAAf//ABIAAAAB//8AkQAAAAH//wAGAAAAAf//ABMAAAAB//8AkAAAAAH//wAGAAAAAf//AAIAAAAI//8ACQAAAAH//wCQAAAAAf//AAYAAAAB//8AEwAAAAH//wCQAAAAAv//AAQAAAAB//8ADQAAAAH//wAFAAAAAf//AJEAAAAB//8AAQAAAAT//wAPAAAABf//vVkAAA==","blended":false}}
+]}

@@ -1,6 +1,8 @@
 # Servidor MCP: la IA gestiona dispositivos y pantallas
 
-La API trae un servidor [MCP](https://modelcontextprotocol.io) para que un asistente (Claude Code, claude.ai, Claude Desktop, ChatGPT, Cursor…) gestione en nombre de un usuario sus dispositivos y sus pantallas MetaDisplay: diseñar y guardar plantillas, subir imágenes, enviar datos y comandos y leer los toques y los botones.
+La API trae un servidor [MCP](https://modelcontextprotocol.io) para que un asistente (Claude Code, claude.ai, Claude Desktop, ChatGPT, Cursor…) gestione en nombre de un usuario sus dispositivos y sus pantallas MetaDisplay: diseñar y guardar plantillas, verlas sin placa, subir imágenes, enviar datos, eventos y comandos, y leer lo que manda la pantalla.
+
+Las pantallas nuevas usan **MetaDisplay 2** ([contrato](metadisplay2/README.md)). Las herramientas 1.x siguen funcionando, solo para las pantallas 1.x.
 
 El acceso se autoriza con **OAuth 2.1**. El usuario aprueba la conexión en la web con su sesión y la puede revocar cuando quiera.
 
@@ -63,7 +65,7 @@ El consentimiento concede estos scopes. El cliente puede pedir menos; si no pide
 |---|---|
 | `devices:read` | `list_devices`, `get_device`. |
 | `devices:write` | `create_device`, `set_device_state`, `update_device_data`. |
-| `displays:write` | Todas las de pantallas: `list_displays`, `get_display`, `get_display_template`, `create_display`, `set_display_template`, `update_display`, `delete_display_template`, `update_display_data`, `send_display_command`, `list_display_events` y `upload_display_image`. |
+| `displays:write` | Todas las de pantallas: `list_displays`, `get_display`, `create_display`, `update_display`, `delete_display_template`, `send_display_command`, `list_display_events`; las de MetaDisplay 2 (`validate_template_v2`, `set_template_v2`, `upload_asset_v2`, `set_vars`, `send_event`, `preview_display`, `manage_webhooks`) y las 1.x (`get_display_template`, `set_display_template`, `update_display_data`, `upload_display_image`). |
 | cualquiera | `get_display_guide`, `get_display_contract` y sus recursos (son públicos). |
 
 - El grant actúa como un **token sin ligar del usuario** (`kind: 'token'`, sin `deviceId` ni `displayId`). Las políticas de siempre (`canRead`, `canWrite`, `canAdminDisplay`) deciden con sus scopes.
@@ -85,7 +87,7 @@ Todas devuelven el JSON del caso de uso en `content[0].text`. Un error del domin
 | `list_displays` | — | `Display[]`, con `online` y `lastSeenAt` |
 | `get_display` | `{ deviceId }` (`md-` + 12 hex) | `DisplayDetail`: plantilla activa (imágenes por referencia), plantillas guardadas, valores, `info` (ficha de la placa) y `lastSeenAt`. Añade `variables`: las que nombra la plantilla activa (`templateVariables`). |
 | `get_display_template` | `{ deviceId, templateId? }` | La plantilla completa (la activa por defecto), con las imágenes por referencia. |
-| `create_display` | `{ deviceId, name }` | `Display`, con la plantilla `inicio` |
+| `create_display` | `{ deviceId, name, protocol? = 2 }` | `Display`, con la plantilla `inicio`. `protocol: 1` solo para una placa con firmware 1.x. |
 | `set_display_template` | `{ deviceId, template, activate? = true }` | `DisplayDetail`. Con `activate: true` guarda y activa (como `PUT /template`); con `false` guarda sin activar (como `PUT /templates/{id}`), para las pantallas destino de `screen.<id>`. Acepta imágenes por referencia. |
 | `update_display` | `{ deviceId, name?, activeTemplateId? }` (`PatchDisplayInput`) | `Display`. Renombra y/o activa una plantilla guardada (422 `template_not_found` si no existe). |
 | `delete_display_template` | `{ deviceId, templateId }` | `{ ok: true }`. La activa → 409 `conflict`. Es la única herramienta destructiva (`destructiveHint`). |
@@ -93,12 +95,26 @@ Todas devuelven el JSON del caso de uso en `content[0].text`. Un error del domin
 | `send_display_command` | `{ deviceId, command }` (`DisplayCommand`: `display.refresh`, `display.brightness { percent 0–50 }` o `display.info`) | `{ ok: true }`. Sin conexión → 409 `device_offline`. |
 | `list_display_events` | `{ deviceId, limit? = 20 }` (1–200) | `DisplayEvent[]`: toques y botones, del más reciente al más antiguo. |
 | `upload_display_image` | `{ deviceId, url? \| base64?, width, height, fit? = 'contain', background? = '#000000' }` | `{ ref, element, bytes }`. Ver «Imágenes por referencia». |
-| `get_display_guide` | — | La guía para la IA, en Markdown (ver «Guía para la IA»). |
-| `get_display_contract` | `{ part?: 'asyncapi' \| 'openapi' }` (por defecto `asyncapi`) | El contrato MetaDisplay vigente: `info.version` e `info["x-updated"]` dicen su versión y su última actualización ([`metadisplay/README.md`](metadisplay/README.md)). |
+| `get_display_guide` | `{ protocol?: 1 \| 2 }` (por defecto 2) | La guía para la IA, en Markdown (ver «Guía para la IA»). |
+| `get_display_contract` | `{ part?: 'mdp2' \| 'template-schema' \| 'messages-schema' \| 'asyncapi' \| 'openapi' }` (por defecto `mdp2`) | El contrato 2 ([`metadisplay2/`](metadisplay2/README.md)); `asyncapi` y `openapi` son el 1.x, histórico. |
 
-Los esquemas de entrada son los de `packages/shared`, así que la IA recibe el mismo JSON Schema que valida la REST. La excepción es la plantilla de `set_display_template`, que usa `DisplayTemplateShape`: los mismos campos y tipos sin las comprobaciones semánticas, porque una imagen puede llegar por referencia. Después de resolver las referencias se valida con `DisplayTemplate`, y un fallo devuelve `invalid_template` con `issues`, como la REST.
+### MetaDisplay 2
 
-Recursos MCP, para los clientes que permiten adjuntarlos (por ejemplo, con `@` en Claude Code): `atekos://guide/pantallas.md` (la guía) y el contrato en `atekos://contract/asyncapi.json` y `atekos://contract/openapi.json`.
+`get_display` y `list_display_events` sirven para los dos protocolos. El resto de las de abajo es solo para pantallas 2 (en una 1.x → 409 `protocol_mismatch`). Los errores de validación traen `issues: [{ path, code, message, hint }]`.
+
+| Herramienta | Entrada | Devuelve |
+|---|---|---|
+| `validate_template_v2` | `{ deviceId, template }` | `{ ok, issues, stats? }`, sin guardar. |
+| `set_template_v2` | `{ deviceId, template }` | Guarda, activa y avisa a la pantalla: `{ deviceId, activeTemplateId, rev, version, online, vars, templates, assets }`. |
+| `upload_asset_v2` | `{ deviceId, assetId, url? \| base64?, w?, h?, fit? = 'contain', frames? = 1 }` | El asset. `url` pasa la misma guardia SSRF que `upload_display_image`; 10 subidas por minuto y usuario, compartidas con la REST. |
+| `set_vars` | `{ deviceId, vars, replace? = false }` | `{ vars }`. `null` borra. |
+| `send_event` | `{ deviceId, name, v? }` | `{ ok: true }`. Sin conexión → `device_offline`. |
+| `preview_display` | `{ deviceId, template?, vars?, t?, rot?, scale? = 2 }` | **Una imagen PNG** del renderizador de referencia, con los assets y vars de la pantalla. No guarda. 30 por minuto y usuario, compartidas con `POST /api/v1/displays/:id/preview` (misma entrada, `scale` 1 por defecto). No simula botones ni eventos; la hora sale en UTC. |
+| `manage_webhooks` | `{ deviceId, hooks?: [{ event, url }] }` | Sin `hooks`, la lista. Con `hooks`, la sustituye (≤5; el `secret` nuevo solo se ve aquí). |
+
+Los esquemas de entrada de las herramientas 1.x son los de `packages/shared`, así que la IA recibe el mismo JSON Schema que valida la REST. La excepción es la plantilla de `set_display_template`, que usa `DisplayTemplateShape`: los mismos campos y tipos sin las comprobaciones semánticas, porque una imagen puede llegar por referencia. Después de resolver las referencias se valida con `DisplayTemplate`, y un fallo devuelve `invalid_template` con `issues`, como la REST.
+
+Recursos MCP, para los clientes que permiten adjuntarlos (por ejemplo, con `@` en Claude Code): las guías `atekos://guide/mdp2.md` y `atekos://guide/pantallas.md` (1.x), el contrato 2 en `atekos://contract/v2/{mdp2.md,fonts/FORMAT.md,template.schema.json,messages.schema.json}` y el 1.x en `atekos://contract/asyncapi.json` y `atekos://contract/openapi.json`.
 
 ### Imágenes por referencia
 
@@ -133,7 +149,7 @@ Para que cualquier modelo (Claude, ChatGPT…) haga exactamente lo que pide el u
    - el flujo;
    - las reglas de oro: sube `version`, el lienzo según `rotation`, imágenes con `upload_display_image` y referencias, nunca inventar base64, textos en ASCII, cómo leer los errores;
    - que consulte la guía.
-2. **`get_display_guide`** (y el recurso `atekos://guide/pantallas.md`): una guía Markdown exhaustiva escrita para una IA, en `apps/api/src/mcp/guide.ts`. Cubre:
+2. **`get_display_guide`** (y el recurso `atekos://guide/mdp2.md`): la guía corta de MetaDisplay 2 (formato, elementos, expresiones, reglas, ejemplo, recetas y errores comunes). Sale de una sola fuente, `apps/api/src/mcp/guide-v2.ts`, que toma elementos, funciones, verbos y límites de `@atekos/shared/v2`; el test valida y dibuja cada ejemplo. Con `protocol: 1` (recurso `atekos://guide/pantallas.md`), la guía histórica 1.x: una guía Markdown exhaustiva escrita para una IA, en `apps/api/src/mcp/guide.ts`. Cubre:
    - los conceptos, el lienzo y la rotación con coordenadas;
    - cada elemento con todos sus campos, rangos y un ejemplo;
    - la capa dinámica: `bind`, `binds` (con la tabla de propiedades ligables), `format`, `when` y el orden de evaluación de `render.ts`;
@@ -144,20 +160,15 @@ Para que cualquier modelo (Claude, ChatGPT…) haga exactamente lo que pide el u
 
 Las medidas y los topes de la guía salen de las constantes de shared y del `DISPLAY_MAX_TEMPLATE_BYTES` del despliegue. `apps/api/test/mcp-guide.test.ts` valida con los esquemas cada plantilla y cada elemento de ejemplo de la guía, para que no se quede atrás si cambian.
 
-### Flujo típico de una pantalla
+### Flujo típico de una pantalla (MetaDisplay 2)
 
-1. `create_display { "deviceId": "md-34B7DA01ABCD", "name": "Salón" }` (o `list_displays` si ya existe) y `get_display`.
-2. Si hay imágenes: `upload_display_image { "deviceId": "md-34B7DA01ABCD", "url": "https://…/foto.jpg", "width": 172, "height": 320, "fit": "cover" }`.
-3. `set_display_template` con una plantilla como [`status-template.json`](metadisplay/examples/status-template.json) o [`showcase-template.json`](metadisplay/examples/showcase-template.json), con las imágenes por su `ref:`.
-   - El lienzo es de 172×320, o de 320×172 con `rotation` 90/270.
-   - La plantilla no declara variables: los elementos las nombran con `bind`, `format`, `binds` o `when`, y sus valores llegan con `update_display_data`.
-   - Para cambiar una plantilla que ya existe con el mismo `id`, sube `version`.
-   - Las pantallas destino de `screen.<id>` se guardan antes con `activate: false`.
-4. `update_display_data { "deviceId": "md-34B7DA01ABCD", "values": { "serverStatus": "OK", "daysText": "hace 2 min" } }`.
-5. Comprobar con `get_display` (`online`, `values`, `variables`) y, si hay acciones, con `list_display_events`.
-6. La pantalla física necesita su token `display:connect`, que el usuario crea en la web (Tokens). El MCP no crea tokens.
+1. `get_display_guide` y `create_display { "deviceId": "md-34B7DA01ABCD", "name": "Salón" }` (o `list_displays` si ya existe).
+2. Si hay imágenes: `upload_asset_v2 { "deviceId": "md-34B7DA01ABCD", "assetId": "logo", "url": "https://…/logo.png", "w": 64, "h": 64 }`.
+3. `validate_template_v2` → corregir los `issues` → `preview_display` → `set_template_v2`.
+4. `set_vars { "deviceId": "md-34B7DA01ABCD", "vars": { "ventas": 42 } }`.
+5. La pantalla física necesita su token `display:connect`, que el usuario crea en la web (Tokens). El MCP no crea tokens.
 
-Formato completo de plantillas y valores: la guía de la IA, [`metadisplay/PLANTILLAS.md`](metadisplay/PLANTILLAS.md) (guía práctica), [`metadisplay/DISENO.md`](metadisplay/DISENO.md) y [`metadisplay/CONTRATO.md`](metadisplay/CONTRATO.md).
+En una pantalla 1.x: `upload_display_image`, `set_display_template` (ejemplos en [`metadisplay/examples`](metadisplay/examples), imágenes por su `ref:`, subiendo `version`) y `update_display_data`. Formato: la guía 1.x, [`metadisplay/PLANTILLAS.md`](metadisplay/PLANTILLAS.md), [`metadisplay/DISENO.md`](metadisplay/DISENO.md) y [`metadisplay/CONTRATO.md`](metadisplay/CONTRATO.md).
 
 ## Conectar un cliente
 
@@ -252,4 +263,4 @@ curl -s -X POST $B/api/v1/mcp -H "authorization: Bearer $TOKEN" \
 
 El [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (`npx @modelcontextprotocol/inspector`) también sirve. Se elige el transporte *Streamable HTTP* con la URL del MCP y hace el flujo OAuth completo.
 
-Tests: `apps/api/test/oauth.test.ts` (servidor de autorización), `apps/api/test/mcp.test.ts` (herramientas y recursos con el cliente del SDK), `apps/api/test/mcp-images.test.ts` (redimensionado, referencias y guardia SSRF) y `apps/api/test/mcp-guide.test.ts` (los ejemplos de la guía).
+Tests: `apps/api/test/oauth.test.ts` (servidor de autorización), `apps/api/test/mcp.test.ts` (herramientas y recursos con el cliente del SDK, incluido el recorrido MetaDisplay 2), `apps/api/test/mcp-images.test.ts` (redimensionado, referencias y guardia SSRF) y `apps/api/test/mcp-guide.test.ts` (los ejemplos de las guías).

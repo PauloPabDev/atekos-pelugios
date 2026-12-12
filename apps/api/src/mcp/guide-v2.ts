@@ -1,0 +1,232 @@
+import {
+	ACTION_VERBS,
+	BUILTINS,
+	Element,
+	FONTS,
+	FUNCTION_NAMES,
+	LIMITS,
+	selectFont,
+	type ElementType,
+	type IssueCode,
+	type TemplateV2,
+} from '@atekos/shared/v2'
+
+// Guía corta de MetaDisplay 2 para quien escribe plantillas (humano o IA): get_display_guide y atekos://guide/mdp2.md.
+// Todo lo que puede salir de @atekos/shared/v2 sale de ahí; test/mcp-guide.test.ts valida cada ejemplo.
+export const GUIDE_V2_URI = 'atekos://guide/mdp2.md'
+
+// Records completos: un elemento o un código de error nuevo sin explicar no compila.
+const ELEMENTS: Record<ElementType, string> = {
+	pixels: 'píxeles sueltos; pts [[x,y],…] literales',
+	sprite: 'pixel-art; rows ["..##.",…], pal {"#":"#fff"}',
+	line: 'línea; cap butt|round, dash [on,off]',
+	rect: 'rectángulo; x,y = esquina superior izquierda, r = radio de las esquinas',
+	circle: 'círculo; x,y = centro',
+	ellipse: 'elipse; x,y = centro',
+	arc: 'arco o anillo; start/end en grados (0 = las 3, crecen en horario), r o rx+ry, fill = cuña',
+	poly: 'polígono o polilínea; pts literales, closed',
+	path: 'trazo SVG en d: M L H V Q C Z (sin A, S, T); admite huecos {expr}',
+	text: 'texto; align left|center|right respecto a x, w recorta, wrap+lines parte, scroll px/s',
+	image: 'imagen subida con upload_asset_v2; asset = su id, frame elige fotograma, flip x|y|xy',
+}
+const ERRORS: Record<IssueCode, string> = {
+	expr_syntax: 'Expresión mal escrita: paréntesis, comillas simples para textos, sin punto y coma.',
+	expr_unknown_fn: 'La función no existe: usa solo las de la lista.',
+	expr_too_long: `Máximo ${LIMITS.exprChars} caracteres y ${LIMITS.exprNodes} nodos: guarda parte en una variable.`,
+	unknown_type: 'type de elemento o verbo de acción que no existe.',
+	bad_value: 'Tipo equivocado o propiedad que no existe (no se admiten propiedades extra).',
+	bad_range: 'Número literal fuera de rango.',
+	bad_id: 'Id con mayúsculas, espacios o demasiado largo: minúsculas, números, - y _.',
+	missing: 'Falta una propiedad obligatoria.',
+	duplicate_id: 'Dos capas (u otros) con el mismo id.',
+	duplicate_key: 'Clave repetida.',
+	unknown_layer: 'front/back/z apuntan a una capa que no existe.',
+	unknown_asset: 'La imagen no está subida: upload_asset_v2 ANTES de guardar la plantilla.',
+	unknown_timeline: 'play/pause/stop/seek apuntan a una línea de tiempo que no existe.',
+	limit: 'Se pasa de un tope (ver Límites).',
+	budget_exceeded: 'Demasiado coste para la pantalla: menos área, menos repeat o expresiones más simples.',
+	asset_mismatch: 'Imagen corrupta: súbela de nuevo.',
+	unsupported_by_device: 'La placa no sabe dibujar eso (mira info.caps en get_display).',
+	frag_invalid: 'Fallo de transporte con la placa: reintenta.',
+	storage_failed: 'La placa no pudo guardarlo: borra assets o reinicia.',
+}
+
+// El ejemplo completo y las recetas, como datos: se validan en los tests.
+export const EXAMPLE: TemplateV2 = {
+	id: 'ventas',
+	screen: { bg: '#0B1020', fps: 20 },
+	vars: { ventas: 0, meta: 100 },
+	layers: [
+		{
+			id: 'cifras',
+			items: [
+				{ type: 'text', x: 86, y: 24, text: 'VENTAS DE HOY', size: 16, color: '#9AA6D0', align: 'center' },
+				{ type: 'circle', x: 86, y: 150, r: 60, color: '#1D2547', lw: 12 },
+				{
+					type: 'arc',
+					x: 86,
+					y: 150,
+					r: 60,
+					start: -90,
+					end: '=-90+clamp(ventas/meta,0,1)*360',
+					color: '#66F3BF',
+					lw: 12,
+				},
+				{ type: 'text', x: 86, y: 134, text: '{ventas}', size: 32, align: 'center' },
+				{ type: 'text', x: 86, y: 230, text: 'de {meta}', size: 16, color: '#9AA6D0', align: 'center' },
+			],
+		},
+		{
+			id: 'fiesta',
+			show: '=ventas>=meta',
+			opacity: '=0.6+wave(700)*0.4',
+			items: [{ type: 'text', x: 86, y: 270, text: '¡META!', size: 32, color: '#66F3BF', align: 'center' }],
+		},
+	],
+	rules: [{ on: 'btn0.short', do: [{ send: 'refrescar', data: { ventas: '=ventas' } }] }],
+}
+
+export const RECIPES: { title: string; template: TemplateV2 }[] = [
+	{
+		title: 'Reloj (hora local de la placa)',
+		template: {
+			id: 'reloj',
+			screen: { rot: 90 },
+			layers: [
+				{
+					id: 'hora',
+					items: [
+						{
+							type: 'text',
+							x: 160,
+							y: 64,
+							text: "{pad($hh,2,'0')}:{pad($mm,2,'0')}",
+							font: 'pixel',
+							size: 44,
+							align: 'center',
+						},
+					],
+				},
+			],
+		},
+	},
+	{
+		title: 'Mensaje que aparece con send_event {"name":"aviso","v":{"msg":"Hola"}} y se va solo',
+		template: {
+			id: 'mensaje',
+			vars: { msg: '', visible: false },
+			layers: [
+				{
+					id: 'nota',
+					show: '=visible',
+					items: [
+						{ type: 'rect', x: 8, y: 100, w: 156, h: 120, r: 10, fill: '#2E1A3A' },
+						{ type: 'text', x: 18, y: 112, w: 136, wrap: true, lines: 4, text: '{msg}', size: 24 },
+					],
+				},
+			],
+			rules: [
+				{
+					on: 'event',
+					name: 'aviso',
+					do: [{ set: { visible: true } }, { after: 10000, id: 'fin', do: [{ set: { visible: false } }] }],
+				},
+			],
+		},
+	},
+	{
+		title: 'Animación sin servidor: repeat ($i), loop y wave',
+		template: {
+			id: 'olas',
+			layers: [
+				{
+					id: 'puntos',
+					items: [
+						{
+							type: 'circle',
+							repeat: 7,
+							x: '=14+$i*24',
+							y: '=160+sin(loop(1500)*360+$i*45)*40',
+							r: 8,
+							fill: '=hsv($i*50,1,1)',
+						},
+					],
+				},
+			],
+		},
+	},
+]
+
+const json = (v: unknown) => `\`\`\`json\n${JSON.stringify(v)}\n\`\`\``
+const COMMON = ['type', 'show', 'alpha', 'erase', 'id', 'repeat']
+
+function elementRows() {
+	return Element.options.map((schema) => {
+		const type = [...schema.shape.type.values][0] as ElementType
+		const props = Object.entries(schema.shape)
+			.filter(([k]) => !COMMON.includes(k))
+			// obligatorias en negrita
+			.map(([k, v]) => (v.safeParse(undefined).success ? k : `**${k}**`))
+		return `| \`${type}\` | ${props.join(', ')} | ${ELEMENTS[type]} |`
+	})
+}
+
+const sizes = (font: (typeof FONTS)[number]) =>
+	[...new Set(Array.from({ length: 80 }, (_, i) => selectFont(font, i + 1)).map((f) => f.data.size * f.k))].join(', ')
+
+let cache: string | undefined
+export function guideV2() {
+	return (cache ??= `# MetaDisplay 2: guía para escribir plantillas
+
+## Flujo
+1. create_display (nace en protocolo 2) o list_displays.
+2. upload_asset_v2 si hay imágenes (antes de la plantilla).
+3. validate_template_v2 → corrige cada issue (path, code, message, hint) → preview_display (mira el PNG) → set_template_v2.
+4. set_vars para los datos; send_event para disparar reglas. No re-subas la plantilla para cambiar un dato.
+
+## Formato
+Lienzo de 172×320 (screen.rot 90/270 → 320×172), origen arriba a la izquierda, enteros; lo que sobra se recorta.
+
+\`{ id, screen?: {rot?, bg?, fps?}, vars?: {nombre: valor inicial}, persist?: [nombres], layers: [{id, z?, show?, opacity?, x?, y?, clip?, items: [elemento]}], timelines?: {nombre: {dur, loop?, play?, tracks: [{var, keys: [[ms, valor]], ease?, loop?}]}}, rules?: [{on, if?, do: [acción], …}] }\`
+
+Toda variable que uses debe tener valor inicial en vars. No mandes version ni rev: los pone el servidor. Capas de abajo arriba; el último elemento queda encima.
+
+## Elementos
+Comunes: show, alpha (0–1), erase (hueco en su capa), repeat (1–${LIMITS.repeat}, índice $i). Colores: #RGB, #RRGGBB, #RRGGBBAA o "none". Obligatorias en **negrita**. Formas cerradas: fill (interior), color (contorno), lw.
+
+| type | propiedades | qué es |
+|---|---|---|
+${elementRows().join('\n')}
+
+Texto: caja superior en y. Fuentes y tamaños (px): ${FONTS.map((f) => `${f} ${sizes(f)}`).join(' · ')}. Por defecto sans 14 → 12. Admite á é í ó ú ñ ¿ ¡ ° €; el resto sale como «?».
+
+## Expresiones
+- Una propiedad numérica, de color o booleana puede ser "=expr": "=ventas*2". pts y rows solo literales.
+- text y path.d NO llevan «=»: llevan huecos {expr}: "Hola {nombre}". if y cond son expresiones (el «=» es opcional).
+- Operadores: ! - * / % + < <= > >= == != && || ?: · Textos entre comillas simples. «+» concatena si un lado es texto.
+- Funciones: ${FUNCTION_NAMES.join(', ')}.
+- Predefinidas: ${BUILTINS.filter((b) => !/^\$b\d/.test(b)).join(' ')} $b0…$b15.
+
+## Reglas y acciones
+- on: start, connect, disconnect, btn0.short|long|down|up (0–15), every (+ms ≥ 50), change (+var), when (+cond, al pasar a verdadera), event (+name).
+- Acciones (${ACTION_VERBS.join(', ')}): {"set":{"a":1}} · {"inc":"n","by":1} · {"toggle":"f"} · {"front":"capa"} · {"z":"capa","to":5} · {"play":"tl"} · {"seek":"tl","to":0} · {"send":"nombre","data":{"k":"=a"}} (evento al servidor; con manage_webhooks llama a tu URL) · {"after":3000,"id":"x","do":[…]} · {"cancel":"x"} · {"brightness":40} · {"rotate":90}. Todas admiten "if".
+
+## Ejemplo completo
+${json(EXAMPLE)}
+
+Con set_vars {"ventas": 60} el anillo llega al 60 %. Una imagen se usa así (tras upload_asset_v2 con assetId "logo"): \`{"type":"image","asset":"logo","x":8,"y":8}\`.
+
+## Recetas
+${RECIPES.map((r) => `### ${r.title}\n${json(r.template)}`).join('\n\n')}
+
+## Límites
+Plantilla ${LIMITS.templateBytes / 1024} KB · ${LIMITS.layers} capas · ${LIMITS.elements} elementos (con repeat) · ${LIMITS.rules} reglas de ${LIMITS.actionsPerRule} acciones · ${LIMITS.vars} variables (texto ≤ ${LIMITS.varTextBytes} B) · ${LIMITS.assets} assets, ${LIMITS.assetBytes / 1024 / 1024} MB en total y w·h·n ≤ ${LIMITS.assetPixels} cada uno · área pintada ≤ ${LIMITS.areaFactor}× el lienzo.
+
+## Errores comunes
+${Object.entries(ERRORS)
+	.map(([code, fix]) => `- \`${code}\`: ${fix}`)
+	.join('\n')}
+
+Más: el contrato completo (get_display_contract) y su JSON Schema.
+`)
+}

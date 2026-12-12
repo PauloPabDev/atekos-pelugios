@@ -1,6 +1,6 @@
 import type { DisplayTemplate } from '@atekos/shared'
 import type { Actor } from '../../devices/domain/policy'
-import { findAdmin, toDetail, type DisplayDeps } from './access'
+import { findV1, toDetail, type DisplayDeps } from './access'
 import { assertFits, publishAll, snapshotMessages } from './messages'
 
 export class PutTemplate {
@@ -9,7 +9,7 @@ export class PutTemplate {
 	// PUT /template: guarda y activa (CONTRATO §7). Devuelve el DisplayDetail para que la web refresque de una vez.
 	async execute(actor: Actor, hardwareId: string, t: DisplayTemplate) {
 		const { repo, outbox } = this.deps
-		const d = await findAdmin(repo, actor, hardwareId)
+		const d = await findV1(repo, actor, hardwareId)
 		assertFits(snapshotMessages(d, t), this.deps.maxMessageBytes)
 		await repo.upsertTemplate(d.id, t)
 		const { display, template } = await repo.setActive(d.id, t.id)

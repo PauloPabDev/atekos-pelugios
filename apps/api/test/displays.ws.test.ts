@@ -44,7 +44,7 @@ async function setup() {
 	const cookie = res.get('Set-Cookie')![0]!.split(';')[0]!
 	const created = await agent
 		.post(api('/displays'))
-		.send({ deviceId: `md-ABCD${String(n).padStart(8, '0')}`, name: 'Sala' })
+		.send({ deviceId: `md-ABCD${String(n).padStart(8, '0')}`, name: 'Sala', protocol: 1 })
 		.expect(201)
 	const d = Display.parse(created.body)
 	return { agent, cookie, d, path: `/displays/${d.deviceId}`, tok: await token(agent, ['display:connect'], d.id) }

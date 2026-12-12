@@ -61,8 +61,8 @@ export const makePgTokenRepository = (db: NodePgDatabase): TokenRepository => ({
 			.update(apiTokens)
 			.set({ revokedAt: sql`coalesce(${apiTokens.revokedAt}, now())` }) // revocar dos veces conserva la fecha original
 			.where(and(eq(apiTokens.id, id), eq(apiTokens.userId, userId)))
-			.returning({ hash: apiTokens.tokenHash })
-		return row?.hash ?? null
+			.returning({ hash: apiTokens.tokenHash, displayId: apiTokens.displayId, scopes: apiTokens.scopes })
+		return row ? { ...row, scopes: row.scopes as Scope[] } : null
 	},
 	async findActiveByHash(hash) {
 		const [row] = await db

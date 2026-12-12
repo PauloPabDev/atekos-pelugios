@@ -78,17 +78,29 @@ describe('mcp', () => {
 			'list_devices',
 			'list_display_events',
 			'list_displays',
+			'manage_webhooks',
+			'preview_display',
 			'send_display_command',
+			'send_event',
 			'set_device_state',
 			'set_display_template',
+			'set_template_v2',
+			'set_vars',
 			'update_device_data',
 			'update_display',
 			'update_display_data',
+			'upload_asset_v2',
 			'upload_display_image',
+			'validate_template_v2',
 		])
 
-		// El contrato MetaDisplay, como herramienta y como recurso, con el origen de este despliegue.
-		const contract = (await call('get_display_contract')).body as { info: { version: string }; servers: object }
+		// El contrato 2 es el de por defecto; el 1.x, con el origen de este despliegue, queda como histórico.
+		expect((await call('get_display_contract')).text).toContain('# MetaDisplay Protocol 2')
+		expect((await call('get_display_contract', { part: 'template-schema' })).body).toMatchObject({ type: 'object' })
+		const contract = (await call('get_display_contract', { part: 'asyncapi' })).body as {
+			info: { version: string }
+			servers: object
+		}
 		expect(contract.info.version).toBe(METADISPLAY_CONTRACT.version)
 		expect(contract.servers).toEqual({ atekos: expect.objectContaining({ host: new URL(s.url).host, protocol: 'ws' }) })
 		expect((await call('get_display_contract', { part: 'openapi' })).body.openapi).toBe('3.1.0')
@@ -96,6 +108,11 @@ describe('mcp', () => {
 		expect(resources).toEqual([
 			'atekos://contract/asyncapi.json',
 			'atekos://contract/openapi.json',
+			'atekos://contract/v2/fonts/FORMAT.md',
+			'atekos://contract/v2/mdp2.md',
+			'atekos://contract/v2/messages.schema.json',
+			'atekos://contract/v2/template.schema.json',
+			'atekos://guide/mdp2.md',
 			'atekos://guide/pantallas.md',
 		])
 		const res = await client.readResource({ uri: 'atekos://contract/asyncapi.json' })
@@ -115,7 +132,7 @@ describe('mcp', () => {
 		const missing = await call('get_device', { id: '00000000-0000-4000-8000-000000000000' })
 		expect(missing).toMatchObject({ isError: true, body: { error: 'not_found' } })
 
-		const display = await call('create_display', { deviceId: 'md-34b7da01abcd', name: 'Salón' })
+		const display = await call('create_display', { deviceId: 'md-34b7da01abcd', name: 'Salón', protocol: 1 })
 		expect(display).toMatchObject({ isError: false, body: { deviceId: 'md-34B7DA01ABCD', activeTemplateId: 'inicio' } })
 
 		const outside = { ...status, elements: [{ type: 'rect', x: 170, y: 0, w: 10, h: 10 }] }
@@ -155,7 +172,7 @@ describe('mcp', () => {
 		const { agent } = await registeredUser(s.url)
 		const { client, call } = await mcp((await connect(s.url, agent)).access_token)
 		const deviceId = 'md-0000000000A1'
-		await call('create_display', { deviceId, name: 'Taller' })
+		await call('create_display', { deviceId, name: 'Taller', protocol: 1 })
 		const rest = async () => (await agent.get(`/api/v1/displays/${deviceId}`).expect(200)).body
 
 		// Subida en base64: un PNG de 400×200, rojo a la izquierda y azul a la derecha, encajado en 4×2 con fill.
@@ -278,9 +295,105 @@ describe('mcp', () => {
 		expect(local.body).toMatchObject({ error: 'forbidden_url' })
 
 		// La guía, como herramienta y como recurso.
-		const guide = await call('get_display_guide')
+		const guide = await call('get_display_guide', { protocol: 1 })
 		expect(guide.text).toContain('# Pantallas MetaDisplay')
 		const res = await client.readResource({ uri: 'atekos://guide/pantallas.md' })
 		expect((res.contents[0] as { text: string }).text).toBe(guide.text)
+	})
+
+	it('MDP2: crear → validar mal → corregir → aplicar → subir imagen → set_vars → preview_display', async () => {
+		const { agent } = await registeredUser(s.url)
+		const { client, call } = await mcp((await connect(s.url, agent)).access_token)
+		const deviceId = 'md-0000000000B2'
+		expect((await call('create_display', { deviceId, name: 'Nueva' })).body).toMatchObject({ protocol: 2 })
+
+		const template = (w: string, items: object[] = []) => ({
+			id: 'barra',
+			screen: { bg: '#000000' },
+			vars: { n: 0 },
+			layers: [{ id: 'a', items: [{ type: 'rect', x: 0, y: 0, w, h: 10, fill: '#FF0000' }, ...items] }],
+		})
+		const issueShape = {
+			path: '/layers/0/items/0/w',
+			code: 'expr_syntax',
+			message: expect.any(String),
+			hint: expect.any(String),
+		}
+		const bad = await call('validate_template_v2', { deviceId, template: template('=(n') })
+		expect(bad.body).toMatchObject({ ok: false, issues: [issueShape] })
+		expect(await call('set_template_v2', { deviceId, template: template('=(n') })).toMatchObject({
+			isError: true,
+			body: { error: 'invalid_template', issues: [issueShape] },
+		})
+		expect((await call('validate_template_v2', { deviceId, template: template('=n') })).body).toMatchObject({
+			ok: true,
+		})
+		expect((await call('set_template_v2', { deviceId, template: template('=n') })).body).toMatchObject({
+			activeTemplateId: 'barra',
+			rev: expect.any(String),
+		})
+
+		const green = png(4, 4, () => [0, 255, 0, 255])
+		expect((await call('upload_asset_v2', { deviceId, assetId: 'logo', base64: green })).body).toMatchObject({
+			id: 'logo',
+			w: 4,
+			h: 4,
+		})
+		const forbidden = await call('upload_asset_v2', { deviceId, assetId: 'x', url: 'https://127.0.0.1/a.png' })
+		expect(forbidden).toMatchObject({ isError: true, body: { error: 'forbidden_url', issues: [{ path: '/url' }] } })
+
+		expect((await call('set_vars', { deviceId, vars: { n: 50 } })).body).toEqual({ vars: { n: 50 } })
+		expect(await call('set_vars', { deviceId, vars: { n: [1] } })).toMatchObject({
+			isError: true,
+			body: { error: 'invalid_vars', issues: [{ path: '/n', code: 'bad_value' }] },
+		})
+
+		// Devuelve la imagen: la barra mide `n` y el borrador puede usar el asset subido (escala 2 por defecto).
+		const image = { type: 'image', asset: 'logo', x: 20, y: 20 }
+		const shot = (await client.callTool({
+			name: 'preview_display',
+			arguments: { deviceId, template: template('=n', [image]) },
+		})) as CallToolResult
+		expect(shot.isError).toBeFalsy()
+		const content = shot.content[0] as { type: string; data: string; mimeType: string }
+		expect(content).toMatchObject({ type: 'image', mimeType: 'image/png' })
+		const pic = PNG.sync.read(Buffer.from(content.data, 'base64'))
+		const at = (img: PNG, x: number, y: number) => [...img.data.subarray((y * img.width + x) * 4).subarray(0, 3)]
+		expect([pic.width, pic.height]).toEqual([344, 640])
+		expect([at(pic, 99, 0), at(pic, 100, 0), at(pic, 42, 42)]).toEqual([
+			[255, 0, 0],
+			[0, 0, 0],
+			[0, 255, 0],
+		])
+
+		// REST: la activa, con vars encima sin guardarlas; y errores con path.
+		const url = `/api/v1/displays/${deviceId}/preview`
+		const rest = await agent
+			.post(url)
+			.send({ vars: { n: 10 } })
+			.expect('content-type', 'image/png')
+			.expect(200)
+		const small = PNG.sync.read(rest.body as Buffer)
+		expect([small.width, at(small, 9, 0), at(small, 10, 0)]).toEqual([172, [255, 0, 0], [0, 0, 0]])
+		expect((await agent.get(`/api/v1/displays/${deviceId}`).expect(200)).body.vars).toEqual({ n: 50 })
+		const invalid = await agent.post(url).send({ scale: 9 }).expect(422)
+		expect(invalid.body.issues).toMatchObject([{ path: '/scale', code: 'bad_value' }])
+
+		expect((await call('send_event', { deviceId, name: 'aviso' })).body).toMatchObject({ error: 'device_offline' })
+		expect((await call('manage_webhooks', { deviceId })).text).toBe('[]')
+		const hooks = [{ event: 'b', url: 'https://127.0.0.1/x' }]
+		expect((await call('manage_webhooks', { deviceId, hooks })).body).toMatchObject({ error: 'invalid_hooks' })
+		expect((await call('get_display', { deviceId })).body).toMatchObject({ protocol: 2, vars: { n: 50 } })
+		expect((await call('list_display_events', { deviceId })).text).toBe('[]')
+		// Las herramientas 1.x no tocan una pantalla 2.
+		expect((await call('update_display_data', { deviceId, values: { n: 1 } })).body).toMatchObject({
+			error: 'protocol_mismatch',
+		})
+
+		// Otro usuario no la ve.
+		const other = await mcp((await connect(s.url, (await registeredUser(s.url)).agent)).access_token)
+		for (const tool of ['preview_display', 'manage_webhooks', 'get_display'])
+			expect((await other.call(tool, { deviceId })).body, tool).toMatchObject({ error: 'not_found' })
+		expect((await other.call('set_vars', { deviceId, vars: { n: 1 } })).body).toMatchObject({ error: 'not_found' })
 	})
 })

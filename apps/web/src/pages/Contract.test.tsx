@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import { METADISPLAY_CONTRACT, metaDisplayAsyncApi, metaDisplayOpenApi } from '@atekos/shared/contract'
 import { mockFetch, renderApp } from '../test/utils'
@@ -18,7 +19,7 @@ const updated = new Date(METADISPLAY_CONTRACT.updatedAt).toLocaleDateString('es-
 
 test('muestra versión, última actualización, WebSocket, mensajes por sentido, REST y descargas', async () => {
 	mockFetch(contract)
-	renderApp('/contrato')
+	renderApp('/contrato?v=1')
 
 	expect(await screen.findByText(updated)).toBeInTheDocument()
 	expect(screen.getByText(/Última actualización/)).toHaveTextContent(
@@ -49,15 +50,28 @@ test('muestra versión, última actualización, WebSocket, mensajes por sentido,
 	)
 })
 
-test('/contrato se ve sin sesión', async () => {
+test('el 1.x se ve sin sesión', async () => {
 	const fetch = mockFetch({
 		...contract,
 		'GET /api/v1/auth/me': () => ({ status: 401, body: { error: 'unauthorized' } }),
 	})
-	renderApp('/contrato')
+	renderApp('/contrato?v=1')
 
 	expect(await screen.findByText(updated)).toBeInTheDocument()
-	expect(screen.getByRole('heading', { name: 'Contrato MetaDisplay' })).toBeInTheDocument()
+	expect(screen.getByRole('heading', { name: 'Contrato MetaDisplay 1.x (histórico)' })).toBeInTheDocument()
 	expect(screen.getByText('wss://atekos.example/ws/device')).toBeInTheDocument()
 	expect(fetch).not.toHaveBeenCalledWith('/api/v1/auth/me', expect.anything())
+})
+
+test('/contrato muestra por defecto el 2, con sus descargas y el 1.x como histórico', async () => {
+	mockFetch({ ...contract, 'GET /api/v1/contract/v2/mdp2.md': () => ({ body: 'MDP2 de prueba' }) })
+	renderApp('/contrato')
+
+	expect(await screen.findByText(/MDP2 de prueba/)).toBeInTheDocument()
+	expect(screen.getByRole('link', { name: 'template.schema.json' })).toHaveAttribute(
+		'href',
+		'/api/v1/contract/v2/template.schema.json',
+	)
+	await userEvent.click(screen.getByRole('link', { name: 'Ver el 1.x (histórico)' }))
+	expect(await screen.findByText('wss://atekos.example/ws/device')).toBeInTheDocument()
 })

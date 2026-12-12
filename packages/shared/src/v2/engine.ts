@@ -1,0 +1,502 @@
+// Motor de referencia de MDP2 (CONTRATO §9 y §15). Determinista: el tiempo solo avanza con advance(), y cada
+// llamada a advance/setVars/event/button/setOnline es UN tick. La plantilla debe haber pasado validateTemplate.
+import { rgb888 } from '../image'
+import { type AssetInput, type DecodedAsset, decodeAsset } from './assets'
+import { type Frame, clamp, compose } from './compose'
+import {
+	type CompiledExpr,
+	type CompiledText,
+	type Scope,
+	type Value,
+	compileExpr,
+	compileText,
+	evalExpr,
+	evalText,
+	toNumber,
+	truncateUtf8,
+	truthy,
+} from './expr'
+import { type Action, LIMITS, type Rule, type TemplateV2, type Timeline } from './schemas'
+
+export type Rot = 0 | 90 | 180 | 270
+
+export interface EngineOptions {
+	assets?: Readonly<Record<string, AssetInput>> | undefined // mensajes `asset` por id
+	now?: number | undefined // segundos Unix UTC al cargar; sin él la hora no es válida ($now, $hh… = 0)
+	tzOffset?: number | undefined // segundos (cmd tz)
+	online?: boolean | undefined // defecto true
+	rnd?: (() => number) | undefined // [0,1) para rnd(); por defecto, secuencia fija
+	rot?: Rot | undefined // gira sobre screen.rot
+	persisted?: Readonly<Record<string, Value>> | undefined // lo guardado en flash (§10.5)
+}
+
+export interface Send {
+	name: string
+	data: Record<string, Value>
+}
+
+export interface Engine {
+	setVars(mode: 'set' | 'replace', v: Readonly<Record<string, Value>>): void
+	event(name: string, v?: Readonly<Record<string, Value>>): void
+	button(n: number, edge: 'down' | 'up'): void
+	setOnline(online: boolean): void
+	advance(ms: number): void
+	render(): Frame
+	vars(): Record<string, Value>
+	takeSends(): Send[]
+	persisted(): Record<string, Value>
+	readonly errors: number
+	readonly t: number
+	readonly rot: Rot
+	readonly brightness: number
+}
+
+const LONG_MS = 700
+const SENDS_PER_SECOND = 10
+
+const sanitize = (v: unknown): Value =>
+	typeof v === 'string'
+		? truncateUtf8(v)
+		: typeof v === 'number'
+			? Number.isFinite(v)
+				? v || 0
+				: 0
+			: typeof v === 'boolean'
+				? v
+				: null
+
+const ease = (t: number, mode = 'linear') =>
+	mode === 'in'
+		? t * t
+		: mode === 'out'
+			? 1 - (1 - t) * (1 - t)
+			: mode === 'inout'
+				? t < 0.5
+					? 2 * t * t
+					: 1 - 2 * (1 - t) * (1 - t)
+				: t
+
+// Valor de una pista en `pos` ms: antes de la primera clave vale la primera; no numéricos saltan
+function sample(track: Timeline['tracks'][number], pos: number): Value {
+	const { keys } = track
+	const period = keys[keys.length - 1]![0]
+	const t = track.loop && period > 0 ? pos % period : pos
+	let i = 0
+	while (i + 1 < keys.length && keys[i + 1]![0] <= t) i++
+	const [t0, v0] = keys[i]!
+	const next = keys[i + 1]
+	if (!next || t <= t0 || typeof v0 !== 'number' || typeof next[1] !== 'number') return v0
+	return v0 + (next[1] - v0) * ease((t - t0) / (next[0] - t0), track.ease)
+}
+
+// xorshift32 con semilla fija: el motor es reproducible; en la pantalla rnd() es aleatorio de verdad
+function sequence() {
+	let s = 0x9e3779b9
+	return () => {
+		s ^= s << 13
+		s ^= s >>> 17
+		s ^= s << 5
+		return (s >>> 0) / 2 ** 32
+	}
+}
+
+export function createEngine(template: TemplateV2, options: EngineOptions = {}): Engine {
+	const initial = new Map(Object.entries(template.vars ?? {}).map(([k, v]) => [k, sanitize(v)]))
+	const vars = new Map(initial)
+	const rules = template.rules ?? []
+	const timelines = new Map(
+		Object.entries(template.timelines ?? {}).map(([name, def]) => [name, { def, pos: 0, playing: !!def.play }]),
+	)
+	const afters = new Map<string, { due: number; actions: Action[] }>()
+	const pressed = new Map<number, { at: number; long: boolean }>()
+	const zOverrides = new Map<string, number>()
+	const serverSent = new Set<string>()
+	const everyNext = new Map<number, number>()
+	const last = new Map<number, Value>() // change: valor visto; when: condición
+	const assets = new Map<string, DecodedAsset>()
+	const missing = new Set<string>()
+	const exprs = new Map<string, CompiledExpr | null>()
+	const texts = new Map<string, CompiledText | null>()
+	const rnd = options.rnd ?? sequence()
+	const tz = options.tzOffset ?? 0
+	let sends: Send[] = []
+	let sentAt: number[] = []
+	let t = 0
+	let tick = 0
+	let i = 0
+	let executed = 0
+	let online = options.online ?? true
+	let brightness = 100
+	let rot: Rot = options.rot ?? (typeof template.screen?.rot === 'number' ? (template.screen.rot as Rot) : 0)
+
+	const size = () => (rot === 90 || rot === 270 ? [320, 172] : [172, 320]) as [number, number]
+
+	function builtin(name: string): Value {
+		switch (name) {
+			case '$w':
+				return size()[0]
+			case '$h':
+				return size()[1]
+			case '$t':
+				return t
+			case '$tick':
+				return tick
+			case '$i':
+				return i
+			case '$online':
+				return online
+		}
+		if (name.startsWith('$b')) return pressed.has(Number(name.slice(2)))
+		if (options.now === undefined) return 0
+		const now = Math.floor(options.now + t / 1000)
+		if (name === '$now') return now
+		const d = new Date((now + tz) * 1000)
+		const parts: Record<string, number> = {
+			$hh: d.getUTCHours(),
+			$mm: d.getUTCMinutes(),
+			$ss: d.getUTCSeconds(),
+			$dow: d.getUTCDay(),
+			$day: d.getUTCDate(),
+			$mon: d.getUTCMonth() + 1,
+			$year: d.getUTCFullYear(),
+		}
+		return parts[name] ?? 0
+	}
+
+	const scope: Scope = {
+		getVar: (name) => vars.get(name),
+		builtin,
+		tl: (name) => timelines.get(name)?.pos ?? 0,
+		playing: (name) => timelines.get(name)?.playing ?? false,
+		rnd,
+		errors: 0,
+	}
+
+	function evaluate(src: string): Value {
+		let e = exprs.get(src)
+		if (e === undefined) {
+			const r = compileExpr(src)
+			exprs.set(src, (e = r.ok ? r.expr : null))
+		}
+		if (e) return evalExpr(e, scope)
+		scope.errors++
+		return null
+	}
+
+	// literal, «=expr» o «==literal»
+	const value = (v: unknown): Value =>
+		typeof v === 'string' && v.startsWith('=') ? (v[1] === '=' ? v.slice(1) : evaluate(v)) : (v as Value)
+
+	function text(src: string, maxBytes: number): string {
+		let c = texts.get(src)
+		if (c === undefined) {
+			const r = compileText(src)
+			texts.set(src, (c = r.ok ? r.text : null))
+		}
+		if (c) return evalText(c, scope, maxBytes)
+		scope.errors++
+		return ''
+	}
+
+	function assign(name: string, v: Value) {
+		if (!vars.has(name) && vars.size >= LIMITS.vars) scope.errors++
+		else vars.set(name, sanitize(v))
+	}
+
+	function reset(name: string) {
+		if (initial.has(name)) vars.set(name, initial.get(name)!)
+		else vars.delete(name)
+	}
+
+	function writeTimeline({ def, pos }: { def: Timeline; pos: number }) {
+		for (const track of def.tracks) assign(track.var, sample(track, pos))
+	}
+
+	// mientras corre, la línea de tiempo manda sobre el servidor (§9.3)
+	const animated = (name: string) =>
+		[...timelines.values()].some((tl) => tl.playing && tl.def.tracks.some((tr) => tr.var === name))
+
+	function serverVars(mode: 'set' | 'replace', v: Readonly<Record<string, Value>>) {
+		if (mode === 'replace')
+			for (const name of serverSent)
+				if (!Object.hasOwn(v, name)) {
+					reset(name)
+					serverSent.delete(name)
+				}
+		for (const [name, raw] of Object.entries(v)) {
+			if (raw === null) {
+				reset(name)
+				serverSent.delete(name)
+				continue
+			}
+			serverSent.add(name)
+			if (!animated(name)) assign(name, raw)
+		}
+	}
+
+	const layerZ = (id: string): number => {
+		const set = zOverrides.get(id)
+		if (set !== undefined) return set
+		const index = template.layers.findIndex((l) => l.id === id)
+		const z = template.layers[index]?.z
+		return z === undefined ? index : Math.floor(toNumber(value(z)) + 0.5)
+	}
+
+	const ms = (v: unknown) => clamp(Math.floor(toNumber(value(v)) + 0.5), 0, LIMITS.maxMs)
+
+	function run(actions: readonly Action[]) {
+		for (const a of actions) {
+			if (a.if !== undefined && !truthy(evaluate(a.if))) continue
+			if (executed >= LIMITS.actionsPerTick) return
+			executed++
+			action(a)
+		}
+	}
+
+	function action(a: Action) {
+		if ('set' in a) for (const [name, v] of Object.entries(a.set)) assign(name, value(v))
+		else if ('inc' in a) {
+			const sum = toNumber(vars.get(a.inc) ?? null) + (a.by === undefined ? 1 : toNumber(value(a.by)))
+			if (!Number.isFinite(sum)) scope.errors++
+			assign(a.inc, sum)
+		} else if ('toggle' in a) {
+			const v = vars.get(a.toggle) ?? null
+			assign(a.toggle, typeof v === 'number' ? (truthy(v) ? 0 : 1) : !truthy(v))
+		} else if ('front' in a || 'back' in a) {
+			const id = 'front' in a ? a.front : a.back
+			const others = template.layers.filter((l) => l.id !== id).map((l) => layerZ(l.id))
+			if (others.length) zOverrides.set(id, 'front' in a ? Math.max(...others) + 1 : Math.min(...others) - 1)
+		} else if ('z' in a) {
+			const to = a.to === null ? null : value(a.to)
+			if (to === null) zOverrides.delete(a.z)
+			else zOverrides.set(a.z, clamp(Math.floor(toNumber(to) + 0.5), -4096, 4095))
+		} else if ('play' in a) {
+			const tl = timelines.get(a.play)
+			if (!tl || tl.playing) return
+			if (!tl.def.loop && tl.pos >= tl.def.dur) tl.pos = 0
+			tl.playing = true
+		} else if ('pause' in a) {
+			const tl = timelines.get(a.pause)
+			if (tl) tl.playing = false
+		} else if ('stop' in a) {
+			const tl = timelines.get(a.stop)
+			if (tl) [tl.playing, tl.pos] = [false, 0]
+		} else if ('seek' in a) {
+			const tl = timelines.get(a.seek)
+			if (tl) tl.pos = Math.min(ms(a.to), tl.def.dur)
+		} else if ('send' in a) {
+			const data: Record<string, Value> = {}
+			for (const [k, v] of Object.entries(a.data ?? {})) data[k] = value(v)
+			sentAt = sentAt.filter((at) => at > t - 1000)
+			if (sentAt.length >= SENDS_PER_SECOND) return // §12.4
+			sentAt.push(t)
+			sends.push({ name: a.send, data })
+		} else if ('after' in a) {
+			const due = t + ms(a.after)
+			// mismo id sustituye (y pasa al final de la cola); con 8 pendientes el nuevo se descarta
+			if (!afters.delete(a.id) && afters.size >= LIMITS.after) return
+			afters.set(a.id, { due, actions: a.do })
+		} else if ('cancel' in a) afters.delete(a.cancel)
+		else if ('brightness' in a) brightness = clamp(Math.floor(toNumber(value(a.brightness)) + 0.5), 0, 100)
+		else if ('rotate' in a) {
+			const r = toNumber(value(a.rotate))
+			if (r === 0 || r === 90 || r === 180 || r === 270) rot = r
+		}
+	}
+
+	function fire(rule: Rule) {
+		if (rule.if === undefined || truthy(evaluate(rule.if))) run(rule.do)
+	}
+
+	// change/when: true si la regla debe dispararse (y recuerda lo visto)
+	function edge(rule: Rule, r: number): boolean {
+		if (rule.on === 'change') {
+			const now = vars.get(rule.var!) ?? null
+			if (now === last.get(r)) return false
+			last.set(r, now)
+			return true
+		}
+		const now = truthy(evaluate(rule.cond!))
+		const before = last.get(r)
+		last.set(r, now)
+		return now && before === false
+	}
+
+	// Reglas del tick en orden de arreglo y después hasta 4 pasadas de change/when (§9.2)
+	function dispatch(triggered: (rule: Rule, r: number) => boolean) {
+		i = 0
+		rules.forEach((rule, r) => {
+			if (triggered(rule, r)) fire(rule)
+		})
+		for (let pass = 0; pass < 4; pass++) {
+			let any = false
+			rules.forEach((rule, r) => {
+				if ((rule.on === 'change' || rule.on === 'when') && edge(rule, r)) {
+					any = true
+					fire(rule)
+				}
+			})
+			if (!any) break
+		}
+	}
+
+	const api: Engine = {
+		setVars(mode, v) {
+			executed = 0
+			serverVars(mode, v)
+			dispatch(() => false)
+		},
+		event(name, v) {
+			executed = 0
+			if (v) serverVars('set', v)
+			dispatch((rule) => rule.on === 'event' && rule.name === name)
+		},
+		button(n, state) {
+			executed = 0
+			const held = pressed.get(n)
+			const on: string[] = []
+			if (state === 'down') {
+				if (held) return
+				pressed.set(n, { at: t, long: false })
+				on.push(`btn${n}.down`)
+			} else {
+				if (!held) return
+				pressed.delete(n)
+				on.push(`btn${n}.up`)
+				if (!held.long && t - held.at < LONG_MS) on.push(`btn${n}.short`)
+			}
+			dispatch((rule) => on.includes(rule.on))
+		},
+		setOnline(next) {
+			if (next === online) return
+			executed = 0
+			online = next
+			dispatch((rule) => rule.on === (next ? 'connect' : 'disconnect'))
+		},
+		advance(elapsed) {
+			executed = 0
+			const step = Math.max(0, Math.floor(elapsed))
+			t += step
+			tick++
+			i = 0
+			for (const tl of timelines.values()) {
+				if (!tl.playing) continue
+				tl.pos += step
+				if (tl.pos >= tl.def.dur) {
+					if (tl.def.loop) tl.pos %= tl.def.dur
+					else [tl.pos, tl.playing] = [tl.def.dur, false]
+				}
+				writeTimeline(tl)
+			}
+			const long: string[] = []
+			for (const [n, held] of pressed)
+				if (!held.long && t - held.at >= LONG_MS) {
+					held.long = true
+					long.push(`btn${n}.long`)
+				}
+			// los `after` vencidos, por vencimiento y luego por antigüedad (el orden del Map)
+			for (const [id, after] of [...afters].filter(([, a]) => a.due <= t).sort((a, b) => a[1].due - b[1].due)) {
+				if (afters.get(id) !== after) continue // cancelado o sustituido por uno anterior
+				afters.delete(id)
+				run(after.actions)
+			}
+			const due = new Set<number>()
+			for (const [r, next] of everyNext) {
+				if (t < next) continue
+				due.add(r)
+				const period = rules[r]!.ms!
+				everyNext.set(r, next + period * (Math.floor((t - next) / period) + 1)) // sin acumular retrasos
+			}
+			dispatch((rule, r) => due.has(r) || long.includes(rule.on))
+		},
+		render: () =>
+			compose({
+				w: size()[0],
+				h: size()[1],
+				bg: template.screen?.bg ?? '#000000',
+				layers: template.layers,
+				zOverride: (id) => zOverrides.get(id),
+				value,
+				text,
+				setI: (n) => (i = n),
+				t,
+				asset(id) {
+					const found = assets.get(id)
+					// un asset ausente suma un error (una vez por id)
+					if (!found && !missing.has(id)) {
+						missing.add(id)
+						scope.errors++
+					}
+					return found
+				},
+			}),
+		vars: () => Object.fromEntries(vars),
+		takeSends() {
+			const out = sends
+			sends = []
+			return out
+		},
+		persisted() {
+			const written = new Set([...timelines.values()].flatMap((tl) => tl.def.tracks.map((tr) => tr.var)))
+			return Object.fromEntries(
+				(template.persist ?? []).filter((name) => !written.has(name) && vars.has(name)).map((n) => [n, vars.get(n)!]),
+			)
+		},
+		get errors() {
+			return scope.errors
+		},
+		get t() {
+			return t
+		},
+		get rot() {
+			return rot
+		},
+		get brightness() {
+			return brightness
+		},
+	}
+
+	// ---------- Carga ----------
+	for (const [id, msg] of Object.entries(options.assets ?? {})) {
+		try {
+			assets.set(id, decodeAsset(msg))
+		} catch {
+			scope.errors++
+		}
+	}
+	for (const name of template.persist ?? [])
+		if (options.persisted && Object.hasOwn(options.persisted, name)) assign(name, options.persisted[name]!)
+	for (const tl of timelines.values()) if (tl.playing) writeTimeline(tl)
+	rules.forEach((rule, r) => {
+		if (rule.on === 'every') everyNext.set(r, rule.ms!)
+		if (rule.on === 'change' || rule.on === 'when') edge(rule, r) // la primera evaluación no dispara
+	})
+	dispatch((rule) => rule.on === 'start')
+	return api
+}
+
+export interface PreviewOptions extends Pick<EngineOptions, 'assets' | 'rot' | 'now' | 'tzOffset'> {
+	vars?: Readonly<Record<string, Value>> | undefined
+	t?: number | undefined // ms desde la carga; se simula a `screen.fps`
+}
+
+// Un fotograma suelto: carga, aplica `vars` como el servidor y avanza hasta `t`
+export function renderPreview(template: TemplateV2, { vars, t = 0, ...options }: PreviewOptions = {}): Frame {
+	const engine = createEngine(template, options)
+	if (vars) engine.setVars('replace', vars)
+	const target = clamp(Math.floor(t), 0, LIMITS.maxMs)
+	// shortcut: como mucho 2000 ticks; con `t` muy grande los ticks se alargan y every/after pierden resolución
+	const step = Math.max(Math.floor(1000 / (template.screen?.fps ?? 20)), Math.ceil(target / 2000))
+	while (engine.t < target) engine.advance(Math.min(step, target - engine.t))
+	return engine.render()
+}
+
+// RGB565 → RGBA para pintar en un canvas (`new ImageData(rgba, w, h)`) o codificar un PNG
+export function toRGBA(pixels: Uint16Array): Uint8ClampedArray {
+	const out = new Uint8ClampedArray(pixels.length * 4)
+	for (let i = 0; i < pixels.length; i++) {
+		const [r, g, b] = rgb888(pixels[i]!)
+		out.set([r, g, b, 255], i * 4)
+	}
+	return out
+}

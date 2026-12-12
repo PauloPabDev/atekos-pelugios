@@ -7,6 +7,8 @@ import {
 	integer,
 	jsonb,
 	timestamp,
+	smallint,
+	customType,
 	uniqueIndex,
 	primaryKey,
 	index,
@@ -22,6 +24,10 @@ import type {
 	ScheduleResult,
 	ScheduleWhen,
 } from '@atekos/shared'
+import type { TemplateV2 } from '@atekos/shared/v2'
+import type { Mdp2Info } from '../modules/displays/domain/ports'
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 
 export const visibility = pgEnum('visibility', ['public', 'private'])
 export const deviceType = pgEnum('device_type', ['light', 'switch', 'sensor', 'generic'])
@@ -66,9 +72,10 @@ export const displays = pgTable('displays', {
 		.references(() => users.id, { onDelete: 'cascade' }),
 	hardwareId: text('hardware_id').notNull().unique(), // 'md-34B7DA01ABCD', normalizado por DisplayHardwareId
 	name: text('name').notNull(),
+	protocol: smallint('protocol').$type<1 | 2>().notNull().default(1), // contrato MetaDisplay que habla la placa
 	activeTemplateId: text('active_template_id').notNull(),
 	values: jsonb('values').$type<DisplayValues>().notNull().default({}),
-	info: jsonb('info').$type<DisplayInfo>(), // la última ficha de la placa (hello o device.info)
+	info: jsonb('info').$type<DisplayInfo | Mdp2Info>(), // la última ficha de la placa (hello o device.info)
 	lastSeenAt: timestamp('last_seen_at', { withTimezone: true }), // último contacto de la placa
 	createdAt: createdAt(),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -81,11 +88,50 @@ export const displayTemplates = pgTable(
 			.notNull()
 			.references(() => displays.id, { onDelete: 'cascade' }),
 		templateId: text('template_id').notNull(),
-		version: integer('version').notNull(),
-		body: jsonb('body').$type<DisplayTemplate>().notNull(),
+		version: integer('version').notNull(), // v1: la manda el cliente; v2: autoincremento del servidor
+		rev: text('rev'), // solo v2: SHA-256 recortado del JSON canónico
+		body: jsonb('body').$type<DisplayTemplate | TemplateV2>().notNull(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	},
 	(t) => [primaryKey({ columns: [t.displayId, t.templateId] })],
+)
+
+// MDP2: assets de una pantalla. Siempre por (pantalla, id), nunca direccionados globalmente por hash.
+export const displayAssets = pgTable(
+	'display_assets',
+	{
+		displayId: uuid('display_id')
+			.notNull()
+			.references(() => displays.id, { onDelete: 'cascade' }),
+		assetId: text('asset_id').notNull(),
+		hash: text('hash').notNull(),
+		fmt: text('fmt').$type<'idx' | 'rgb'>().notNull(),
+		z: text('z').$type<'rle' | 'none'>().notNull(),
+		w: integer('w').notNull(),
+		h: integer('h').notNull(),
+		n: integer('n').notNull(),
+		key: text('key'),
+		bytes: integer('bytes').notNull(),
+		data: bytea('data').notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.displayId, t.assetId] })],
+)
+
+// MDP2: webhooks de una pantalla (la lógica de entrega llega en otra tanda)
+export const displayWebhooks = pgTable(
+	'display_webhooks',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		displayId: uuid('display_id')
+			.notNull()
+			.references(() => displays.id, { onDelete: 'cascade' }),
+		event: text('event').notNull(),
+		url: text('url').notNull(),
+		secretEnc: text('secret_enc').notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [index('display_webhooks_display').on(t.displayId)],
 )
 
 export const apiTokens = pgTable('api_tokens', {
