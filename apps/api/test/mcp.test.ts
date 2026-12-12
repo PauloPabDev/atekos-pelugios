@@ -395,6 +395,14 @@ describe('mcp', () => {
 		expect((await call('set_display_template', { deviceId, template: wide })).body).toMatchObject({
 			activeTemplateId: 'ancha',
 		})
+		// Lo que anuncia el esquema (objeto libre) y lo que manda un cliente con la lista antigua.
+		const advertised = (await client.listTools()).tools.find((t) => t.name === 'set_display_template')!
+		expect(advertised.inputSchema.properties!.template).toMatchObject({ type: 'object' })
+		expect(advertised.inputSchema.properties!.template).not.toHaveProperty('required')
+		const stale = { ...wide, version: 1, elements: [], actions: [] }
+		expect((await call('set_display_template', { deviceId, template: stale })).body).toMatchObject({
+			activeTemplateId: 'ancha',
+		})
 		expect((await call('set_display_template', { deviceId, template: wide, activate: false })).body).toMatchObject({
 			error: 'not_supported',
 		})

@@ -236,6 +236,12 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 	)
 	// Las cuatro herramientas de siempre sirven para las dos clases de pantalla: el protocolo lo pone la pantalla, no la IA.
 	const protocolOf = async (deviceId: string) => (await findAdmin(s.repo, actor, deviceId)).protocol
+	// Un cliente con la lista de herramientas anterior está obligado a mandar version, elements y actions.
+	const withoutV1Filler = (t: Record<string, unknown>) => {
+		if (!('layers' in t)) return t
+		const empty = (k: string, v: unknown) => (k === 'elements' || k === 'actions') && Array.isArray(v) && !v.length
+		return Object.fromEntries(Object.entries(t).filter(([k, v]) => k !== 'version' && !empty(k, v)))
+	}
 	const saveV2 = async (deviceId: string, template: unknown) => {
 		const saved = await s.v2.putTemplate.execute(actor, deviceId, template)
 		const { activeTemplateId, rev, version, online, vars, templates, assets } = saved
@@ -264,7 +270,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 				if ((await protocolOf(deviceId)) === 2) {
 					if (!activate)
 						throw Unprocessable('not_supported', 'En MetaDisplay 2 guardar una plantilla siempre la activa')
-					return saveV2(deviceId, template)
+					return saveV2(deviceId, withoutV1Filler(template))
 				}
 				const display = await findV1(s.repo, actor, deviceId)
 				const shaped = DisplayTemplateShape.safeParse(template)
