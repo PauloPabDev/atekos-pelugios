@@ -53,7 +53,7 @@ sequenceDiagram
 | `POST /api/oauth/revoke` | cliente | Revoca el grant de un access o refresh (RFC 7009). |
 | `GET` / `POST /api/v1/oauth/requests/:id` | sesión | La pantalla de consentimiento: ver la petición y aprobarla o denegarla. |
 | `GET /api/v1/oauth/grants` · `DELETE /api/v1/oauth/grants/:id` | sesión | «Apps conectadas» en la página Tokens: listar y revocar. |
-| `POST /api/v1/mcp` | Bearer OAuth, 300/min por app | Mensajes MCP, con cuerpos de hasta `DISPLAY_MAX_TEMPLATE_BYTES` (1 MB por defecto, como `/api/v1/displays`). `GET` y `DELETE` → 405. |
+| `POST /api/v1/mcp` | Bearer OAuth, 300/min por app | Mensajes MCP, con cuerpos de unos 11 MB (un PNG/JPEG de 8 MB en base64); se leen solo después de autenticar. `GET` y `DELETE` → 405. |
 
 Las rutas de OAuth van bajo `/api/oauth/` y no en la raíz porque `/register` es una ruta de la web. Solo los dos `/.well-known/oauth-*` tienen que estar en la raíz del dominio: Caddy los envía a la API.
 
@@ -86,33 +86,34 @@ Todas devuelven el JSON del caso de uso en `content[0].text`. Un error del domin
 | `update_device_data` | `{ id, data }`, con merge superficial sobre `data` | `Device` |
 | `list_displays` | — | `Display[]`, con `online` y `lastSeenAt` |
 | `get_display` | `{ deviceId }` (`md-` + 12 hex) | `DisplayDetail`: plantilla activa (imágenes por referencia), plantillas guardadas, valores, `info` (ficha de la placa) y `lastSeenAt`. Añade `variables`: las que nombra la plantilla activa (`templateVariables`). |
-| `get_display_template` | `{ deviceId, templateId? }` | La plantilla completa (la activa por defecto), con las imágenes por referencia. |
+| `get_display_template` | `{ deviceId, templateId? }` | La plantilla completa (la activa por defecto), de cualquier pantalla. En 1.x, con las imágenes por referencia. |
 | `create_display` | `{ deviceId, name, protocol? = 2 }` | `Display`, con la plantilla `inicio`. `protocol: 1` solo para una placa con firmware 1.x. |
-| `set_display_template` | `{ deviceId, template, activate? = true }` | `DisplayDetail`. Con `activate: true` guarda y activa (como `PUT /template`); con `false` guarda sin activar (como `PUT /templates/{id}`), para las pantallas destino de `screen.<id>`. Acepta imágenes por referencia. |
+| `set_display_template` | `{ deviceId, template, activate? = true }` | Cualquier pantalla: el formato lo decide su protocolo. En 1.x, `DisplayDetail`; `activate: false` guarda sin activar (destino de `screen.<id>`) y las imágenes van por referencia. En 2, lo mismo que `set_template_v2` (siempre activa). |
 | `update_display` | `{ deviceId, name?, activeTemplateId? }` (`PatchDisplayInput`) | `Display`. Renombra y/o activa una plantilla guardada (422 `template_not_found` si no existe). |
 | `delete_display_template` | `{ deviceId, templateId }` | `{ ok: true }`. La activa → 409 `conflict`. Es la única herramienta destructiva (`destructiveHint`). |
-| `update_display_data` | `{ deviceId, values, replace? = false }` (`DisplayValues`) | `{ values }`. Merge (como `PATCH /data`) por defecto; `replace: true` sustituye todos (como `PUT /data`), que es como se quitan variables. Es la única vía por la que les llegan valores a las variables de la plantilla. |
+| `update_display_data` | `{ deviceId, values, replace? = false }` | Cualquier pantalla. Merge por defecto; `replace: true` sustituye todos. 1.x: `DisplayValues` → `{ values }`. 2: lo mismo que `set_vars` → `{ vars }`. |
 | `send_display_command` | `{ deviceId, command }` (`DisplayCommand`: `display.refresh`, `display.brightness { percent 0–50 }` o `display.info`) | `{ ok: true }`. Sin conexión → 409 `device_offline`. |
 | `list_display_events` | `{ deviceId, limit? = 20 }` (1–200) | `DisplayEvent[]`: toques y botones, del más reciente al más antiguo. |
-| `upload_display_image` | `{ deviceId, url? \| base64?, width, height, fit? = 'contain', background? = '#000000' }` | `{ ref, element, bytes }`. Ver «Imágenes por referencia». |
+| `upload_display_image` | `{ deviceId, url? \| base64?, assetId?, width?, height?, fit? = 'contain', background?, frames? }` | Cualquier pantalla. 1.x: `width` y `height` obligatorios → `{ ref, element, bytes }` (ver «Imágenes por referencia»). 2: `assetId` obligatorio → el asset, como `upload_asset_v2`. |
 | `get_display_guide` | `{ protocol?: 1 \| 2 }` (por defecto 2) | La guía para la IA, en Markdown (ver «Guía para la IA»). |
 | `get_display_contract` | `{ part?: 'mdp2' \| 'template-schema' \| 'messages-schema' \| 'asyncapi' \| 'openapi' }` (por defecto `mdp2`) | El contrato 2 ([`metadisplay2/`](metadisplay2/README.md)); `asyncapi` y `openapi` son el 1.x, histórico. |
 
 ### MetaDisplay 2
 
-`get_display` y `list_display_events` sirven para los dos protocolos. El resto de las de abajo es solo para pantallas 2 (en una 1.x → 409 `protocol_mismatch`). Los errores de validación traen `issues: [{ path, code, message, hint }]`.
+`get_display` y `list_display_events` sirven para los dos protocolos. Las de abajo (terminadas en `_v2` y las demás) son solo para pantallas 2 (en una 1.x → 409 `protocol_mismatch`). Los errores de validación traen `issues: [{ path, code, message, hint }]`.
 
 | Herramienta | Entrada | Devuelve |
 |---|---|---|
 | `validate_template_v2` | `{ deviceId, template }` | `{ ok, issues, stats? }`, sin guardar. |
 | `set_template_v2` | `{ deviceId, template }` | Guarda, activa y avisa a la pantalla: `{ deviceId, activeTemplateId, rev, version, online, vars, templates, assets }`. |
 | `upload_asset_v2` | `{ deviceId, assetId, url? \| base64?, w?, h?, fit? = 'contain', frames? = 1 }` | El asset. `url` pasa la misma guardia SSRF que `upload_display_image`; 10 subidas por minuto y usuario, compartidas con la REST. |
+| `delete_asset_v2` | `{ deviceId, assetId }` | `{ ok: true }`. |
 | `set_vars` | `{ deviceId, vars, replace? = false }` | `{ vars }`. `null` borra. |
 | `send_event` | `{ deviceId, name, v? }` | `{ ok: true }`. Sin conexión → `device_offline`. |
 | `preview_display` | `{ deviceId, template?, vars?, t?, rot?, scale? = 2 }` | **Una imagen PNG** del renderizador de referencia, con los assets y vars de la pantalla. No guarda. 30 por minuto y usuario, compartidas con `POST /api/v1/displays/:id/preview` (misma entrada, `scale` 1 por defecto). No simula botones ni eventos; la hora sale en UTC. |
 | `manage_webhooks` | `{ deviceId, hooks?: [{ event, url }] }` | Sin `hooks`, la lista. Con `hooks`, la sustituye (≤5; el `secret` nuevo solo se ve aquí). |
 
-Los esquemas de entrada de las herramientas 1.x son los de `packages/shared`, así que la IA recibe el mismo JSON Schema que valida la REST. La excepción es la plantilla de `set_display_template`, que usa `DisplayTemplateShape`: los mismos campos y tipos sin las comprobaciones semánticas, porque una imagen puede llegar por referencia. Después de resolver las referencias se valida con `DisplayTemplate`, y un fallo devuelve `invalid_template` con `issues`, como la REST.
+La plantilla, los valores y las variables entran como objetos libres, porque la misma herramienta sirve para los dos protocolos: los valida el caso de uso y un fallo devuelve `issues` con ruta y motivo, como la REST.
 
 Recursos MCP, para los clientes que permiten adjuntarlos (por ejemplo, con `@` en Claude Code): las guías `atekos://guide/mdp2.md` y `atekos://guide/pantallas.md` (1.x), el contrato 2 en `atekos://contract/v2/{mdp2.md,fonts/FORMAT.md,template.schema.json,messages.schema.json}` y el 1.x en `atekos://contract/asyncapi.json` y `atekos://contract/openapi.json`.
 
@@ -127,7 +128,7 @@ Una plantilla con imágenes ocupa cientos de KB de base64. Una IA no puede copia
 
 **`upload_display_image`** convierte un PNG o JPEG en un elemento `image`:
 
-- Exactamente uno de `url` o `base64` (el archivo en base64, con o sin prefijo `data:`). Con `base64`, el límite real es el cuerpo del MCP: unos 750 KB de archivo con el tope de 1 MB.
+- Exactamente uno de `url` o `base64` (el archivo en base64, con o sin prefijo `data:`). Con `base64`, hasta los mismos 8 MB.
 - Decodifica en el servidor con `pngjs` y `jpeg-js`, que son JS puro: la API sigue empaquetada en un solo `dist/main.js`. El origen puede ocupar hasta 8 MB y medir hasta 4096×4096 px; el tamaño de un PNG se comprueba en su cabecera antes de descomprimirlo.
 - Redimensiona a `width`×`height` (lo que quepa en 172×320 o en 320×172) con promedio de área al reducir y bilineal al ampliar. Compone el alfa sobre `background` y respeta `fit`: `contain` (entera, con bandas), `cover` (llena y recorta el centro) o `fill` (estira).
 - Codifica con `encodeImage` de shared (la más corta de `rgb565` y `rgb565-rle`) y guarda `{ encoding, data, w, h }` en Redis, en `dimg:{displayId}:{ref}`, durante 24 h. Las imágenes que ya están en una plantilla guardada no caducan, porque se resuelven desde la plantilla.

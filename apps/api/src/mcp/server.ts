@@ -41,6 +41,8 @@ const H = DISPLAY_HEIGHT
 
 const INSTRUCTIONS = `Servidor de domótica atekos-pelugios: dispositivos (estado on/off y data libre) y pantallas MetaDisplay del usuario que autorizó la conexión.
 
+set_display_template, get_display_template, update_display_data y upload_display_image sirven para TODAS las pantallas: en una 2 aceptan el formato 2 (horizontal con screen.rot 90).
+
 Pantallas MetaDisplay 2 (protocolo 2, las de hoy):
 - Una pantalla (deviceId «md-» + 12 hex) tiene una PLANTILLA activa (capas, elementos, expresiones, reglas y animaciones), sus ASSETS (imágenes) y sus VARS (los datos en vivo).
 - Flujo: get_display_guide (léela una vez) → list_displays o create_display → [upload_asset_v2] → validate_template_v2 → preview_display (devuelve la imagen: mírala) → set_template_v2 → set_vars.
@@ -48,7 +50,7 @@ Pantallas MetaDisplay 2 (protocolo 2, las de hoy):
 - No gestiones versiones ni rev: los pone el servidor.
 - Los errores traen issues [{ path, code, message, hint }]: corrige lo que dicen y reintenta.
 
-MetaDisplay 1.x (histórico, solo pantallas con protocol 1; get_display no muestra protocol en ellas): get_display_guide con protocol 1, set_display_template, get_display_template, update_display_data y upload_display_image. Con la herramienta equivocada devuelven protocol_mismatch.
+MetaDisplay 1.x (histórico, solo pantallas con protocol 1; get_display no muestra protocol en ellas): guía con get_display_guide protocol 1; se manejan con esas cuatro herramientas. Las herramientas _v2 sobre una 1.x devuelven protocol_mismatch.
 - No puedes borrar pantallas ni crear tokens: la placa se conecta con un token display:connect que el usuario crea en la web.`
 
 const DeviceId = z.uuid().describe('id (uuid) del dispositivo')
@@ -59,7 +61,6 @@ const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 const ok = (v: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(v) }] })
 const fail = (v: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(v) }], isError: true })
 const Json = z.record(z.string(), z.unknown()) // lo valida el caso de uso, que devuelve issues con path y hint
-const HISTORIC = 'Histórica: solo pantallas MetaDisplay 1.x (protocol 1).'
 const read = { readOnlyHint: true, openWorldHint: false }
 const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 
@@ -199,12 +200,20 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		'get_display_template',
 		{
 			title: 'Ver plantilla',
-			description: `${HISTORIC} Devuelve una plantilla completa de la pantalla: la activa si no pasas templateId, o la guardada con ese id. Las imágenes vienen como data "ref:…", que set_display_template acepta tal cual: para modificar una plantilla, léela, cambia lo necesario, sube version y guárdala. En MetaDisplay 2 usa get_display.`,
+			description:
+				'Devuelve una plantilla completa de la pantalla: la activa si no pasas templateId, o la guardada con ese id. Para modificarla, léela, cambia lo necesario y guárdala con set_display_template (en 1.x sube también version; sus imágenes vienen como data "ref:…", que se acepta tal cual).',
 			inputSchema: { deviceId: HardwareId, templateId: TemplateId.optional() },
 			annotations: read,
 		},
 		({ deviceId, templateId }) =>
-			run(async () => {
+			run(async (): Promise<unknown> => {
+				const display = await findAdmin(s.repo, actor, deviceId)
+				if (display.protocol === 2) {
+					const id = templateId ?? display.activeTemplateId
+					const found = (await s.repo.listTemplatesV2(display.id)).find((x) => x.template.id === id)
+					if (!found) throw new AppError(404, 'not_found', `No existe la plantilla ${id}`)
+					return found.template
+				}
 				const { template } = await s.get.execute(actor, deviceId)
 				const t =
 					templateId === undefined || templateId === template.id
@@ -225,31 +234,43 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		},
 		(input) => run(() => s.create.execute(actor, input)),
 	)
+	// Las cuatro herramientas de siempre sirven para las dos clases de pantalla: el protocolo lo pone la pantalla, no la IA.
+	const protocolOf = async (deviceId: string) => (await findAdmin(s.repo, actor, deviceId)).protocol
+	const saveV2 = async (deviceId: string, template: unknown) => {
+		const saved = await s.v2.putTemplate.execute(actor, deviceId, template)
+		const { activeTemplateId, rev, version, online, vars, templates, assets } = saved
+		return { deviceId: saved.deviceId, activeTemplateId, rev, version, online, vars, templates, assets }
+	}
 	server.registerTool(
 		'set_display_template',
 		{
 			title: 'Guardar plantilla',
 			description: [
-				HISTORIC,
-				'Guarda una plantilla en la pantalla. activate:true (por defecto) la activa y, si la pantalla está conectada, la recibe al momento. activate:false la guarda sin activar: para las pantallas destino de una acción screen.<id> o para dejarla preparada (actívala luego con update_display).',
-				'Mismo id que una guardada → version mayor (si no, 409 version_not_incremented).',
-				`Lienzo: rotation 0/180 = ${W}×${H} px, 90/270 = ${H}×${W}; nada puede salirse.`,
-				'Elementos: text, rect, line, progress, button, circle, ellipse, polygon, arc, curve e image. Variables: bind, binds, format "{var}" y when; sus valores llegan solo por update_display_data.',
-				'Imágenes: data "ref:…" de upload_display_image o de get_display/get_display_template (w y h los de la imagen); un base64 rgb565 válido también vale.',
-				'Si la plantilla no es válida devuelve invalid_template con issues (ruta y motivo). Detalle de cada campo y recetas: get_display_guide.',
-				'Ej.: { "deviceId": "md-34B7DA01ABCD", "template": { "id": "temp.v1", "version": 1, "background": "#000000", "elements": [ { "type": "text", "x": 10, "y": 20, "size": 3, "format": "{temp} C" } ], "actions": [] } }',
+				'Guarda y activa una plantilla en la pantalla; si está conectada la recibe al momento. Vale para cualquier pantalla.',
+				'MetaDisplay 2 (las de hoy): { "id", "screen": { "rot": 0|90|180|270, "bg", "fps" }, "vars", "layers", "timelines", "rules" }. Horizontal = rot 90 o 270 (320×172). Formato completo: get_display_guide. No mandes version ni rev.',
+				`MetaDisplay 1.x (protocol 1, histórico): { "id", "version", "rotation", "background", "elements", "actions" } sobre ${W}×${H}; detalle en get_display_guide con protocol 1.`,
+				'Si no es válida devuelve invalid_template con issues (ruta y motivo).',
+				'Ej.: { "deviceId": "md-34B7DA01ABCD", "template": { "id": "hola", "screen": { "rot": 90 }, "layers": [ { "id": "base", "items": [ { "type": "text", "x": 160, "y": 70, "text": "Hola", "size": 32, "align": "center" } ] } ] } }',
 			].join(' '),
 			inputSchema: {
 				deviceId: HardwareId,
-				template: DisplayTemplateShape,
-				activate: z.boolean().default(true).describe('false = guardar sin activar'),
+				template: Json,
+				activate: z.boolean().default(true).describe('false = guardar sin activar (solo 1.x)'),
 			},
 			annotations: { ...write, idempotentHint: true },
 		},
 		({ deviceId, template, activate }) =>
-			run(async () => {
+			run(async (): Promise<unknown> => {
+				if ((await protocolOf(deviceId)) === 2) {
+					if (!activate)
+						throw Unprocessable('not_supported', 'En MetaDisplay 2 guardar una plantilla siempre la activa')
+					return saveV2(deviceId, template)
+				}
 				const display = await findV1(s.repo, actor, deviceId)
-				const resolved = await resolveRefs(template, { redis: c.redis, repo: s.repo, displayId: display.id })
+				const shaped = DisplayTemplateShape.safeParse(template)
+				const resolved = shaped.success
+					? await resolveRefs(shaped.data as DisplayTemplate, { redis: c.redis, repo: s.repo, displayId: display.id })
+					: template
 				const r = DisplayTemplate.safeParse(resolved)
 				if (!r.success) throw Unprocessable('invalid_template', 'Plantilla inválida', r.error.issues)
 				return detail(
@@ -290,21 +311,25 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		{
 			title: 'Cambiar los datos de la pantalla',
 			description: [
-				`${HISTORIC} En MetaDisplay 2 usa set_vars.`,
-				'Envía valores a las variables de la pantalla (las que la plantilla nombra en bind, binds, format y when): es la única vía por la que llegan y la pantalla redibuja al momento. Los datos son de la pantalla y los comparten todas sus plantillas.',
-				'Por defecto hace merge: solo cambian las claves enviadas. replace:true sustituye TODOS los valores por los enviados: es la forma de quitar variables.',
-				'Valores: texto (≤ 140, en ASCII), número, booleano o null; claves de ≤ 40 caracteres y como mucho 64 en total.',
+				'Manda un mensaje de actualización: valores para las variables de la plantilla; la pantalla redibuja al momento. Vale para cualquier pantalla (en MetaDisplay 2 es lo mismo que set_vars).',
+				'Por defecto hace merge: solo cambian las claves enviadas. replace:true sustituye TODOS los valores.',
+				'Valores: texto, número, booleano o null. MetaDisplay 2: texto ≤ 200 bytes con tildes. 1.x: texto ≤ 140 en ASCII, como mucho 64 claves.',
 				'Ej.: { "deviceId": "md-34B7DA01ABCD", "values": { "temp": 31.5, "alarma": true } }',
 			].join(' '),
 			inputSchema: {
 				deviceId: HardwareId,
-				values: DisplayValues,
+				values: Json,
 				replace: z.boolean().default(false).describe('true = sustituir todos los valores'),
 			},
 			annotations: { ...write, idempotentHint: true },
 		},
 		({ deviceId, values, replace }) =>
-			run(() => (replace ? s.putData.execute(actor, deviceId, values) : s.patchData.execute(actor, deviceId, values))),
+			run(async (): Promise<unknown> => {
+				if ((await protocolOf(deviceId)) === 2)
+					return s.v2.setVars.execute(actor, deviceId, values, replace ? 'replace' : 'merge')
+				const v1 = DisplayValues.parse(values)
+				return replace ? s.putData.execute(actor, deviceId, v1) : s.patchData.execute(actor, deviceId, v1)
+			}),
 	)
 	server.registerTool(
 		'send_display_command',
@@ -336,41 +361,77 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 				return (protocol === 2 ? s.v2.listEvents : s.listEvents).execute(actor, deviceId, limit)
 			}),
 	)
+	const sourceFile = (url: string | undefined, base64: string | undefined) => {
+		const bad = (code: string, message: string, status = 422) =>
+			invalid(
+				code,
+				message,
+				[issue('bad_value', message, 'Usa una URL https de un PNG/JPEG, o base64', '/url')],
+				status,
+			)
+		if ((url === undefined) === (base64 === undefined))
+			throw bad('invalid_input', 'Pasa exactamente uno de url o base64')
+		return url === undefined
+			? Promise.resolve(Buffer.from(base64!.replace(/^data:[^,]*,/, ''), 'base64'))
+			: fetchImage(url).catch((err: unknown) => {
+					throw err instanceof AppError ? bad(err.code, err.message, err.status) : err
+				})
+	}
+	type AssetOptions = {
+		w?: number | undefined
+		h?: number | undefined
+		fit: 'contain' | 'cover' | 'stretch'
+		frames: number
+	}
+	const uploadV2 = async (
+		deviceId: string,
+		assetId: string,
+		url: string | undefined,
+		base64: string | undefined,
+		opts: AssetOptions,
+	) => {
+		await findV2(s.repo, actor, deviceId) // antes de descargar nada
+		// el mismo cupo que la subida por REST
+		if (!(await hit(c.redis, 'asset-upload', actor.userId, 60, 10))) throw TooManyRequests()
+		return s.v2.uploadAsset.execute(actor, deviceId, assetId, await sourceFile(url, base64), opts)
+	}
 	server.registerTool(
 		'upload_display_image',
 		{
 			title: 'Subir imagen',
 			description: [
-				`${HISTORIC} En MetaDisplay 2 usa upload_asset_v2.`,
-				`Convierte un PNG o JPEG en una imagen de la pantalla y la deja lista para usar durante ${IMAGE_TTL_SEC / 3600} h.`,
-				`Pasa exactamente uno de url (https pública) o base64 (el archivo PNG/JPEG en base64, con o sin prefijo data:). width × height: el tamaño final en px, que tiene que caber en el lienzo (hasta ${W}×${H} o ${H}×${W}).`,
-				'fit: contain (entera, con bandas del color background), cover (llena la caja y recorta el centro) o fill (estira). background: color de las bandas y de las zonas transparentes.',
-				`Devuelve { ref, element, bytes }: copia element en los elements de set_display_template cambiando solo x/y (data es la referencia "ref:…"). bytes = lo que ocupará en la plantilla (tope total ${MB(c.env.DISPLAY_MAX_TEMPLATE_BYTES)}).`,
-				`Para un fondo a pantalla completa: width ${W}, height ${H} (o ${H}×${W} con rotation 90/270), fit cover, y el elemento el primero de la lista.`,
+				`Convierte un PNG o JPEG (url https pública, o base64 del archivo; ≤ ${MB(MAX_SOURCE_BYTES)}) en una imagen de la pantalla. Vale para cualquier pantalla.`,
+				'MetaDisplay 2: pasa assetId (a-z, 0-9, - y _); width y height son opcionales y la transparencia se conserva. Úsala como { "type": "image", "asset": assetId, "x": 0, "y": 0 } en set_display_template.',
+				`MetaDisplay 1.x: width y height obligatorios (hasta ${W}×${H} o ${H}×${W}); devuelve { ref, element, bytes } y la referencia dura ${IMAGE_TTL_SEC / 3600} h: copia element en los elements de la plantilla (tope ${MB(c.env.DISPLAY_MAX_TEMPLATE_BYTES)}).`,
+				'fit: contain (entera), cover (llena y recorta) o fill/stretch (estira).',
 			].join(' '),
 			inputSchema: {
 				deviceId: HardwareId,
-				url: z
-					.url()
-					.optional()
-					.describe(`URL https de un PNG o JPEG (≤ ${MB(MAX_SOURCE_BYTES)})`),
+				assetId: z.string().optional().describe('MetaDisplay 2: id de la imagen (máx. 24)'),
+				url: z.url().optional().describe('URL https de un PNG o JPEG'),
 				base64: z.string().optional().describe('El archivo PNG o JPEG en base64'),
-				width: z.number().int().min(1).max(H).describe('ancho final en px'),
-				height: z.number().int().min(1).max(H).describe('alto final en px'),
-				fit: z.enum(FITS).default('contain'),
-				background: Color.default('#000000'),
+				width: z.number().int().min(1).max(H).optional().describe('ancho final en px'),
+				height: z.number().int().min(1).max(H).optional().describe('alto final en px'),
+				fit: z.enum([...FITS, 'stretch']).default('contain'),
+				background: Color.default('#000000').describe('solo 1.x'),
+				frames: z.number().int().min(1).max(64).default(1).describe('solo 2: fotogramas apilados en vertical'),
 			},
 			annotations: { ...write, idempotentHint: true, openWorldHint: true },
 		},
-		({ deviceId, url, base64, width, height, fit, background }) =>
-			run(async () => {
-				if ((url === undefined) === (base64 === undefined))
-					throw Unprocessable('invalid_input', 'Pasa exactamente uno de url o base64')
+		({ deviceId, assetId, url, base64, width, height, fit, background, frames }) =>
+			run(async (): Promise<unknown> => {
+				if ((await protocolOf(deviceId)) === 2) {
+					if (!assetId) throw Unprocessable('invalid_input', 'Falta assetId: el nombre con el que usarás la imagen')
+					const v2fit = fit === 'fill' ? 'stretch' : fit
+					return uploadV2(deviceId, assetId, url, base64, { w: width, h: height, fit: v2fit, frames })
+				}
+				if (width === undefined || height === undefined)
+					throw Unprocessable('invalid_input', 'En una pantalla 1.x hacen falta width y height')
 				if (!fitsCanvas(width, height))
 					throw Unprocessable('invalid_size', `${width}×${height} no cabe en el lienzo: ${W}×${H} o ${H}×${W}`)
 				const display = await findV1(s.repo, actor, deviceId)
-				const file = url ? await fetchImage(url) : Buffer.from(base64!.replace(/^data:[^,]*,/, ''), 'base64')
-				const img = toDisplayImage(file, width, height, fit, background)
+				const file = await sourceFile(url, base64)
+				const img = toDisplayImage(file, width, height, fit === 'stretch' ? 'fill' : fit, background)
 				const ref = await storeImage(c.redis, display.id, img)
 				const element = { type: 'image', x: 0, y: 0, w: width, h: height, encoding: img.encoding, data: ref }
 				return { ref, element, bytes: img.data.length }
@@ -398,12 +459,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 			inputSchema: { deviceId: HardwareId, template: Json },
 			annotations: { ...write, idempotentHint: true },
 		},
-		({ deviceId, template }) =>
-			run(async () => {
-				const saved = await s.v2.putTemplate.execute(actor, deviceId, template)
-				const { activeTemplateId, rev, version, online, vars, templates, assets } = saved
-				return { deviceId: saved.deviceId, activeTemplateId, rev, version, online, vars, templates, assets }
-			}),
+		({ deviceId, template }) => run(() => saveV2(deviceId, template)),
 	)
 	server.registerTool(
 		'upload_asset_v2',
@@ -422,27 +478,20 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 			},
 			annotations: { ...write, idempotentHint: true, openWorldHint: true },
 		},
-		({ deviceId, assetId, url, base64, ...opts }) =>
+		({ deviceId, assetId, url, base64, ...opts }) => run(() => uploadV2(deviceId, assetId, url, base64, opts)),
+	)
+	server.registerTool(
+		'delete_asset_v2',
+		{
+			title: 'Borrar imagen (MetaDisplay 2)',
+			description: 'Borra una imagen de la pantalla. Si la plantilla activa la usa, ese elemento deja de dibujarse.',
+			inputSchema: { deviceId: HardwareId, assetId: z.string() },
+			annotations: { ...write, destructiveHint: true, idempotentHint: true },
+		},
+		({ deviceId, assetId }) =>
 			run(async () => {
-				const bad = (code: string, message: string, path: string, status = 422) =>
-					invalid(
-						code,
-						message,
-						[issue('bad_value', message, 'Usa una URL https de un PNG/JPEG, o base64', path)],
-						status,
-					)
-				if ((url === undefined) === (base64 === undefined))
-					throw bad('invalid_input', 'Pasa exactamente uno de url o base64', '/url')
-				await findV2(s.repo, actor, deviceId) // antes de descargar nada
-				// el mismo cupo que la subida por REST
-				if (!(await hit(c.redis, 'asset-upload', actor.userId, 60, 10))) throw TooManyRequests()
-				const file =
-					url === undefined
-						? Buffer.from(base64!.replace(/^data:[^,]*,/, ''), 'base64')
-						: await fetchImage(url).catch((err: unknown) => {
-								throw err instanceof AppError ? bad(err.code, err.message, '/url', err.status) : err
-							})
-				return s.v2.uploadAsset.execute(actor, deviceId, assetId, file, opts)
+				await s.v2.deleteAsset.execute(actor, deviceId, assetId)
+				return { ok: true }
 			}),
 	)
 	server.registerTool(

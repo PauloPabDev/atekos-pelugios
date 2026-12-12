@@ -69,6 +69,7 @@ describe('mcp', () => {
 		expect(tools).toEqual([
 			'create_device',
 			'create_display',
+			'delete_asset_v2',
 			'delete_display_template',
 			'get_device',
 			'get_display',
@@ -385,10 +386,29 @@ describe('mcp', () => {
 		expect((await call('manage_webhooks', { deviceId, hooks })).body).toMatchObject({ error: 'invalid_hooks' })
 		expect((await call('get_display', { deviceId })).body).toMatchObject({ protocol: 2, vars: { n: 50 } })
 		expect((await call('list_display_events', { deviceId })).text).toBe('[]')
-		// Las herramientas 1.x no tocan una pantalla 2.
-		expect((await call('update_display_data', { deviceId, values: { n: 1 } })).body).toMatchObject({
-			error: 'protocol_mismatch',
+		// Las herramientas de siempre también valen en una 2: plantilla horizontal, datos e imágenes.
+		const wide = {
+			id: 'ancha',
+			screen: { rot: 90 },
+			layers: [{ id: 'a', items: [{ type: 'rect', x: 0, y: 0, w: 320, h: 10, fill: '#FF0000' }] }],
+		}
+		expect((await call('set_display_template', { deviceId, template: wide })).body).toMatchObject({
+			activeTemplateId: 'ancha',
 		})
+		expect((await call('set_display_template', { deviceId, template: wide, activate: false })).body).toMatchObject({
+			error: 'not_supported',
+		})
+		expect((await call('get_display_template', { deviceId })).body).toMatchObject({ id: 'ancha', screen: { rot: 90 } })
+		expect((await call('update_display_data', { deviceId, values: { n: 1 } })).body).toEqual({ vars: { n: 1 } })
+		// Ruido: un PNG de más de 1 MB, que antes no cabía en el cuerpo del MCP.
+		const big = png(700, 700, () => [Math.random() * 256, Math.random() * 256, Math.random() * 256, 255])
+		expect(big.length).toBeGreaterThan(1_048_576)
+		const photo = await call('upload_display_image', { deviceId, assetId: 'foto', base64: big, width: 40, height: 40 })
+		expect(photo.body).toMatchObject({ id: 'foto', w: 40, h: 40 })
+		expect((await call('upload_display_image', { deviceId, base64: green })).body).toMatchObject({
+			error: 'invalid_input',
+		})
+		expect((await call('delete_asset_v2', { deviceId, assetId: 'foto' })).body).toEqual({ ok: true })
 
 		// Otro usuario no la ve.
 		const other = await mcp((await connect(s.url, (await registeredUser(s.url)).agent)).access_token)

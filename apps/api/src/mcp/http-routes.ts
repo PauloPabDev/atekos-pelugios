@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import express, { Router } from 'express'
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js'
 import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/sdk/server/auth/router.js'
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js'
@@ -8,6 +8,7 @@ import type { Container } from '../container'
 import type { Actor } from '../modules/devices/domain/policy'
 import { MCP_PATH } from '../modules/oauth/application/provider'
 import { rateLimit } from '../shared/rate-limit'
+import { MAX_SOURCE_BYTES } from './images'
 import { buildMcpServer } from './server'
 
 type OAuth = NonNullable<Container['oauth']>
@@ -42,6 +43,8 @@ export function mcpRoutes(c: Container, oauth: OAuth) {
 			max: 300,
 			key: ({ actor }) => (actor.kind === 'token' ? actor.tokenId : 'anon'),
 		}),
+		// Una imagen del tamaño máximo en base64, más el resto del mensaje.
+		express.json({ limit: Math.ceil((MAX_SOURCE_BYTES * 4) / 3) + 65_536 }),
 		async (req, res) => {
 			const server = buildMcpServer(c, actorOf(req.auth!))
 			const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
