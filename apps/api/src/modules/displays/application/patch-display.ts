@@ -10,9 +10,13 @@ export class PatchDisplay {
 	async execute(actor: Actor, hardwareId: string, patch: PatchDisplayInput) {
 		const { repo, outbox } = this.deps
 		let d = await findAdmin(repo, actor, hardwareId)
-		if (patch.activeTemplateId !== undefined && patch.activeTemplateId !== d.activeTemplateId) {
+		const changes = patch.activeTemplateId !== undefined && patch.activeTemplateId !== d.activeTemplateId
+		if (changes && d.protocol === 2) {
+			d = (await repo.setActive(d.id, patch.activeTemplateId!)).display
+			await outbox.publish(d.id, { kind: 'resync' })
+		} else if (changes) {
 			// Se lee antes para comprobar el tamaño sin haber guardado nada; setActive lo vuelve a exigir con la fila bloqueada.
-			const t = await repo.findTemplate(d.id, patch.activeTemplateId)
+			const t = await repo.findTemplate(d.id, patch.activeTemplateId!)
 			if (!t) throw Unprocessable('template_not_found', `No existe la plantilla ${patch.activeTemplateId}`)
 			assertFits(snapshotMessages(d, t), this.deps.maxMessageBytes)
 			const { display, template } = await repo.setActive(d.id, t.id)

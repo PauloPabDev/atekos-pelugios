@@ -1,6 +1,8 @@
 import { DISPLAY_MAX_TEMPLATE_BYTES, DisplayTemplate, DisplayTemplateShape } from '@atekos/shared'
+import { ELEMENT_TYPES, renderPreview, validateTemplate } from '@atekos/shared/v2'
 import { describe, expect, it } from 'vitest'
 import { displayGuide } from '../src/mcp/guide'
+import { EXAMPLE, guideV2, RECIPES } from '../src/mcp/guide-v2'
 
 const guide = displayGuide(DISPLAY_MAX_TEMPLATE_BYTES)
 const blocks = [...guide.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]!) as unknown)
@@ -25,5 +27,17 @@ describe('guía del MCP', () => {
 			}
 		}
 		expect(templates).toBeGreaterThanOrEqual(8)
+	})
+})
+
+describe('guía MDP2 del MCP', () => {
+	it('nombra todos los elementos, y cada ejemplo es válido y dibuja algo', () => {
+		for (const type of ELEMENT_TYPES) expect(guideV2()).toContain(`| \`${type}\` |`)
+		for (const t of [EXAMPLE, ...RECIPES.map((r) => r.template)]) {
+			const r = validateTemplate(t)
+			expect(r.ok ? [] : r.issues, t.id).toEqual([])
+			const visible: Record<string, string | boolean> = t.id === 'mensaje' ? { visible: true, msg: 'Hola' } : {}
+			expect(new Set(renderPreview(t, { vars: visible, t: 500, now: 0 }).pixels).size, t.id).toBeGreaterThan(1)
+		}
 	})
 })

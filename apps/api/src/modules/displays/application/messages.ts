@@ -26,9 +26,8 @@ export function assertFits(messages: DisplayServerMessage[], maxBytes: number) {
 const FRAG_BYTES = 6000
 
 // Un mensaje de más de DISPLAY_MAX_FRAME bytes en tramas `frag` (contrato 1.1): sus bytes UTF-8, troceados, en base64.
-export function fragment(json: string): string[] {
+export function fragment(json: string, id: string = randomUUID()): string[] {
 	const bytes = Buffer.from(json)
-	const id = randomUUID()
 	const count = Math.ceil(bytes.length / FRAG_BYTES)
 	return Array.from({ length: count }, (_, seq) => {
 		const data = bytes.subarray(seq * FRAG_BYTES, (seq + 1) * FRAG_BYTES).toString('base64')

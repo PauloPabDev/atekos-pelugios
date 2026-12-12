@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { DisplayClientMessage, DisplayServerMessage } from '@atekos/shared'
 import { METADISPLAY_CONTRACT, metaDisplayAsyncApi, metaDisplayOpenApi } from '@atekos/shared/contract'
 import { describe, expect, it } from 'vitest'
+import { jsonSchemasV2 } from '../src/contract'
 
 const doc = (path: string) => readFileSync(new URL(`../../../docs/metadisplay/${path}`, import.meta.url), 'utf8')
 const generated = (name: string) => JSON.parse(doc(`generado/${name}`))
@@ -84,4 +85,11 @@ describe('contrato MetaDisplay', () => {
 			expect(r.success, `${e.type}: ${JSON.stringify(r.error?.issues)}`).toBe(true)
 		}
 	})
+})
+
+it('docs/metadisplay2/generado/ está al día con los esquemas de MDP2 (si no: pnpm contract)', () => {
+	for (const [name, schema] of Object.entries(jsonSchemasV2())) {
+		const file = new URL(`../../../docs/metadisplay2/generado/${name}`, import.meta.url)
+		expect(JSON.parse(readFileSync(file, 'utf8')), name).toEqual(JSON.parse(JSON.stringify(schema)))
+	}
 })

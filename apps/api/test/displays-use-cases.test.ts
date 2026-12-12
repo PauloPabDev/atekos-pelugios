@@ -16,6 +16,7 @@ const record: DisplayRecord = {
 	ownerId: 'u-owner',
 	hardwareId: hw,
 	name: 'Sala',
+	protocol: 1,
 	activeTemplateId: 'inicio',
 	values: { a: 1, b: 'x' },
 	info: null,

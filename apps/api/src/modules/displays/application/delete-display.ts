@@ -11,6 +11,7 @@ export class DeleteDisplay {
 		const hashes = await this.deps.repo.delete(d.id)
 		// Los tokens ligados cayeron en cascada, pero seguirían valiendo hasta 60 s desde `tok:{hash}`.
 		if (hashes.length) await this.deps.redis.del(hashes.map((h) => `tok:${h}`))
+		await this.deps.redis.del(`mdp2:${d.id}`) // dedupe y generación de conexión (MDP2)
 		await this.deps.outbox.publish(d.id, { type: 'close' }) // cada instancia cierra sus sockets de esta pantalla
 	}
 }

@@ -9,6 +9,7 @@ import { Loading } from '../../components/ui'
 import { hasDraft } from '../../hooks/useDraft'
 import { useTitle } from '../../hooks/useTitle'
 import { lastSeen, Online } from '../Displays'
+import { ActivityV2, DataV2, LiveV2, TemplateV2 } from './v2'
 
 export type DisplayContext = { display: DisplayDetail }
 // Lo que el layout comparte con cada pestaña: la pantalla ya cargada y al día por polling
@@ -22,6 +23,9 @@ const TABS = [
 	['actividad', 'Actividad'],
 	['ajustes', 'Ajustes'],
 ] as const
+
+// MetaDisplay 2 tiene sus propias pestañas de estas; Programas y Ajustes son las mismas
+const V2 = { '': LiveV2, datos: DataV2, plantillas: TemplateV2, actividad: ActivityV2 }
 
 export function DisplayLayout() {
 	const { deviceId = '' } = useParams()
@@ -56,6 +60,8 @@ export function DisplayLayout() {
 	}
 	const d = display.data
 	const base = `/displays/${deviceId}`
+	const v2 = (d as { protocol?: number }).protocol === 2
+	const Own = v2 ? V2[tab as keyof typeof V2] : undefined
 
 	return (
 		<>
@@ -64,7 +70,17 @@ export function DisplayLayout() {
 				tone={d.online ? 'success' : 'neutral'}
 				title={d.name}
 				status={d.online ? `Muestra «${d.template.id}»` : `Desconectada, ${lastSeen(d.lastSeenAt)}`}
-				control={<Online online={d.online} />}
+				control={
+					<>
+						{!v2 && (
+							<span className="badge">
+								{/* En el móvil, entera, dejaba el nombre de la pantalla en «Vie…» */}
+								1.x<span className="max-sm:sr-only">&nbsp;(histórico)</span>
+							</span>
+						)}
+						<Online online={d.online} />
+					</>
+				}
 				sticky={!editing}
 			>
 				<SectionTabs
@@ -78,7 +94,11 @@ export function DisplayLayout() {
 				<Problems lines={api.errorLines(display.error)} />
 				{/* key: al pasar a otra pantalla, las pestañas se montan de cero (sin borradores de la anterior) */}
 				<div key={deviceId}>
-					<Outlet context={{ display: d } satisfies DisplayContext} />
+					{Own ? (
+						<Own d={d as unknown as api.DisplayDetailV2} />
+					) : (
+						<Outlet context={{ display: d } satisfies DisplayContext} />
+					)}
 				</div>
 			</div>
 		</>

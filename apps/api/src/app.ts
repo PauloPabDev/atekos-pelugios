@@ -16,9 +16,12 @@ import { scheduleRoutes } from './modules/schedules/infrastructure/http-routes'
 import { oauthConsentRoutes, oauthServerRoutes } from './modules/oauth/infrastructure/http-routes'
 import { MCP_PATH } from './modules/oauth/application/provider'
 import { mcpRoutes } from './mcp/http-routes'
-import { CONTRACT_FILES, contractJson, type ContractFile } from './contract'
+import { CONTRACT_FILES, contractJson, contractV2, type ContractFile } from './contract'
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+// Subida de un asset MDP2: la única escritura con cuerpo que no es JSON. PUT nunca es una petición «simple», así
+// que otro origen no puede lanzarla sin preflight (y no hay CORS).
+const ASSET_UPLOAD = /^\/api\/v1\/displays\/[^/]+\/assets\/[^/]+\/?$/i
 
 // Sin límite, el ping a una BD caída se cuelga (node-redis encola comandos mientras reconecta) y /health nunca da 503.
 const within = (p: Promise<unknown>, ms = 2000) =>
@@ -39,7 +42,8 @@ export function buildApp(c: Container) {
 	// CSRF (§9): las escrituras con cuerpo solo se aceptan en JSON. `Content-Length: 0` no cuenta como cuerpo.
 	app.use((req, _res, next) => {
 		const hasBody = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length']) > 0
-		if (WRITE_METHODS.has(req.method) && hasBody && !req.is('application/json')) throw UnsupportedMediaType()
+		const image = req.method === 'PUT' && ASSET_UPLOAD.test(req.path) && req.is('image/*')
+		if (WRITE_METHODS.has(req.method) && hasBody && !req.is('application/json') && !image) throw UnsupportedMediaType()
 		next()
 	})
 	// Las plantillas pueden llevar imágenes: /displays y el MCP aceptan hasta el tope configurable; el resto, 32kb.
@@ -74,6 +78,14 @@ export function buildApp(c: Container) {
 				),
 			)
 	})
+	// El contrato 2 (MDP2). Los /contract/*.json de arriba son el 1.x, histórico.
+	const sendV2 = (file: string, res: Response) => {
+		const doc = contractV2(file)
+		if (!doc) throw NotFound('Contrato')
+		res.type(doc.mimeType).send(doc.text)
+	}
+	api.get('/contract/v2/:file', (req, res) => sendV2(req.params.file, res))
+	api.get('/contract/v2/fonts/:file', (req, res) => sendV2(`fonts/${req.params.file}`, res))
 	// Después de /health: el healthcheck no depende de Redis para resolver el actor.
 	api.use(authenticate(c))
 	// Resto de la API (§9): 300 por minuto por actor, o por IP si es anónimo.
@@ -110,7 +122,11 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
 	if (err instanceof Error && 'expose' in err && err.expose && 'status' in err && typeof err.status === 'number') {
 		// Mismo código que una plantilla que no cabe (DISENO §3), para que la web lo explique igual.
 		const tooLarge = 'type' in err && err.type === 'entity.too.large'
-		return res.status(err.status).json({ error: tooLarge ? 'message_too_large' : 'invalid_body', message: err.message })
+		// §14: el 413 también es un `issue` con `path`
+		const issues = tooLarge ? [{ path: '', code: 'limit', message: err.message, hint: 'Reduce el cuerpo' }] : undefined
+		return res
+			.status(err.status)
+			.json({ error: tooLarge ? 'message_too_large' : 'invalid_body', message: err.message, issues })
 	}
 	req.log.error({ err }, 'error no controlado')
 	res.status(500).json({ error: 'internal', message: 'Error interno' })

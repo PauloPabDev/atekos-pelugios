@@ -1,8 +1,8 @@
-import { lookup } from 'node:dns'
 import https from 'node:https'
 import type { IncomingMessage } from 'node:http'
-import { BlockList, isIP, type LookupFunction } from 'node:net'
+import { isIP } from 'node:net'
 import { AppError, Unprocessable } from '../shared/errors'
+import { guardedLookup, makeIpGuard } from '../shared/ssrf'
 import { MAX_SOURCE_BYTES, tooLarge } from './images'
 
 // Descarga de imágenes para upload_display_image con guardia SSRF: la URL la elige la IA, así que nunca puede
@@ -11,55 +11,17 @@ import { MAX_SOURCE_BYTES, tooLarge } from './images'
 const MAX_REDIRECTS = 3
 const TIMEOUT_MS = 10_000
 
-const blocked = new BlockList()
-for (const [net, prefix] of [
-	['0.0.0.0', 8], // «esta red»
-	['10.0.0.0', 8],
-	['100.64.0.0', 10], // CGNAT (y metadatos de algunas nubes)
-	['127.0.0.0', 8],
-	['169.254.0.0', 16], // link-local: 169.254.169.254 = metadatos
-	['172.16.0.0', 12],
-	['192.0.0.0', 24],
-	['192.168.0.0', 16],
-	['198.18.0.0', 15],
-	['224.0.0.0', 3], // multicast (224/4) y reservado (240/4)
-] as const)
-	blocked.addSubnet(net, prefix, 'ipv4')
-for (const [net, prefix] of [
-	['::', 128],
-	['::1', 128],
-	['64:ff9b::', 96], // NAT64: llevaría a cualquier IPv4
-	['fc00::', 7], // ULA
-	['fe80::', 10], // link-local
-	['fec0::', 10],
-	['ff00::', 8], // multicast
-] as const)
-	blocked.addSubnet(net, prefix, 'ipv6')
-
-// Las IPv4 mapeadas (::ffff:10.0.0.1) las comprueba BlockList con las reglas IPv4.
-export const isForbiddenIp = (ip: string) => {
-	const v = isIP(ip)
-	return v === 0 || blocked.check(ip, v === 6 ? 'ipv6' : 'ipv4')
-}
+export const isForbiddenIp = makeIpGuard()
 
 const forbidden = (message: string) => Unprocessable('forbidden_url', message)
 const failed = (message: string) => new AppError(502, 'fetch_failed', message)
 
-// La comprobación va en el lookup de la propia conexión: así un DNS que cambia entre la comprobación y la
-// conexión (rebinding) no la esquiva.
-const guardedLookup: LookupFunction = (host, opts, cb) =>
-	lookup(host, { ...opts, all: true }, (err, addrs) => {
-		if (err) return cb(err, '', 0)
-		const bad = addrs.find((a) => isForbiddenIp(a.address))
-		if (bad) return cb(forbidden(`${host} resuelve a una dirección privada (${bad.address})`), '', 0)
-		if (opts.all) return cb(null, addrs)
-		cb(null, addrs[0]!.address, addrs[0]!.family)
-	})
+const lookup = guardedLookup(isForbiddenIp, (host, ip) => forbidden(`${host} resuelve a una dirección privada (${ip})`))
 
 const get = (url: URL, signal: AbortSignal) =>
 	new Promise<IncomingMessage>((resolve, reject) => {
 		https
-			.get(url, { lookup: guardedLookup, signal, headers: { accept: 'image/png, image/jpeg, image/*' } }, resolve)
+			.get(url, { lookup, signal, headers: { accept: 'image/png, image/jpeg, image/*' } }, resolve)
 			.on('error', reject)
 	})
 

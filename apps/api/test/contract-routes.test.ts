@@ -36,3 +36,16 @@ it('cada operación del OpenAPI existe en la API', async () => {
 		expect(res.status, `${method.toUpperCase()} ${path}`).toBe(path.startsWith('/contract/') ? 200 : 401)
 	}
 })
+
+it('GET /contract/v2/* es público: el contrato en Markdown y los JSON Schema', async () => {
+	const md = await request(s.url)
+		.get('/api/v1/contract/v2/mdp2.md')
+		.expect('content-type', /markdown/)
+		.expect(200)
+	expect(md.text).toContain('# MetaDisplay Protocol 2')
+	await request(s.url).get('/api/v1/contract/v2/fonts/FORMAT.md').expect(200)
+	const schema = await request(s.url).get('/api/v1/contract/v2/template.schema.json').expect(200)
+	expect(schema.body.required).toEqual(['id', 'layers'])
+	await request(s.url).get('/api/v1/contract/v2/messages.schema.json').expect(200)
+	await request(s.url).get('/api/v1/contract/v2/README.md').expect(404)
+})

@@ -19,7 +19,9 @@ it('al arrancar migra PG y crea las colecciones time-series de Mongo', async () 
 	expect(rows.map((r) => r.tablename)).toEqual([
 		'api_tokens',
 		'devices',
+		'display_assets',
 		'display_templates',
+		'display_webhooks',
 		'displays',
 		'oauth_clients',
 		'oauth_grants',

@@ -1,5 +1,7 @@
 # Contrato MetaDisplay: dónde está y cómo se cambia
 
+> Este es el contrato **1.x (histórico)**: sigue publicado y funcionando para las pantallas 1.x. El vigente es [MetaDisplay 2](../metadisplay2/README.md).
+
 ## Fuente de verdad
 
 **Los esquemas zod de [`packages/shared/src/index.ts`](../../packages/shared/src/index.ts) son el contrato.** De ellos sale todo lo demás:

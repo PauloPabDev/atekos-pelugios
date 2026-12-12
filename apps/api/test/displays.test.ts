@@ -59,7 +59,10 @@ async function registered() {
 const hw = () => `md-ABCD${String(++n).padStart(8, '0')}`
 
 async function createDisplay(agent: request.Agent) {
-	const res = await agent.post(api('/displays')).send({ deviceId: hw().toLowerCase(), name: 'Sala' }).expect(201)
+	const res = await agent
+		.post(api('/displays'))
+		.send({ deviceId: hw().toLowerCase(), name: 'Sala', protocol: 1 })
+		.expect(201)
 	const display = Display.parse(res.body)
 	return { ...display, path: `/displays/${display.deviceId}` }
 }
@@ -88,7 +91,10 @@ describe('displays', () => {
 		const a = await registered()
 		const b = await registered()
 		const id = hw()
-		const res = await a.agent.post(api('/displays')).send({ deviceId: id.toLowerCase(), name: 'Sala' }).expect(201)
+		const res = await a.agent
+			.post(api('/displays'))
+			.send({ deviceId: id.toLowerCase(), name: 'Sala', protocol: 1 })
+			.expect(201)
 		const row = (await s.c.displays.repo.findByHardwareId(id))!
 		expect(Display.parse(res.body)).toMatchObject({
 			id: row.id, // el uuid que piden los tokens ligados
@@ -459,7 +465,7 @@ describe('displays', () => {
 		await agent.get(api(d.path)).expect(404)
 		await agent.delete(api(d.path)).expect(404)
 		expect(await s.c.db.select().from(displayTemplates).where(eq(displayTemplates.displayId, d.id))).toEqual([])
-		await agent.post(api('/displays')).send({ deviceId: d.deviceId, name: 'Otra vez' }).expect(201) // el id queda libre
+		await agent.post(api('/displays')).send({ deviceId: d.deviceId, name: 'Otra vez', protocol: 1 }).expect(201) // el id queda libre
 	})
 
 	it('eventos: solo toques, del más reciente al más antiguo', async () => {

@@ -27,6 +27,8 @@ import type {
 	TelemetryReading,
 	User,
 } from '@atekos/shared'
+import { encodeAsset } from '@atekos/shared/v2'
+import type { AssetInput, Scalar, TemplateV2 } from '@atekos/shared/v2'
 
 // Respuesta no-2xx de la API; `body` tiene la forma { error, message? } de §6
 export class HttpError extends Error {
@@ -40,11 +42,12 @@ export class HttpError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const file = body instanceof Blob // una imagen va tal cual; lo demás, en JSON
 	const res = await fetch(`/api/v1${path}`, {
 		method,
 		credentials: 'same-origin',
-		headers: body === undefined ? {} : { 'content-type': 'application/json' },
-		body: body === undefined ? undefined : JSON.stringify(body),
+		headers: body === undefined ? {} : { 'content-type': file ? body.type : 'application/json' },
+		body: body === undefined ? undefined : file ? body : JSON.stringify(body),
 	})
 	const text = await res.text()
 	let json: unknown
@@ -60,9 +63,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 	return json as T
 }
 
-// Issues de zod (del cliente o de un 422 de la API), uno por línea: «elements.0.x: …»
-export const issueLines = (issues: readonly { path?: readonly PropertyKey[]; message?: string }[]) =>
-	issues.map((i) => (i.path?.length ? `${i.path.map(String).join('.')}: ` : '') + (i.message ?? ''))
+type IssueLike = { path?: readonly PropertyKey[] | string; message?: string; hint?: string }
+
+// Issues de zod o de MetaDisplay 2 (path como texto y con pista), uno por línea: «elements.0.x: …»
+export const issueLines = (issues: readonly IssueLike[]) =>
+	issues.map((i) => {
+		const path = typeof i.path === 'string' ? i.path : i.path?.map(String).join('.')
+		return (path ? `${path}: ` : '') + (i.message ?? '') + (i.hint ? ` (${i.hint})` : '')
+	})
 
 // Líneas de un error para la UI: la explicación de su código (si hay), el código y los issues de la API
 export function errorLines(e: Error | null, explain: Record<string, string> = {}): string[] {
@@ -78,6 +86,13 @@ export function errorLines(e: Error | null, explain: Record<string, string> = {}
 // Contrato MetaDisplay, público y generado por la API desde los zod; la página tipa solo lo que lee
 export const getContract = (file: 'asyncapi.json' | 'openapi.json') =>
 	request<Record<string, unknown>>('GET', `/contract/${file}`)
+
+// El de MetaDisplay 2 se publica como Markdown, no como JSON
+export async function getContractV2() {
+	const res = await fetch('/api/v1/contract/v2/mdp2.md')
+	if (!res.ok) throw new HttpError(res.status, { error: `http_${res.status}` })
+	return res.text()
+}
 
 // El id viene de la URL: se codifica para que no pueda salirse de /devices/…
 const dev = (id: string) => `/devices/${encodeURIComponent(id)}`
@@ -123,7 +138,8 @@ export const revokeOAuthGrant = (id: string) => request<unknown>('DELETE', `/oau
 
 const disp = (deviceId: string) => `/displays/${encodeURIComponent(deviceId)}`
 
-export const listDisplays = () => request<Display[]>('GET', '/displays')
+// `protocol` solo viene en las de MetaDisplay 2
+export const listDisplays = () => request<(Display & { protocol?: 2 })[]>('GET', '/displays')
 export const createDisplay = (input: CreateDisplayInput) => request<Display>('POST', '/displays', input)
 export const getDisplay = (deviceId: string) => request<DisplayDetail>('GET', disp(deviceId))
 export const patchDisplay = (deviceId: string, input: PatchDisplayInput) =>
@@ -146,6 +162,51 @@ export const patchDisplayData = (deviceId: string, values: DisplayValues) =>
 export const listDisplayEvents = (deviceId: string) => request<DisplayEvent[]>('GET', `${disp(deviceId)}/events`)
 export const sendDisplayCommand = (deviceId: string, command: DisplayCommand) =>
 	request<{ ok: true }>('POST', `${disp(deviceId)}/commands`, command)
+
+// ---------- Pantallas MetaDisplay 2 ----------
+export type AssetMeta = { id: string; hash: string; w: number; h: number; n: number; fmt: string; bytes: number }
+export type DisplayDetailV2 = Display & {
+	protocol: 2
+	template: TemplateV2
+	vars: Record<string, Scalar>
+	assets: AssetMeta[]
+	info: { problems?: { code: string; message: string }[] } | null
+}
+export type DeviceEventV2 = { ts: string; name: string; data: Record<string, Scalar>; id: number; boot: number }
+
+export const putTemplateV2 = (deviceId: string, template: unknown) =>
+	request<DisplayDetailV2>('PUT', `${disp(deviceId)}/template`, template)
+export const patchVars = (deviceId: string, vars: Record<string, unknown>) =>
+	request<unknown>('PATCH', `${disp(deviceId)}/vars`, vars)
+export const sendEvent = (deviceId: string, event: { name: string; v?: unknown }) =>
+	request<unknown>('POST', `${disp(deviceId)}/events`, event)
+export const listDeviceEventsV2 = (deviceId: string) => request<DeviceEventV2[]>('GET', `${disp(deviceId)}/events`)
+
+// El secreto solo vuelve al crear el webhook
+export type Hook = { event: string; url: string; secret?: string }
+export const listHooks = (deviceId: string) => request<Hook[]>('GET', `${disp(deviceId)}/hooks`)
+export const putHooks = (deviceId: string, hooks: Hook[]) => request<Hook[]>('PUT', `${disp(deviceId)}/hooks`, hooks)
+
+const asset = (deviceId: string, id: string) => `${disp(deviceId)}/assets/${encodeURIComponent(id)}`
+export const assetPreviewUrl = (deviceId: string, a: AssetMeta) =>
+	`/api/v1${asset(deviceId, a.id)}/preview.png?h=${a.hash}`
+export const uploadAsset = (deviceId: string, id: string, file: Blob, q: Record<string, string | undefined>) =>
+	request<AssetMeta>('PUT', `${asset(deviceId, id)}${qs(q)}`, file)
+export const deleteAsset = (deviceId: string, id: string) => request<unknown>('DELETE', asset(deviceId, id))
+
+// La API no devuelve los píxeles: se rehacen desde la miniatura (la tira de fotogramas en vertical)
+// shortcut: el canvas premultiplica el alfa, así que un píxel semitransparente puede variar de tono en la vista previa
+export async function loadAsset(deviceId: string, a: AssetMeta): Promise<AssetInput> {
+	const res = await fetch(assetPreviewUrl(deviceId, a), { credentials: 'same-origin' })
+	if (!res.ok) throw new HttpError(res.status, { error: `http_${res.status}` })
+	const img = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none' })
+	const ctx = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext(
+		'2d',
+	)!
+	ctx.drawImage(img, 0, 0)
+	const { data } = ctx.getImageData(0, 0, img.width, img.height)
+	return encodeAsset(new Uint8Array(data.buffer), a.w, a.h, a.n)
+}
 
 // Programas: los de un dispositivo (id) o una pantalla (id = hardwareId, md-…), y todos los míos
 export type ScheduleTarget = Schedule['target']

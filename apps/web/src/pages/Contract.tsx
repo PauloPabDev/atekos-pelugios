@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router'
 import * as api from '../api'
 import { type IconName } from '../components/Icon'
 import { IconTile, Loading, PageHeader } from '../components/ui'
@@ -231,6 +232,69 @@ function SchemaView({ s, depth = 0 }: { s: Schema; depth?: number }) {
 
 // Público (fuera de <Session>): es la referencia para quien programa el firmware
 export function Contract() {
+	const [params] = useSearchParams()
+	return params.get('v') === '1' ? <ContractV1 /> : <ContractV2 />
+}
+
+const DOWNLOADS_V2: [file: string, text: string][] = [
+	['mdp2.md', 'El contrato completo (Markdown)'],
+	['template.schema.json', 'Plantilla (JSON Schema)'],
+	['messages.schema.json', 'Mensajes del WebSocket (JSON Schema)'],
+	['fonts/FORMAT.md', 'Formato de las fuentes'],
+]
+
+function Downloads({ items }: { items: [href: string, name: string, text: string, icon: IconName][] }) {
+	return (
+		<ul className="card divide-y divide-line overflow-hidden">
+			{items.map(([href, name, text, icon]) => (
+				// El enlace cubre la fila entera para que el objetivo táctil sea grande
+				<li key={href} className="relative flex items-center gap-3 px-4 py-3 hover:bg-subtle">
+					<IconTile name={icon} />
+					<div className="min-w-0">
+						<a href={href} className="link after:absolute after:inset-0" download={href !== OFFICIAL}>
+							{name}
+						</a>
+						<p className="text-sm text-fg-muted">{text}</p>
+					</div>
+				</li>
+			))}
+		</ul>
+	)
+}
+
+function ContractV2() {
+	const doc = useQuery({ queryKey: ['contract', 'v2'], queryFn: api.getContractV2 })
+
+	return (
+		<>
+			<PageHeader
+				title="Contrato MetaDisplay 2"
+				actions={
+					<Link to="?v=1" className="btn btn-ghost">
+						Ver el 1.x (histórico)
+					</Link>
+				}
+			/>
+			<div className="space-y-6">
+				<Downloads items={DOWNLOADS_V2.map(([file, text]) => [`/api/v1/contract/v2/${file}`, file, text, 'doc'])} />
+				{doc.error ? (
+					<p role="alert" className="alert alert-error">
+						No se pudo cargar el contrato: {doc.error.message}
+					</p>
+				) : doc.data === undefined ? (
+					<Loading />
+				) : (
+					// shortcut: el Markdown tal cual, sin dependencias; renderizarlo si se quiere índice o tablas
+					<pre className="card p-4 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap sm:p-5">
+						{doc.data}
+					</pre>
+				)}
+			</div>
+		</>
+	)
+}
+
+function ContractV1() {
 	const asyncapi = useQuery({
 		queryKey: ['contract', 'asyncapi.json'],
 		queryFn: () => api.getContract('asyncapi.json') as Promise<AsyncApi>,
@@ -246,7 +310,12 @@ export function Contract() {
 	return (
 		<>
 			<PageHeader
-				title="Contrato MetaDisplay"
+				title="Contrato MetaDisplay 1.x (histórico)"
+				actions={
+					<Link to="/contrato" className="btn btn-ghost">
+						Ver MetaDisplay 2
+					</Link>
+				}
 				description={
 					a && (
 						<>
@@ -289,20 +358,7 @@ export function Contract() {
 
 					<section id="descargas" className="mt-8 scroll-mt-20 space-y-3">
 						<h2>Descargas</h2>
-						<ul className="card divide-y divide-line overflow-hidden">
-							{DOWNLOADS.map(([href, name, text, icon]) => (
-								// El enlace cubre la fila entera para que el objetivo táctil sea grande
-								<li key={href} className="relative flex items-center gap-3 px-4 py-3 hover:bg-subtle">
-									<IconTile name={icon} />
-									<div className="min-w-0">
-										<a href={href} className="link after:absolute after:inset-0" download={href !== OFFICIAL}>
-											{name}
-										</a>
-										<p className="text-sm text-fg-muted">{text}</p>
-									</div>
-								</li>
-							))}
-						</ul>
+						<Downloads items={DOWNLOADS} />
 					</section>
 
 					<section id="mensajes" className="mt-10 scroll-mt-20 space-y-3">

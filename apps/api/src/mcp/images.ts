@@ -131,7 +131,7 @@ export function decodeSource(buf: Buffer): RawImage {
 
 // Pesos 1D de cada píxel de destino sobre el tramo [start, start + len) del origen:
 // promedio de área al reducir y bilineal al ampliar.
-function taps(start: number, len: number, n: number, size: number): [number, number][][] {
+export function taps(start: number, len: number, n: number, size: number): [number, number][][] {
 	const scale = len / n
 	const clamp = (k: number) => Math.min(size - 1, Math.max(0, k))
 	return Array.from({ length: n }, (_, i) => {

@@ -1,0 +1,37 @@
+{
+  "id": "ventas",
+  "screen": { "rot": 0, "bg": "#0B1020", "fps": 20 },
+  "vars": { "ventas": 0, "meta": 100, "hoy": 0, "celebra": false,
+            "d0": 3, "d1": 5, "d2": 2, "d3": 8, "d4": 6, "d5": 9, "d6": 4 },
+  "layers": [
+    { "id": "fondo", "items": [
+      { "type": "rect", "x": 0, "y": 0, "w": "=$w", "h": 52, "fill": "#151C36" },
+      { "type": "text", "x": 12, "y": 18, "text": "VENTAS DE HOY", "font": "sans", "size": 14, "color": "#9AA6D0" }
+    ] },
+    { "id": "cifras", "items": [
+      { "type": "text", "x": 86, "y": 64, "text": "${group(hoy,'.')}", "font": "sans", "size": 28, "color": "#FFFFFF", "align": "center" },
+      { "type": "circle", "x": 86, "y": 160, "r": 50, "color": "#1D2547", "lw": 12 },
+      { "type": "arc", "x": 86, "y": 160, "r": 50, "start": -90, "end": "=-90+clamp(ventas/meta,0,1)*360",
+        "color": "=mix('#5B6BFF','#66F3BF',clamp(ventas/meta,0,1))", "lw": 12 },
+      { "type": "text", "x": 86, "y": 148, "text": "{ventas}", "font": "sans", "size": 28, "color": "#FFFFFF", "align": "center" },
+      { "type": "text", "x": 86, "y": 214, "text": "de {meta} ventas", "font": "sans", "size": 12, "color": "#9AA6D0", "align": "center" }
+    ] },
+    { "id": "semana", "items": [
+      { "type": "text", "x": 12, "y": 234, "text": "ÚLTIMOS 7 DÍAS", "font": "sans", "size": 12, "color": "#9AA6D0" },
+      { "type": "rect", "repeat": 7, "x": "=12+$i*22", "y": "=312-var('d'+$i)*6", "w": 16, "h": "=var('d'+$i)*6",
+        "fill": "=mix('#2B3563','#66F3BF',var('d'+$i)/9)" }
+    ] },
+    { "id": "fiesta", "z": 10, "show": "=celebra", "opacity": "=0.55+wave(700)*0.45", "items": [
+      { "type": "rect", "x": 0, "y": 0, "w": "=$w", "h": "=$h", "fill": "#0B1020DD" },
+      { "type": "text", "x": 86, "y": 130, "text": "¡META!", "font": "sans", "size": 40, "color": "#66F3BF", "align": "center" },
+      { "type": "text", "x": 86, "y": 184, "text": "{ventas} ventas", "font": "sans", "size": 14, "color": "#FFFFFF", "align": "center" }
+    ] }
+  ],
+  "rules": [
+    { "on": "btn0.short", "do": [ { "send": "refrescar", "data": { "ventas": "=ventas" } } ] },
+    { "on": "when", "cond": "ventas >= meta",
+      "do": [ { "set": { "celebra": true } },
+              { "after": 6000, "id": "fin", "do": [ { "set": { "celebra": false } } ] } ] },
+    { "on": "btn0.long", "do": [ { "set": { "celebra": false } }, { "cancel": "fin" } ] }
+  ]
+}

@@ -7,6 +7,7 @@ import { AppError, Unauthorized } from '../shared/errors'
 import { activeTemplate } from '../modules/displays/application/access'
 import { fragment, publishAll, snapshotMessages } from '../modules/displays/application/messages'
 import type { DisplayRecord } from '../modules/displays/domain/ports'
+import { makeV2Connection } from './device-v2'
 import { onUpgrade } from './upgrade'
 
 type Hello = Extract<DisplayClientMessage, { type: 'device.hello' }>
@@ -29,13 +30,16 @@ const toInfo = ({ firmware, board, display, buttons, capabilities }: Hello | Inf
 	receivedAt: new Date().toISOString(),
 })
 
-// WSS del firmware MetaDisplay (DISENO §4 y §5). Aparte del /ws de la web; mismo patrón que attachWebSocket:
+// WSS del firmware MetaDisplay (DISENO §4 y §5; MDP2 en device-v2.ts, según el protocolo del hello). Aparte del /ws de la web; mismo patrón que attachWebSocket:
 // resuelve cuando Redis confirma el SUBSCRIBE de display-out.
 export async function attachDeviceWebSocket(server: Server, c: Container) {
 	const { repo, presence, outbox, eventLog, maxMessageBytes } = c.displays
 	// ws cierra con 1009 cualquier trama de más de 8192 bytes.
 	const wss = new WebSocketServer({ noServer: true, maxPayload: DISPLAY_MAX_FRAME })
-	const sockets = new Map<string, Set<WebSocket>>() // displayId → sockets de esta instancia que ya hicieron hello
+	const sockets = new Map<string, Set<WebSocket>>() // displayId → sockets 1.x de esta instancia que ya hicieron hello
+	const devices2 = new Map<string, Set<ReturnType<typeof makeV2Connection>>>() // lo mismo para MDP2
+	// Todos, con o sin hello, para poder cerrarlos (borrado, token revocado, otra conexión).
+	const owners = new WeakMap<WebSocket, { displayId: string; generation: () => number | undefined }>()
 
 	const send = (ws: WebSocket, msg: DisplayServerMessage) => {
 		if (ws.readyState !== WebSocket.OPEN) return
@@ -76,6 +80,10 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 		const log = c.logger.child({ displayId: d.id, connId })
 		const sameDevice = (deviceId: string) => deviceId.toUpperCase() === d.hardwareId.toUpperCase()
 		let ready = false // hizo un hello válido: está en `sockets` y en la presencia
+		let protocol: 1 | 2 | undefined // lo fija el primer mensaje
+		let v2: ReturnType<typeof makeV2Connection> | undefined
+		owners.set(ws, { displayId: d.id, generation: () => undefined })
+		const online = () => ready || !!v2?.isReady()
 		let alive = true
 		let queue = Promise.resolve()
 		let seenAt = 0
@@ -87,34 +95,60 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 		ws.on('error', (err) => log.warn({ err }, 'error en /ws/device')) // p. ej. trama > 8192: ws ya cierra con 1009
 		ws.on('pong', () => {
 			alive = true
-			if (!ready) return
+			if (!online()) return
 			presence.renew(d.id, connId).catch((err) => log.error({ err }, 'no se pudo renovar la presencia'))
 			if (Date.now() - seenAt >= SEEN_EVERY_MS) void seen()
 		})
 		const heartbeat = setInterval(() => {
-			if (!alive) return ws.terminate()
+			// con un ack pendiente manda su plazo, no el latido
+			if (!alive && !v2?.busy()) return ws.terminate()
 			alive = false
 			ws.ping()
 		}, HEARTBEAT_MS)
 
 		ws.on('message', (raw, isBinary) => {
 			if (isBinary) return ws.close(1003, 'solo texto')
+			alive = true // el ack llega antes que el pong atrasado
 			let json: unknown
 			try {
 				json = JSON.parse(raw.toString())
 			} catch {
 				return ws.close(1007, 'JSON invalido')
 			}
+			const type = (json as { type?: unknown } | null)?.type
+			if (!protocol) {
+				protocol = type === 'hello' ? 2 : 1
+				// `hello` es de MDP2 y `device.hello` de 1.x: tienen que coincidir con el protocolo de la pantalla
+				const wrong = protocol === 2 ? d.protocol !== 2 : type === 'device.hello' && d.protocol !== 1
+				if (wrong) return ws.close(1008, 'protocol_mismatch')
+				if (protocol === 2)
+					v2 = makeV2Connection({
+						ws,
+						display: d,
+						connId,
+						c,
+						log,
+						onReady: (generation) => {
+							owners.set(ws, { displayId: d.id, generation })
+							if (!devices2.has(d.id)) devices2.set(d.id, new Set())
+							devices2.get(d.id)!.add(v2!)
+						},
+					})
+			}
+			if (v2) return v2.receive(json)
 			// En cola: los mensajes de una conexión se procesan en orden (dos touch.tap seguidos no se adelantan).
 			queue = queue.then(() => onMessage(json)).catch((err) => log.error({ err }, 'error procesando un mensaje'))
 		})
 
 		ws.on('close', () => {
 			clearInterval(heartbeat)
-			if (!ready) return
+			v2?.closed()
+			if (!online()) return
 			const mine = sockets.get(d.id)
 			mine?.delete(ws)
 			if (!mine?.size) sockets.delete(d.id)
+			if (v2) devices2.get(d.id)?.delete(v2)
+			if (!devices2.get(d.id)?.size) devices2.delete(d.id)
 			presence.remove(d.id, connId).catch((err) => log.error({ err }, 'no se pudo quitar la presencia'))
 			void seen() // «última conexión» = cuando se fue
 		})
@@ -250,11 +284,18 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 
 	// Cada instancia recibe todo display-out y lo entrega a sus sockets de esa pantalla que ya hicieron hello.
 	await outbox.subscribe((displayId, msg) => {
-		for (const ws of sockets.get(displayId) ?? []) {
-			if (msg.type === 'close')
-				ws.close(1008, 'pantalla borrada') // su 'close' limpia la presencia
-			else send(ws, msg)
-		}
+		if ('kind' in msg) {
+			for (const conn of devices2.get(displayId) ?? []) conn.notify(msg)
+		} else if (msg.type === 'close') {
+			for (const ws of wss.clients) {
+				const owner = owners.get(ws)
+				if (owner?.displayId !== displayId) continue
+				const generation = owner.generation()
+				// con `before`, solo las anteriores; las que aún no tienen generación tendrán una mayor
+				if (msg.before !== undefined && !(generation !== undefined && generation < msg.before)) continue
+				ws.close(1008, msg.reason ?? 'pantalla borrada') // su 'close' limpia la presencia
+			}
+		} else for (const ws of sockets.get(displayId) ?? []) send(ws, msg)
 	})
 
 	return {

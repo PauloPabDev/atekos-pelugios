@@ -1,7 +1,7 @@
 import type { DisplayTemplate } from '@atekos/shared'
 import { Unprocessable } from '../../../shared/errors'
 import type { Actor } from '../../devices/domain/policy'
-import { findAdmin, toDetail, type DisplayDeps } from './access'
+import { findV1, toDetail, type DisplayDeps } from './access'
 import { assertFits, publishAll, snapshotMessages } from './messages'
 
 export class PutTemplateById {
@@ -11,7 +11,7 @@ export class PutTemplateById {
 	async execute(actor: Actor, hardwareId: string, templateId: string, t: DisplayTemplate) {
 		if (t.id !== templateId)
 			throw Unprocessable('invalid_template', 'El id de la plantilla no coincide con el de la ruta')
-		const d = await findAdmin(this.deps.repo, actor, hardwareId)
+		const d = await findV1(this.deps.repo, actor, hardwareId)
 		const messages = snapshotMessages(d, t)
 		assertFits(messages, this.deps.maxMessageBytes) // también si no es la activa: algún día lo será
 		await this.deps.repo.upsertTemplate(d.id, t)

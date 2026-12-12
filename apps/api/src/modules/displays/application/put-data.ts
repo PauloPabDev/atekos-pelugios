@@ -1,6 +1,6 @@
 import { type DisplayServerMessage, type DisplayValues } from '@atekos/shared'
 import type { Actor } from '../../devices/domain/policy'
-import { activeTemplate, findAdmin, type DisplayDeps } from './access'
+import { activeTemplate, findV1, type DisplayDeps } from './access'
 import { assertFits } from './messages'
 
 export class PutData {
@@ -9,7 +9,7 @@ export class PutData {
 	// Reemplaza todos los valores y publica el snapshot.
 	async execute(actor: Actor, hardwareId: string, values: DisplayValues) {
 		const { repo, outbox } = this.deps
-		const d = await findAdmin(repo, actor, hardwareId)
+		const d = await findV1(repo, actor, hardwareId)
 		const { version } = await activeTemplate(repo, d)
 		const message: DisplayServerMessage = {
 			type: 'data.update',

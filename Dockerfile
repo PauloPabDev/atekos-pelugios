@@ -18,8 +18,9 @@ COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/api apps/api
 COPY apps/web apps/web
+COPY docs/metadisplay2 docs/metadisplay2
 RUN pnpm --filter @atekos/api build && pnpm --filter @atekos/web build
-# La API va entera en dist/main.js salvo argon2 (addon nativo). Su carpeta en el almacén de pnpm
+# La API va entera en dist/ (main.js, sus trozos y asset-worker.js) salvo argon2 (addon nativo). Su carpeta en el almacén de pnpm
 # trae también el binario de esta plataforma (argon2-linux-x64-gnu); -L resuelve los enlaces.
 RUN mkdir -p /out/node_modules && cp -rL "$(realpath apps/api/node_modules/@node-rs/argon2)/.." /out/node_modules/@node-rs
 

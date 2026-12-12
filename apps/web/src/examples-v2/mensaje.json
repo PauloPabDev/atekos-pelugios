@@ -1,0 +1,105 @@
+{
+	"id": "mensaje",
+	"screen": { "rot": 90, "bg": "#1A0F1F", "fps": 15 },
+	"vars": { "msg": "Te quiero mucho", "from": "Ana", "nuevo": false },
+	"layers": [
+		{
+			"id": "cielo",
+			"items": [
+				{
+					"type": "pixels",
+					"pts": [
+						[20, 14],
+						[300, 30],
+						[150, 10],
+						[60, 150],
+						[260, 140],
+						[200, 160]
+					],
+					"color": "#FFFFFF66"
+				}
+			]
+		},
+		{
+			"id": "reloj",
+			"items": [
+				{
+					"type": "text",
+					"x": 10,
+					"y": 8,
+					"text": "{pad($hh,2,'0')}:{pad($mm,2,'0')}",
+					"font": "mono",
+					"size": 16,
+					"color": "#9A86B0"
+				}
+			]
+		},
+		{
+			"id": "corazon",
+			"x": "=$w-60",
+			"y": 8,
+			"items": [
+				{
+					"type": "sprite",
+					"x": 0,
+					"y": 0,
+					"scale": "=3+floor(wave(900)*2)",
+					"pal": { "#": "#FF4D8D", "o": "#FFB3CF" },
+					"rows": [
+						".##...##.",
+						"#oo#.####",
+						"#o#######",
+						"#########",
+						".#######.",
+						"..#####..",
+						"...###...",
+						"....#...."
+					]
+				}
+			]
+		},
+		{
+			"id": "nota",
+			"z": 5,
+			"show": "=nuevo",
+			"items": [
+				{
+					"type": "rect",
+					"x": 10,
+					"y": 40,
+					"w": 300,
+					"h": 120,
+					"r": 10,
+					"fill": "#2E1A3A",
+					"color": "#FF6FA5",
+					"lw": 2
+				},
+				{ "type": "text", "x": 24, "y": 52, "text": "De {from}", "font": "sans", "size": 14, "color": "#FF6FA5" },
+				{
+					"type": "text",
+					"x": 24,
+					"y": 78,
+					"w": 272,
+					"wrap": true,
+					"lines": 3,
+					"text": "{msg}",
+					"font": "sans",
+					"size": 20,
+					"color": "#FFFFFF"
+				}
+			]
+		}
+	],
+	"rules": [
+		{
+			"on": "event",
+			"name": "amor",
+			"do": [
+				{ "set": { "nuevo": true } },
+				{ "front": "nota" },
+				{ "after": 20000, "id": "ocultar", "do": [{ "set": { "nuevo": false } }] }
+			]
+		},
+		{ "on": "btn0.short", "do": [{ "set": { "nuevo": false } }, { "cancel": "ocultar" }] }
+	]
+}

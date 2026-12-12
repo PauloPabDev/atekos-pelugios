@@ -1,6 +1,9 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, count, eq, ne, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { apiTokens, displays, displayTemplates } from '../../../db/schema'
+import type { DisplayTemplate } from '@atekos/shared'
+import { templateRev, type TemplateV2 } from '@atekos/shared/v2'
+import { apiTokens, displays, displayTemplates, users } from '../../../db/schema'
+import { quotaExceeded } from '../application/mdp2/issues'
 import { Conflict, NotFound, Unprocessable } from '../../../shared/errors'
 import type { DisplayRecord, DisplayRepository } from '../domain/ports'
 
@@ -37,17 +40,27 @@ async function lockDisplay(tx: Pick<NodePgDatabase, 'select'>, id: string) {
 }
 
 export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository => ({
-	create(d, template) {
+	create(d, template, opts) {
 		return db.transaction(async (tx) => {
+			if (opts?.maxPerOwner !== undefined) {
+				// con el dueño bloqueado, dos altas a la vez no se saltan la cuota
+				await tx.select({ id: users.id }).from(users).where(eq(users.id, d.ownerId)).for('update')
+				const [used] = await tx.select({ n: count() }).from(displays).where(eq(displays.ownerId, d.ownerId))
+				if (used!.n >= opts.maxPerOwner)
+					throw quotaExceeded(`Máximo ${opts.maxPerOwner} pantallas por usuario`, 'Borra una que no uses')
+			}
 			const [row] = await tx
 				.insert(displays)
 				.values({ ...d, activeTemplateId: template.id })
 				.onConflictDoNothing({ target: displays.hardwareId })
 				.returning()
 			if (!row) return null
-			await tx
-				.insert(displayTemplates)
-				.values({ displayId: row.id, templateId: template.id, version: template.version, body: template })
+			await tx.insert(displayTemplates).values({
+				displayId: row.id,
+				templateId: template.id,
+				...('version' in template ? { version: template.version } : { version: 1, rev: templateRev(template) }),
+				body: template,
+			})
 			return toRecord(row)
 		})
 	},
@@ -68,7 +81,7 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 			.select({ body: displayTemplates.body })
 			.from(displayTemplates)
 			.where(templateKey(displayId, templateId))
-		return row?.body ?? null
+		return (row?.body as DisplayTemplate | undefined) ?? null
 	},
 	async listTemplates(displayId) {
 		const rows = await db
@@ -76,7 +89,7 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 			.from(displayTemplates)
 			.where(eq(displayTemplates.displayId, displayId))
 			.orderBy(asc(displayTemplates.templateId))
-		return rows.map((r) => r.body)
+		return rows.map((r) => r.body as DisplayTemplate)
 	},
 	async upsertTemplate(displayId, t) {
 		const rows = await db
@@ -118,7 +131,7 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 					.where(eq(displays.id, displayId))
 					.returning(),
 			)
-			return { display, template: t.body }
+			return { display, template: t.body as DisplayTemplate }
 		})
 	},
 	rename(id, name) {
@@ -152,6 +165,54 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 			const tokens = await tx.select({ hash: apiTokens.tokenHash }).from(apiTokens).where(eq(apiTokens.displayId, id))
 			await tx.delete(displays).where(eq(displays.id, id))
 			return tokens.map((t) => t.hash)
+		})
+	},
+
+	async listTemplatesV2(displayId) {
+		const rows = await db
+			.select({ body: displayTemplates.body, version: displayTemplates.version, rev: displayTemplates.rev })
+			.from(displayTemplates)
+			.where(eq(displayTemplates.displayId, displayId))
+			.orderBy(asc(displayTemplates.templateId))
+		return rows.map((r) => ({ template: r.body as TemplateV2, version: r.version, rev: r.rev! }))
+	},
+	saveTemplateV2(displayId, template, max) {
+		return db.transaction(async (tx) => {
+			await lockDisplay(tx, displayId)
+			const others = await tx
+				.select({ n: count() })
+				.from(displayTemplates)
+				.where(and(eq(displayTemplates.displayId, displayId), ne(displayTemplates.templateId, template.id)))
+			if (others[0]!.n >= max)
+				throw quotaExceeded(`Máximo ${max} plantillas por pantalla`, 'Borra una que no uses o reutiliza su id')
+			const rev = templateRev(template)
+			await tx
+				.insert(displayTemplates)
+				.values({ displayId, templateId: template.id, version: 1, rev, body: template })
+				.onConflictDoUpdate({
+					target: [displayTemplates.displayId, displayTemplates.templateId],
+					set: { version: sql`${displayTemplates.version} + 1`, rev, body: template, updatedAt: now },
+				})
+			return one(
+				tx
+					.update(displays)
+					.set({ activeTemplateId: template.id, updatedAt: now })
+					.where(eq(displays.id, displayId))
+					.returning(),
+			)
+		})
+	},
+	updateValues(id, fn) {
+		return db.transaction(async (tx) => {
+			const [row] = await tx.select({ values: displays.values }).from(displays).where(eq(displays.id, id)).for('update')
+			if (!row) throw NotFound('Pantalla')
+			return one(
+				tx
+					.update(displays)
+					.set({ values: fn(row.values), updatedAt: now })
+					.where(eq(displays.id, id))
+					.returning(),
+			)
 		})
 	},
 })

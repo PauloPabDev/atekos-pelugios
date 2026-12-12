@@ -1,0 +1,9 @@
+{
+"name":"regla-when-inicial-verdadera",
+"template":{"id":"regla-when-inicial-verdadera","vars":{"x":10,"n":0},"layers":[{"id":"hud","items":[{"type":"text","x":4,"y":4,"text":"x={x}","font":"mono","size":16},{"type":"text","x":4,"y":24,"text":"n={n}","font":"mono","size":16}]}],"rules":[{"on":"when","cond":"=x>5","do":[{"inc":"n"}]}]},
+"steps":[
+{"expectVars":{"n":0}},
+{"advance":100,"expectVars":{"n":0}},
+{"vars":{"x":1},"expectVars":{"n":0}},
+{"vars":{"x":6},"expectVars":{"n":1},"frame":{"w":172,"h":320,"rle":"BM8AAAAE//8ApwAAAAL//wADAAAAAf//AKYAAAAB//8AlgAAAAL//wAEAAAAAv//AAwAAAAB//8AmAAAAAH//wAEAAAAAf//AA0AAAAB//8AAQAAAAT//wCUAAAAAf//AAIAAAAB//8ABAAAAAj//wACAAAAAv//AAQAAAAB//8AlAAAAAL//wAPAAAAAf//AAYAAAAB//8AkwAAAAL//wAPAAAAAf//AAYAAAAB//8AkwAAAAL//wAFAAAACP//AAIAAAAB//8ABgAAAAH//wCSAAAAAf//AAIAAAAB//8ADgAAAAH//wAGAAAAAf//AJEAAAAB//8ABAAAAAH//wAOAAAAAf//AAQAAAAB//8AkQAAAAL//wAEAAAAAv//AA4AAAAE//8GCAAAAAP//wCoAAAAAv//AAEAAAAB//8AqwAAAAH//wCTAAAAAf//AAEAAAAF//8AEQAAAAH//wCTAAAAAv//AAQAAAAC//8AEAAAAAH//wCTAAAAAf//AAYAAAAB//8AAgAAAAj//wAGAAAAAf//AJMAAAAB//8ABgAAAAH//wAQAAAAAf//AJMAAAAB//8ABgAAAAH//wAQAAAAAf//AJMAAAAB//8ABgAAAAH//wACAAAACP//AAYAAAAB//8AkwAAAAH//wAGAAAAAf//ABAAAAAB//8AkwAAAAH//wAGAAAAAf//ABAAAAAB//8AkwAAAAH//wAGAAAAAf//AA4AAAAF//+9WAAA","blended":false}}
+]}

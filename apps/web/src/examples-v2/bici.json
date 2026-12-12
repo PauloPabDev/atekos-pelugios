@@ -1,0 +1,112 @@
+{
+	"id": "bici",
+	"screen": { "rot": 90, "bg": "#7EC8F0", "fps": 30 },
+	"vars": { "bx": -70, "rueda": 0 },
+	"timelines": {
+		"paseo": {
+			"dur": 20000,
+			"loop": true,
+			"play": true,
+			"tracks": [
+				{
+					"var": "bx",
+					"keys": [
+						[0, -70],
+						[20000, 330]
+					]
+				},
+				{
+					"var": "rueda",
+					"loop": true,
+					"keys": [
+						[0, 0],
+						[700, 360]
+					]
+				}
+			]
+		}
+	},
+	"layers": [
+		{
+			"id": "cielo",
+			"items": [{ "type": "circle", "x": "=40+tl('paseo')/20000*240", "y": 30, "r": 16, "fill": "#FFE066" }]
+		},
+		{
+			"id": "colinas",
+			"z": 1,
+			"items": [
+				{
+					"type": "poly",
+					"pts": [
+						[0, 120],
+						[60, 70],
+						[130, 110],
+						[200, 60],
+						[280, 105],
+						[320, 80],
+						[320, 140],
+						[0, 140]
+					],
+					"fill": "#4C9A5B"
+				}
+			]
+		},
+		{
+			"id": "suelo",
+			"z": 2,
+			"items": [
+				{ "type": "rect", "x": 0, "y": 138, "w": "=$w", "h": 34, "fill": "#555B66" },
+				{ "type": "rect", "repeat": 8, "x": "=10+$i*42", "y": 154, "w": 24, "h": 3, "fill": "#FFFFFF" }
+			]
+		},
+		{
+			"id": "bici",
+			"z": 3,
+			"x": "=bx",
+			"y": 68,
+			"items": [
+				{ "type": "circle", "x": 18, "y": 60, "r": 16, "color": "#222222", "lw": 3 },
+				{ "type": "circle", "x": 72, "y": 60, "r": 16, "color": "#222222", "lw": 3 },
+				{
+					"type": "line",
+					"repeat": 6,
+					"x1": 18,
+					"y1": 60,
+					"x2": "=18+cos($i*60+rueda)*14",
+					"y2": "=60+sin($i*60+rueda)*14",
+					"color": "#555555"
+				},
+				{
+					"type": "line",
+					"repeat": 6,
+					"x1": 72,
+					"y1": 60,
+					"x2": "=72+cos($i*60+rueda)*14",
+					"y2": "=60+sin($i*60+rueda)*14",
+					"color": "#555555"
+				},
+				{
+					"type": "path",
+					"d": "M18 60 L40 30 L62 30 L72 60 M40 30 L47 60 L18 60 M62 30 L58 18 M50 18 L66 18",
+					"color": "#D8362B",
+					"lw": 3
+				}
+			]
+		},
+		{
+			"id": "noche",
+			"z": 8,
+			"opacity": "=tri(20000)*0.8",
+			"items": [
+				{ "type": "rect", "x": 0, "y": 0, "w": "=$w", "h": "=$h", "fill": "#000A28" },
+				{ "type": "circle", "erase": true, "x": "=bx+45", "y": 118, "r": 46, "fill": "#FFFFFF" }
+			]
+		}
+	],
+	"rules": [
+		{
+			"on": "btn0.short",
+			"do": [{ "toggle": "pausa" }, { "play": "paseo", "if": "!pausa" }, { "pause": "paseo", "if": "pausa" }]
+		}
+	]
+}

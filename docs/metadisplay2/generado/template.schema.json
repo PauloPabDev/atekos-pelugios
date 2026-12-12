@@ -1,0 +1,858 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"type": "object",
+	"properties": {
+		"id": {
+			"description": "Debe cumplir ^[a-z0-9][a-z0-9_-]{0,39}$"
+		},
+		"screen": {
+			"type": "object",
+			"properties": {
+				"rot": {
+					"description": "Valor no admitido. Usa uno de: 0, 90, 180, 270, \"auto\""
+				},
+				"bg": {
+					"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\""
+				},
+				"fps": {
+					"description": "Debe ser un número. Usa un número de 1 a 30"
+				}
+			},
+			"additionalProperties": false
+		},
+		"vars": {
+			"type": "object",
+			"propertyNames": {
+				"type": "string"
+			},
+			"additionalProperties": {
+				"description": "Solo se admiten números, textos, booleanos o null. No uses listas ni objetos"
+			}
+		},
+		"persist": {
+			"maxItems": 16,
+			"type": "array",
+			"items": {
+				"description": "Debe cumplir ^[a-z_][a-z0-9_]{0,31}$"
+			}
+		},
+		"layers": {
+			"maxItems": 16,
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Debe cumplir ^[a-z0-9][a-z0-9_-]{0,23}$"
+					},
+					"z": {
+						"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+					},
+					"show": {
+						"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+					},
+					"opacity": {
+						"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+					},
+					"x": {
+						"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+					},
+					"y": {
+						"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+					},
+					"clip": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "rect"
+									},
+									"x": {
+										"description": "Debe ser un número. Usa un número de -4096 a 4095"
+									},
+									"y": {
+										"description": "Debe ser un número. Usa un número de -4096 a 4095"
+									},
+									"w": {
+										"description": "Debe ser un número. Usa un número de 0 a 4096"
+									},
+									"h": {
+										"description": "Debe ser un número. Usa un número de 0 a 4096"
+									},
+									"r": {
+										"description": "Debe ser un número. Usa un número de 0 a 4096"
+									}
+								},
+								"required": [
+									"type",
+									"x",
+									"y",
+									"w",
+									"h"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "circle"
+									},
+									"x": {
+										"description": "Debe ser un número. Usa un número de -4096 a 4095"
+									},
+									"y": {
+										"description": "Debe ser un número. Usa un número de -4096 a 4095"
+									},
+									"r": {
+										"description": "Debe ser un número. Usa un número de 0 a 4096"
+									}
+								},
+								"required": [
+									"type",
+									"x",
+									"y",
+									"r"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "ellipse"
+									},
+									"x": {
+										"description": "Debe ser un número. Usa un número de -4096 a 4095"
+									},
+									"y": {
+										"description": "Debe ser un número. Usa un número de -4096 a 4095"
+									},
+									"rx": {
+										"description": "Debe ser un número. Usa un número de 0 a 4096"
+									},
+									"ry": {
+										"description": "Debe ser un número. Usa un número de 0 a 4096"
+									}
+								},
+								"required": [
+									"type",
+									"x",
+									"y",
+									"rx",
+									"ry"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"const": "poly"
+									},
+									"pts": {
+										"description": "pts debe ser una lista de puntos literales. Usa de 2 a 64 puntos [[x,y],…] con literales"
+									}
+								},
+								"required": [
+									"type",
+									"pts"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"items": {
+						"type": "array",
+						"items": {
+							"oneOf": [
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "pixels"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"pts": {
+											"description": "pts debe ser una lista de puntos literales. Usa de 1 a 256 puntos [[x,y],…] con literales"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										}
+									},
+									"required": [
+										"type",
+										"pts"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "sprite"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"x": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"rows": {
+											"description": "rows debe ser una lista de textos. Usa una lista de textos de hasta 64×64"
+										},
+										"pal": {
+											"description": "Paleta no válida. Cada clave es un carácter (no «.» ni espacio) y cada valor un color o «=expr»"
+										},
+										"scale": {
+											"description": "Debe ser un número. Usa un número de 1 a 8 o una expresión que empiece por «=»"
+										}
+									},
+									"required": [
+										"type",
+										"rows",
+										"pal"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "line"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"x1": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y1": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"x2": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y2": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"lw": {
+											"description": "Debe ser un número. Usa un número de 0 a 32 o una expresión que empiece por «=»"
+										},
+										"cap": {
+											"description": "Valor no admitido. Usa uno de: \"butt\", \"round\""
+										},
+										"dash": {
+											"description": "dash debe ser [on, off] con enteros y on+off > 0. Ejemplo: [4, 2]"
+										}
+									},
+									"required": [
+										"type",
+										"x1",
+										"y1",
+										"x2",
+										"y2"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "rect"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"x": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"w": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"h": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"r": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"fill": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"lw": {
+											"description": "Debe ser un número. Usa un número de 0 a 32 o una expresión que empiece por «=»"
+										}
+									},
+									"required": [
+										"type",
+										"w",
+										"h"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "circle"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"x": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"r": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"fill": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"lw": {
+											"description": "Debe ser un número. Usa un número de 0 a 32 o una expresión que empiece por «=»"
+										}
+									},
+									"required": [
+										"type",
+										"r"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "ellipse"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"x": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"rx": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"ry": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"fill": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"lw": {
+											"description": "Debe ser un número. Usa un número de 0 a 32 o una expresión que empiece por «=»"
+										}
+									},
+									"required": [
+										"type",
+										"rx",
+										"ry"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "arc"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"x": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"r": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"rx": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"ry": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"start": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"end": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"ccw": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"chord": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"fill": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"lw": {
+											"description": "Debe ser un número. Usa un número de 0 a 32 o una expresión que empiece por «=»"
+										},
+										"cap": {
+											"description": "Valor no admitido. Usa uno de: \"butt\", \"round\""
+										}
+									},
+									"required": [
+										"type",
+										"start",
+										"end"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "poly"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"pts": {
+											"description": "pts debe ser una lista de puntos literales. Usa de 2 a 64 puntos [[x,y],…] con literales"
+										},
+										"closed": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"fill": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"lw": {
+											"description": "Debe ser un número. Usa un número de 0 a 8 o una expresión que empiece por «=»"
+										}
+									},
+									"required": [
+										"type",
+										"pts"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "path"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"d": {
+											"description": "Debe ser un texto. Usa comillas"
+										},
+										"fill": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"lw": {
+											"description": "Debe ser un número. Usa un número de 0 a 8 o una expresión que empiece por «=»"
+										}
+									},
+									"required": [
+										"type",
+										"d"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "text"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"x": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"text": {
+											"description": "Debe ser un texto. Usa comillas"
+										},
+										"font": {
+											"description": "Valor no admitido. Usa uno de: \"mono\", \"sans\", \"pixel\""
+										},
+										"size": {
+											"description": "Debe ser un número. Usa un número de 1 a 320 o una expresión que empiece por «=»"
+										},
+										"color": {
+											"description": "Color no válido. Usa #RGB, #RRGGBB, #RRGGBBAA o \"none\" o una expresión que empiece por «=»"
+										},
+										"align": {
+											"description": "Valor no admitido. Usa uno de: \"left\", \"center\", \"right\""
+										},
+										"w": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"wrap": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"lines": {
+											"description": "Debe ser un número. Usa un número de 1 a 64 o una expresión que empiece por «=»"
+										},
+										"gap": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										},
+										"scroll": {
+											"description": "Debe ser un número. Usa un número de 0 a 4096 o una expresión que empiece por «=»"
+										}
+									},
+									"required": [
+										"type"
+									],
+									"additionalProperties": false
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"const": "image"
+										},
+										"show": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"alpha": {
+											"description": "Debe ser un número. Usa un número de 0 a 1 o una expresión que empiece por «=»"
+										},
+										"erase": {
+											"description": "Debe ser true o false. Usa true, false o una expresión que empiece por «=»"
+										},
+										"id": {
+											"description": "Texto de hasta 32"
+										},
+										"repeat": {
+											"description": "Debe ser un número. Usa un número de 1 a 64"
+										},
+										"x": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"y": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"asset": {
+											"description": "Debe cumplir ^[a-z0-9][a-z0-9_-]{0,23}$"
+										},
+										"scale": {
+											"description": "Debe ser un número. Usa un número de 1 a 8 o una expresión que empiece por «=»"
+										},
+										"frame": {
+											"description": "Debe ser un número. Usa un número de -4096 a 4095 o una expresión que empiece por «=»"
+										},
+										"flip": {
+											"description": "Valor no admitido. Usa uno de: \"x\", \"y\", \"xy\""
+										}
+									},
+									"required": [
+										"type",
+										"asset"
+									],
+									"additionalProperties": false
+								}
+							]
+						}
+					}
+				},
+				"required": [
+					"id",
+					"items"
+				],
+				"additionalProperties": false
+			}
+		},
+		"timelines": {
+			"type": "object",
+			"propertyNames": {
+				"type": "string"
+			},
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"dur": {
+						"description": "Debe ser un número. Usa un número de 1 a 86400000"
+					},
+					"loop": {
+						"description": "Debe ser true o false. Usa true o false"
+					},
+					"play": {
+						"description": "Debe ser true o false. Usa true o false"
+					},
+					"tracks": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"var": {
+									"description": "Debe cumplir ^[a-z_][a-z0-9_]{0,31}$"
+								},
+								"keys": {
+									"description": "keys debe ser una lista de claves. Usa pares [ms, valor] con ms enteros crecientes, ej. [[0,0],[500,360]]"
+								},
+								"ease": {
+									"description": "Valor no admitido. Usa uno de: \"linear\", \"in\", \"out\", \"inout\""
+								},
+								"loop": {
+									"description": "Debe ser true o false. Usa true o false"
+								}
+							},
+							"required": [
+								"var",
+								"keys"
+							],
+							"additionalProperties": false
+						}
+					}
+				},
+				"required": [
+					"dur",
+					"tracks"
+				],
+				"additionalProperties": false
+			}
+		},
+		"rules": {
+			"maxItems": 64,
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"on": {
+						"description": "Disparador desconocido. Usa start, connect, disconnect, btn0.short|long|down|up (0–15), every, change, when, event o tap"
+					},
+					"ms": {
+						"description": "Debe ser un número. Usa un número de 50 a 86400000"
+					},
+					"var": {
+						"description": "Debe cumplir ^[a-z_][a-z0-9_]{0,31}$"
+					},
+					"cond": {
+						"description": "La condición es un texto con una expresión. Ejemplo: \"ventas >= meta\""
+					},
+					"name": {
+						"description": "Debe cumplir ^[a-z0-9][a-z0-9_-]{0,31}$"
+					},
+					"in": {
+						"type": "object",
+						"properties": {
+							"x": {
+								"description": "Debe ser un número. Usa un número de -4096 a 4095"
+							},
+							"y": {
+								"description": "Debe ser un número. Usa un número de -4096 a 4095"
+							},
+							"w": {
+								"description": "Debe ser un número. Usa un número de 0 a 4096"
+							},
+							"h": {
+								"description": "Debe ser un número. Usa un número de 0 a 4096"
+							}
+						},
+						"required": [
+							"x",
+							"y",
+							"w",
+							"h"
+						],
+						"additionalProperties": false
+					},
+					"if": {
+						"description": "La condición es un texto con una expresión. Ejemplo: \"ventas >= meta\""
+					},
+					"do": {
+						"maxItems": 16,
+						"type": "array",
+						"items": {
+							"description": "Acción desconocida. Cada acción tiene uno de: set, inc, toggle, front, back, z, play, pause, stop, seek, send, after, cancel, brightness, rotate"
+						}
+					}
+				},
+				"required": [
+					"on",
+					"do"
+				],
+				"additionalProperties": false
+			}
+		}
+	},
+	"required": [
+		"id",
+		"layers"
+	],
+	"additionalProperties": false,
+	"title": "MetaDisplay 2 · plantilla"
+}

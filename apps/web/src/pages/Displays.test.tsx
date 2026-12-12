@@ -33,6 +33,7 @@ test('registrar una pantalla llama a POST /displays con el hex en mayúsculas y 
 	await userEvent.type(screen.getByLabelText('Nombre'), 'Meta')
 	await userEvent.click(screen.getByRole('button', { name: 'Registrar pantalla' }))
 
+	// sin `protocol`: la API la crea en MetaDisplay 2
 	expect(fetch).toHaveBeenCalledWith(
 		'/api/v1/displays',
 		expect.objectContaining({ method: 'POST', body: JSON.stringify({ deviceId: 'md-34B7DA01ABCD', name: 'Meta' }) }),
@@ -41,6 +42,8 @@ test('registrar una pantalla llama a POST /displays con el hex en mayúsculas y 
 	expect(await screen.findByRole('link', { name: 'Meta' })).toHaveAttribute('href', '/displays/md-34B7DA01ABCD')
 	expect(list).toHaveTextContent('En línea')
 	expect(list).toHaveTextContent('plantilla inicio')
+	// la respuesta no trae protocol: es una 1.x
+	expect(list).toHaveTextContent('1.x (histórico)')
 })
 
 test('un deviceId con formato inválido no se envía', async () => {

@@ -13,6 +13,7 @@ FROM deps AS dev
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/api apps/api
+COPY docs/metadisplay2 docs/metadisplay2
 WORKDIR /repo/apps/api
 CMD ["pnpm", "dev"]
 
