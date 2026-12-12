@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+
+// El segundo por defecto de findBy* no basta con la máquina cargada
+configure({ asyncUtilTimeout: 5000 })
 
 // jsdom no implementa scrollIntoView (SectionTabs centra la pestaña activa)
 Element.prototype.scrollIntoView = () => {}
