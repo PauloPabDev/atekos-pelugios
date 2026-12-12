@@ -115,7 +115,7 @@ jobs:
               exit 1
             fi
           done
-          curl --fail-with-body --silent --show-error --max-time 30 \
+          curl --request POST --fail-with-body --silent --show-error --max-time 30 \
             --retry 3 --retry-connrefused \
             --header "Authorization: Bearer $COOLIFY_TOKEN" \
             "$COOLIFY_WEBHOOK"
