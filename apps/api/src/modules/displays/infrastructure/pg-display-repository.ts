@@ -1,7 +1,7 @@
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { DisplayTemplate } from '@atekos/shared'
-import { templateRev, type TemplateV2 } from '@atekos/shared/v2'
+import { stripUi, templateRev, type TemplateV2 } from '@atekos/shared/v2'
 import { apiTokens, displays, displayTemplates, users } from '../../../db/schema'
 import { quotaExceeded } from '../application/mdp2/issues'
 import { Conflict, NotFound, Unprocessable } from '../../../shared/errors'
@@ -176,16 +176,24 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 			.orderBy(asc(displayTemplates.templateId))
 		return rows.map((r) => ({ template: r.body as TemplateV2, version: r.version, rev: r.rev! }))
 	},
-	saveTemplateV2(displayId, template, max) {
+	saveTemplateV2(displayId, template, max, ifVersion) {
 		return db.transaction(async (tx) => {
 			await lockDisplay(tx, displayId)
+			if (ifVersion !== undefined) {
+				const [current] = await tx
+					.select({ version: displayTemplates.version })
+					.from(displayTemplates)
+					.where(templateKey(displayId, template.id))
+				if (current?.version !== ifVersion)
+					throw Conflict('La plantilla cambió mientras la editabas: vuelve a leerla y repite la edición')
+			}
 			const others = await tx
 				.select({ n: count() })
 				.from(displayTemplates)
 				.where(and(eq(displayTemplates.displayId, displayId), ne(displayTemplates.templateId, template.id)))
 			if (others[0]!.n >= max)
 				throw quotaExceeded(`Máximo ${max} plantillas por pantalla`, 'Borra una que no uses o reutiliza su id')
-			const rev = templateRev(template)
+			const rev = templateRev(stripUi(template)) // la de lo que recibe la pantalla, como en su `state`
 			await tx
 				.insert(displayTemplates)
 				.values({ displayId, templateId: template.id, version: 1, rev, body: template })
@@ -196,11 +204,14 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 			return one(
 				tx
 					.update(displays)
-					.set({ activeTemplateId: template.id, updatedAt: now })
+					.set({ ...(ifVersion === undefined && { activeTemplateId: template.id }), updatedAt: now })
 					.where(eq(displays.id, displayId))
 					.returning(),
 			)
 		})
+	},
+	setConstants(id, constants) {
+		return one(db.update(displays).set({ constants, updatedAt: now }).where(eq(displays.id, id)).returning())
 	},
 	updateValues(id, fn) {
 		return db.transaction(async (tx) => {

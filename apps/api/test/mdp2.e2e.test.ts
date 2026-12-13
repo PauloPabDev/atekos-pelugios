@@ -4,7 +4,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CreatedApiToken, type Scope } from '@atekos/shared'
-import { ServerMessage, decodeAsset, templateRev, verifyAsset, type TemplateV2 } from '@atekos/shared/v2'
+import { ServerMessage, decodeAsset, stripUi, templateRev, verifyAsset, type TemplateV2 } from '@atekos/shared/v2'
 import { PNG } from 'pngjs'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -134,7 +134,10 @@ async function device(tok: string, o: { autoPong?: boolean } = {}) {
 }
 type Device = Awaited<ReturnType<typeof device>>
 
-const hello = (deviceId: string, o: { boot?: number; have?: unknown; limits?: object; items?: string[] } = {}) => ({
+const hello = (
+	deviceId: string,
+	o: { boot?: number; have?: unknown; limits?: object; items?: string[]; ext?: number } = {},
+) => ({
 	type: 'hello',
 	protocol: 2,
 	deviceId: deviceId.toLowerCase(),
@@ -145,6 +148,7 @@ const hello = (deviceId: string, o: { boot?: number; have?: unknown; limits?: ob
 		items: o.items ?? ['pixels', 'sprite', 'line', 'rect', 'circle', 'ellipse', 'arc', 'poly', 'path', 'text', 'image'],
 		fonts: ['mono', 'sans', 'pixel'],
 		fmts: ['idx', 'rgb'],
+		...(o.ext !== undefined && { ext: o.ext }),
 	},
 	limits: { tpl: 65536, msg: 1048576, assets: 1048576, vars: 128, nodes: 4096, keys: 512, ...o.limits },
 	have: o.have ?? { tpl: null, assets: {} },
@@ -238,8 +242,7 @@ describe('MDP2 alta y REST', () => {
 		const { agent, path } = await setup()
 		const before = (await agent.get(path).expect(200)).body
 		const v1 = { id: 'inicio', version: 9, elements: [], actions: [] }
-		for (const call of [agent.put(`${path}/templates/inicio`).send(v1), agent.get(`${path}/templates`)])
-			expect((await call.expect(409)).body.error).toBe('protocol_mismatch')
+		expect((await agent.put(`${path}/templates/inicio`).send(v1).expect(409)).body.error).toBe('protocol_mismatch')
 		await agent.put(`${path}/template`).send(v1).expect(422)
 		expect((await agent.get(path).expect(200)).body).toEqual(before)
 
@@ -913,4 +916,191 @@ describe('MDP2 endurecimiento', () => {
 		expect((await agent.get(path).expect(200)).body.info.problems).toBeUndefined()
 		dev.ws.close()
 	}, 40_000)
+})
+
+describe('MDP2 2.1', () => {
+	// usa listas y cycle (piden caps.ext) y lleva ui
+	const extended: TemplateV2 = {
+		id: 'ext',
+		vars: { mesa: 0, sitio: '' },
+		lists: { xs: [1, 2, 3] },
+		layers: [
+			{
+				id: 'a',
+				items: [
+					{ type: 'rect', x: 0, y: 0, w: "=at('xs',0)", h: 10, fill: '#FF0000' },
+					{
+						type: 'rect',
+						x: 0,
+						y: 20,
+						w: 10,
+						h: 10,
+						fill: "=mesa==7 && $id=='md-'+sitio && $uid>0 ? '#00FF00' : '#0000FF'",
+					},
+				],
+			},
+			{ id: 'b', items: [] },
+		],
+		rules: [{ on: 'btn0.short', do: [{ cycle: ['a', 'b'] }] }],
+		ui: { title: 'Extendida', buttons: { 'btn0.short': 'Girar' } },
+	}
+	const plain: TemplateV2 = { id: 'simple', layers: [], ui: { title: 'Simple' } }
+
+	it('ext: sin hello se acepta, a una 2.0 ni se le manda ni se deja activar, y ui nunca viaja', async () => {
+		const { agent, d, path, tok } = await setup()
+		await agent.put(`${path}/template`).send(extended).expect(200)
+
+		const old = await device(tok.token)
+		old.send(hello(d.deviceId))
+		expect((await old.take()).type).toBe('vars')
+		await old.nothingMore()
+		await vi.waitFor(async () =>
+			expect((await agent.get(path).expect(200)).body.info.problems[0].code).toBe('unsupported_by_device'),
+		)
+		for (const call of [
+			agent.put(`${path}/template`).send(extended),
+			agent.patch(path).send({ activeTemplateId: 'ext' }),
+		])
+			expect((await call.expect(422)).body.issues[0].code).toBe('unsupported_by_device')
+		old.ws.close()
+
+		const dev = await device(tok.token)
+		dev.send(hello(d.deviceId, { ext: 1 }))
+		const sent = await dev.take()
+		expect(sent.template).toEqual(stripUi(extended))
+		expect(sent.rev).toBe(templateRev(stripUi(extended)))
+		ackTemplate(dev, sent)
+		expect(await dev.take()).toMatchObject({ type: 'vars', mode: 'replace' })
+		// guardada sigue con ui
+		expect((await agent.get(path).expect(200)).body).toMatchObject({ rev: sent.rev, template: { ui: extended.ui } })
+		dev.ws.close()
+	})
+
+	it('historial: listar, ver y reenviar plantillas guardadas', async () => {
+		const { agent, d, path, tok } = await setup()
+		await agent.put(`${path}/template`).send(plain).expect(200)
+		const dev = await device(tok.token)
+		expect((await synced(dev, d.deviceId)).template).toEqual({ id: 'simple', layers: [] })
+
+		const list = (await agent.get(`${path}/templates`).expect(200)).body
+		expect(list.map((t: Msg) => t.id)).toEqual(['inicio', 'simple'])
+		expect((await agent.get(`${path}/templates/simple`).expect(200)).body).toEqual(plain)
+		await agent.get(`${path}/templates/nada`).expect(404)
+		await (await user()).agent.get(`${path}/templates/simple`).expect(404)
+
+		await agent.patch(path).send({ activeTemplateId: 'inicio' }).expect(200)
+		const back = await dev.take()
+		expect(back).toMatchObject({ type: 'template', template: { id: 'inicio' } })
+		ackTemplate(dev, back)
+		expect((await dev.take()).type).toBe('vars')
+		dev.ws.close()
+	})
+
+	it('listas y constantes: viajan mezcladas, ni el replace ni el borrado de vars las pisan', async () => {
+		const { agent, d, path, tok } = await setup()
+		await agent.put(`${path}/template`).send(extended).expect(200)
+		const dev = await device(tok.token)
+		await synced(dev, d.deviceId, { ext: 1 })
+
+		const sitio = d.deviceId.slice(3).toLowerCase()
+		const constants = { mesa: 7, sitio }
+		expect((await agent.put(`${path}/constants`).send({ constants }).expect(200)).body).toEqual({ constants })
+		expect((await agent.get(`${path}/constants`).expect(200)).body).toEqual({ constants })
+		expect(await dev.take()).toEqual({ type: 'vars', mode: 'replace', v: constants })
+
+		// lo que sobra de la lista se descarta y la constante manda sobre la variable del mismo nombre
+		const xs = Array.from({ length: 300 }, () => 40)
+		const set = await agent.put(`${path}/vars`).send({ xs, mesa: 1 }).expect(200)
+		expect(set.body.vars).toEqual({ xs: xs.slice(0, 128), mesa: 1 })
+		expect(await dev.take()).toEqual({ type: 'vars', mode: 'replace', v: { xs: xs.slice(0, 128), ...constants } })
+		await agent.patch(`${path}/vars`).send({ mesa: null }).expect(200)
+		expect(await dev.take()).toEqual({ type: 'vars', mode: 'set', v: { mesa: 7 } })
+		await agent.put(`${path}/vars`).send({}).expect(200)
+		expect(await dev.take()).toEqual({ type: 'vars', mode: 'replace', v: constants })
+		await agent
+			.post(`${path}/events`)
+			.send({ name: 'x', v: { mesa: 2, xs: [5] } })
+			.expect(202)
+		expect(await dev.take()).toEqual({ type: 'event', name: 'x', v: { mesa: 7, xs: [5] } })
+
+		for (const bad of [{ xs: 1 }, { otra: [1] }]) {
+			const r = await agent.patch(`${path}/vars`).send(bad).expect(422)
+			expect(r.body.issues[0].code).toBe('bad_value')
+		}
+		const many = Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`c${i}`, i]))
+		for (const bad of [many, { 'Mal-nombre': 1 }, { a: null }, { xs: [1] }, { a: 'x'.repeat(201) }, undefined])
+			await agent.put(`${path}/constants`).send({ constants: bad }).expect(422)
+		expect((await agent.get(path).expect(200)).body.constants).toEqual(constants)
+		await (await user()).agent.get(`${path}/constants`).expect(404)
+
+		// la vista previa lleva las constantes y el deviceId, como la placa
+		const shot = await agent
+			.post(`${path}/preview`)
+			.send({ vars: { mesa: 0, xs: [50] } })
+			.expect(200)
+		const img = PNG.sync.read(shot.body as Buffer)
+		const at = (x: number, y: number) => [...img.data.subarray((y * img.width + x) * 4).subarray(0, 3)]
+		expect([at(49, 0), at(50, 0), at(5, 25)]).toEqual([
+			[255, 0, 0],
+			[0, 0, 0],
+			[0, 255, 0],
+		])
+
+		// la lista guardada no viaja ni estorba con una plantilla que no la declara
+		await agent
+			.put(`${path}/vars`)
+			.send({ xs: [9] })
+			.expect(200)
+		await dev.take()
+		await agent.put(`${path}/template`).send(plain).expect(200)
+		const next = await dev.take()
+		ackTemplate(dev, next)
+		expect(await dev.take()).toEqual({ type: 'vars', mode: 'replace', v: constants })
+		expect((await agent.patch(`${path}/vars`).send({ a: 1 }).expect(200)).body.vars).toEqual({ a: 1 })
+		dev.ws.close()
+	})
+
+	it('estado en vivo: se pide sin inundar, se guarda el último y queda al desconectar', async () => {
+		const { agent, d, path, tok } = await setup()
+		expect((await agent.get(`${path}/state`).expect(200)).body).toEqual({ online: false, state: null, at: null })
+
+		const old = await device(tok.token)
+		await synced(old, d.deviceId)
+		expect((await agent.get(`${path}/state`).expect(200)).body.online).toBe(true)
+		await old.nothingMore() // una 2.0 no sabe contestar
+		old.ws.close()
+
+		const dev = await device(tok.token)
+		await synced(dev, d.deviceId, { ext: 1 })
+		for (let i = 0; i < 6; i++) await agent.get(`${path}/state`).expect(200)
+		const asked = await dev.drain()
+		expect(asked[0]).toEqual({ type: 'cmd', op: 'state' })
+		expect(asked.length).toBeLessThanOrEqual(2)
+		const state = {
+			type: 'state',
+			tpl: { id: 'inicio', rev: '0123456789abcdef' },
+			vars: { mensaje: 'hola' },
+			lists: {},
+			z: {},
+			rot: 0,
+			brightness: 18,
+			fps: 20,
+			errors: 0,
+			uptime: 5,
+		}
+		dev.send(state)
+		await vi.waitFor(async () =>
+			expect((await agent.get(`${path}/state`).expect(200)).body).toEqual({
+				online: true,
+				state,
+				at: expect.any(String),
+			}),
+		)
+		dev.ws.close()
+		await vi.waitFor(async () =>
+			expect((await agent.get(`${path}/state`).expect(200)).body).toMatchObject({ online: false, state }),
+		)
+		await request(s.url).get(`${path}/state`).expect(401)
+		await request(s.url).get(`${path}/state`).set(bearer(tok.token)).expect(404)
+	})
 })

@@ -1,13 +1,9 @@
-import {
-	validateTemplate,
-	type ClientMessage,
-	type Element,
-	type ServerMessage,
-	type TemplateV2,
-} from '@atekos/shared/v2'
+import { stripUi, type ClientMessage, type Element, type ServerMessage, type TemplateV2 } from '@atekos/shared/v2'
 import type { DisplayAssetRepository, Mdp2Info, SyncProblem } from '../../domain/ports'
 import type { DisplayDeps } from '../access'
 import { toAssetInput } from './assets'
+import { deviceIssues } from './template'
+import { deviceVars, templateLists } from './vars'
 
 export type Ack = Extract<ClientMessage, { type: 'ack' }>
 export type AckMatch = { of: 'template'; rev: string } | { of: 'asset'; id: string }
@@ -27,6 +23,10 @@ export const templateAssets = (t: TemplateV2) => [
 	...new Set(t.layers.flatMap((l) => l.items).flatMap((e: Element) => (e.type === 'image' ? [e.asset] : []))),
 ]
 
+/** Las listas que la placa entiende: una 2.0 no sabe de arreglos. */
+export const deviceLists = (info: Pick<Mdp2Info, 'caps'>, template: TemplateV2) =>
+	(info.caps.ext ?? 0) >= 1 ? templateLists(template) : []
+
 // §10.2: plantilla si cambió → su ack → assets que falten → `vars replace`. Un `ack ok:false` se apunta y no bloquea;
 // sin ack de la plantilla no se mandan variables ('timeout').
 export async function syncDisplay(
@@ -43,17 +43,12 @@ export async function syncDisplay(
 	let loaded = true
 
 	if (link.tpl?.id !== template.id || link.tpl.rev !== rev) {
-		const { caps, limits, display } = link.info
-		const r = validateTemplate(template, { assets: Object.fromEntries(metas), caps, limits, display })
-		// solo lo que la pantalla no puede cumplir la frena: el resto ya se validó al guardar
-		const blocked = r.ok
-			? []
-			: r.issues.filter((i) => i.code === 'unsupported_by_device' || i.code === 'budget_exceeded')
+		const blocked = deviceIssues(template, link.info, Object.fromEntries(metas))
 		if (blocked.length) {
 			problems.push(...blocked.map(({ code, message }) => ({ code, message })))
 			loaded = false
 		} else {
-			const ack = await link.request({ type: 'template', rev, template }, { of: 'template', rev })
+			const ack = await link.request({ type: 'template', rev, template: stripUi(template) }, { of: 'template', rev })
 			if (!ack) return 'timeout'
 			if (ack.ok) link.tpl = { id: template.id, rev }
 			else {
@@ -95,6 +90,6 @@ export async function syncDisplay(
 	// frescos: lo escrito durante la sincronización ya va aquí
 	const fresh = await deps.repo.findById(d.id)
 	if (!fresh) return 'gone'
-	link.send({ type: 'vars', mode: 'replace', v: fresh.values })
+	link.send({ type: 'vars', mode: 'replace', v: deviceVars(fresh, deviceLists(link.info, template)) })
 	return problems
 }

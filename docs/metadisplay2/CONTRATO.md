@@ -1,6 +1,6 @@
 # MetaDisplay Protocol 2 (MDP2)
 
-**Versión del contrato:** 2.0.0 · **Estado:** candidato a implementar · **Sustituye a:** 1.x (queda como histórico, §17)
+**Versión del contrato:** 2.1.0 (añadidos en §18) · **Estado:** candidato a implementar · **Sustituye a:** 1.x (queda como histórico, §17)
 
 Contrato para pantallas pequeñas (referencia: ESP32-C6 + LCD 172×320). Un humano, un script o una IA describen **qué se ve** y **cómo reacciona**; la pantalla lo ejecuta sola, en local, y el servidor solo le manda datos y eventos.
 
@@ -18,7 +18,7 @@ Contrato para pantallas pequeñas (referencia: ESP32-C6 + LCD 172×320). Un huma
 
 - Los elementos leen **variables** mediante **expresiones** (`"=ventas*2"`). Al llegar `{"ventas":43}` solo se recalcula y repinta lo que depende de `ventas`.
 - La pantalla corre **reglas** locales (`si pasa X, haz Y`), **temporizadores** y **líneas de tiempo**. No necesita al servidor para moverse.
-- No hay código: solo datos y expresiones **acotadas** (sin bucles ni recursión) con **topes de coste** (§13). Una plantilla no puede colgar la pantalla.
+- No hay código arbitrario: datos, expresiones y (2.1, §18) control de flujo **acotado**, con **topes de coste** (§13). Una plantilla no puede colgar la pantalla.
 
 ## 2. Pantalla y coordenadas
 
@@ -386,6 +386,88 @@ Rutas REST, base de datos, MCP, webhooks y vista previa en Atekos: [`SERVIDOR.md
 - 2.0 **no es compatible** con 1.x. Conviven en el mismo `/ws/device`: manda el `protocol` del `hello`. Una conexión no puede cambiar de protocolo.
 - Las pantallas existentes siguen en 1.x (oculto en la web, funcionando). Las nuevas nacen en 2.
 - Los contratos y la implementación 1.x no se tocan ni se borran. Decisiones y riesgos: [`DECISIONES.md`](DECISIONES.md).
+
+## 18. Novedades 2.1 (aditivas)
+
+Donde §18 contradiga a §1–§17, manda §18. Toda plantilla 2.0 sigue siendo válida e idéntica.
+
+### 18.1 Capacidad
+
+La pantalla 2.1 anuncia `hello.caps.ext = 1` y `fw` ≥ 2.1.0. Si una plantilla usa algo de §18 (salvo `ui`) y el último `hello` de la pantalla no traía `ext ≥ 1`, el servidor la rechaza con `unsupported_by_device`. Sin `hello` previo, se acepta.
+
+Campos nuevos de la plantilla, todos opcionales: `lists`, `defs`, `functions`, `ui`.
+
+### 18.2 Rotar capas: `cycle`
+
+`{"cycle":["f0","f1","f2"],"by":1}` — 2 a 16 ids de capa distintos y existentes. `by` es número o `=expr` (defecto 1), redondeado según A.1. Admite `if`.
+
+1. `L` = las capas listadas ordenadas de abajo arriba por (z efectivo, índice en el arreglo). z efectivo = el fijado por acción si lo hay; si no, el valor actual de su propiedad `z`.
+2. Huecos: `S[0]=z(L[0])`; `S[k]=max(z(L[k]), S[k-1]+1)`.
+3. `m = ((by mod n)+n) mod n`. Si `m=0`, no hace nada.
+4. Para cada `k`: la capa `L[k]` queda con z fijado `S[(k+m) mod n]` (limitado a ±1 000 000).
+
+Con `by:1` la de arriba baja al fondo del grupo y aparece la anterior; `by:-1` al revés. Las capas no listadas no cambian.
+
+### 18.3 Condicional y bucle
+
+- `{"if":"x>3","then":[…],"else":[…]}` — es una bifurcación cuando tiene `then` (obligatorio, 1–32 acciones; `else` opcional). `if` es una condición (`=` opcional). Sin `then`, `if` sigue siendo la guarda de §9.2.
+- `{"for":"i","from":0,"to":"=n-1","do":[…]}` — `for` es un nombre de variable; `from` y `to` (incluido) se evalúan **una vez** y se redondean (A.1). Si `to<from`, no itera. Máx. 256 iteraciones (el resto se descarta). Antes de cada iteración se asigna la variable (como `set`). Admite guarda `if`.
+- Anidamiento de listas de acciones (`do`, `then`, `else`) ≤ **4** contando la de la regla. `after` puede ir dentro de `if`/`for`, pero nunca dentro de otro `after`.
+
+### 18.4 Funciones de acciones
+
+`"functions": {"reiniciar": [ …acciones… ]}` (≤16; nombres como §3). `{"call":"reiniciar","args":{"x":"=$w/2","v":0}}`: primero se evalúan **todos** los `args`, luego se asignan como variables y después se ejecuta la función. Admite guarda `if`. Profundidad de llamada ≤ 4: la llamada que la supere se descarta y suma 1 a `errors`. El servidor rechaza la recursión y las funciones inexistentes (`bad_value`).
+
+### 18.5 Expresiones con nombre: `defs`
+
+`"defs": {"choca": "hit(px,py,16,16, tx,0,20,hueco)"}` (≤32). En cualquier expresión o hueco, el nombre vale como la expresión entre paréntesis. Sin `=`. Un `def` puede usar otros (≤8 niveles; un ciclo es error). Los límites de §8.2 se aplican **después** de expandir. El nombre cumple el formato de variable y no puede coincidir con una variable ni una lista.
+
+### 18.6 Listas
+
+`"lists": {"tubos":[0,0,0], "mapa":{"size":64,"fill":0}}` — ≤8 listas, 1–128 números cada una. El nombre cumple el formato de variable y no puede coincidir con una variable ni un `def`.
+
+- Leer: `at('tubos', i)` (`i` redondeado; fuera de rango → 0) y `size('tubos')`. El primer argumento es **siempre un literal** con el nombre de una lista declarada.
+- Escribir: `{"put":"tubos","i":expr,"v":expr}` (fuera de rango se ignora) y `{"fill":"tubos","v":expr}`. Los valores se convierten a número.
+- Desde el servidor: `vars.v` puede llevar un arreglo de números para una lista declarada: se copia desde el índice 0, lo que falte queda en 0 y lo que sobre se descarta; `null` restaura el valor inicial. Un arreglo para un nombre que no es lista se ignora y suma 1 a `errors`.
+- No se persisten ni disparan `change`. Lo que las lee se repinta al cambiar.
+
+### 18.7 Aleatorio y utilidades
+
+| Función / acción | Qué es |
+|---|---|
+| `rand(a,b)` | entero uniforme entre `a` y `b` **incluidos** (redondeados; si `b<a` se intercambian): `a+floor(u·(b−a+1))`. |
+| `rnd(n)` | como en 2.0: `floor(u·max(n,0))`. |
+| `{"seed": expr}` | fija la semilla: `state = (uint32(floor(x+½)) XOR 0x9E3779B9)`, y 0 → 1. Desde ahí `u` sale de xorshift32 (`state^=state<<13; state^=state>>>17; state^=state<<5`, en 32 bits), `u = state/2^32`. La secuencia es la misma en la placa y en la vista previa. Sin semilla, la placa usa su generador de hardware. |
+| `noise(x)` / `noise(x,s)` | pseudoaleatorio **fijo** en [0,1) para (x,s) redondeados (`s` por defecto 0): no cambia entre ticks. En 32 bits sin signo: `h=x·0x27d4eb2d + s·0x165667b1; h^=h>>>15; h*=0x2c1b3c6d; h^=h>>>12; h*=0x297a2d39; h^=h>>>15; h/2^32`. |
+| `hit(ax,ay,aw,ah,bx,by,bw,bh)` | `true` si los dos rectángulos se solapan: `ax<bx+bw && bx<ax+aw && ay<by+bh && by<ay+ah`. |
+| `dist(x1,y1,x2,y2)` | distancia euclídea. |
+
+`rand` y `rnd` hacen que la expresión dependa del tiempo; `noise`, `hit` y `dist` no.
+
+### 18.8 Disparador y predefinidas
+
+- `{"on":"frame","do":[…]}`: una vez por tick, en el orden del arreglo `rules`. Hace que la plantilla dependa del tiempo (corre a `screen.fps`).
+- `$id`: texto, el `deviceId` (`md-…`). `$uid`: número sin signo de 32 bits formado por los últimos 8 hex del `deviceId`.
+- Las **constantes por placa** (nombre del sitio, número de mesa…) las guarda el servidor por pantalla y las mezcla en las `vars` que envía: para la plantilla son variables normales.
+
+### 18.9 `ui`: cómo se maneja la plantilla (solo servidor)
+
+```json
+"ui": { "title": "Flappy",
+  "inputs": { "vel": { "label": "Velocidad", "type": "number", "min": 1, "max": 8, "step": 1 } },
+  "presets": [ { "name": "Reiniciar", "event": "reiniciar" }, { "name": "Difícil", "vars": { "vel": 6 } } ],
+  "buttons": { "btn0.down": "Saltar" } }
+```
+
+`type` ∈ `number|text|bool|color|list` (`options`: lista de valores para elegir); ≤32 `inputs`, ≤16 `presets`. El servidor **quita `ui`** antes de enviar la plantilla. Lo que la pantalla **recibe** (variables, listas y nombres de `on:event`) y lo que **manda** (nombres de `send`) se deduce de la plantilla; `ui` solo le pone etiquetas y atajos.
+
+### 18.10 Estado en vivo
+
+Servidor → `{"type":"cmd","op":"state"}`. Pantalla → `{"type":"state","tpl":{"id","rev"}|null,"vars":{…},"lists":{…},"z":{"capa":n},"rot":0,"brightness":18,"fps":20,"errors":0,"uptime":12345}` en una sola trama (≤8192 B): si no cabe se omite `lists` y, si aún no cabe, variables del final. `z` lleva solo los órdenes fijados por acciones.
+
+### 18.11 Límites 2.1
+
+Acciones por lista (`do`, `then`, `else`, función) ≤ **32** · acciones escritas en toda la plantilla ≤ **512** · acciones ejecutadas por tick ≤ **1024** (cada acción cuenta 1, cada iteración de `for` otra; el exceso se descarta y suma a `errors`; sustituye a los 512 de §13) · anidamiento ≤ 4 · funciones ≤ 16 · `defs` ≤ 32 · listas ≤ 8 × 128 · `for` ≤ 256.
 
 ---
 

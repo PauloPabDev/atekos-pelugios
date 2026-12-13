@@ -185,12 +185,12 @@ describe('semántica', () => {
 			rule({ after: 1, id: 'a', do: [{ inc: 'n', by: '=+' }] }),
 			'expr_syntax /rules/0/do/0/do/0/by',
 		],
-		['17 acciones', tpl([], { rules: [{ on: 'start', do: Array(17).fill({ toggle: 'a' }) }] }), 'limit /rules/0/do'],
+		['33 acciones', tpl([], { rules: [{ on: 'start', do: Array(33).fill({ toggle: 'a' }) }] }), 'limit /rules/0/do'],
 		['área', tpl([{ type: 'rect', w: '=$w', h: '=$h', repeat: 9 }]), 'limit /layers'],
 		['elementos', tpl(Array(5).fill({ ...rect, repeat: 64 })), 'limit /layers'],
 		[
 			'acciones por tick',
-			tpl([], { rules: Array(9).fill({ on: 'change', var: 'a', do: Array(16).fill({ toggle: 'b' }) }) }),
+			tpl([], { rules: Array(17).fill({ on: 'change', var: 'a', do: Array(16).fill({ toggle: 'b' }) }) }),
 			'limit /rules',
 		],
 	])('%s', (_, json, expected) => expect(first(json)).toBe(expected))

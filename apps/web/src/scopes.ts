@@ -6,5 +6,5 @@ export const SCOPE_TEXT: Record<Scope, string> = {
 	'devices:write': 'Crear dispositivos y cambiar su estado y sus datos',
 	'telemetry:write': 'Enviar lecturas de sensores',
 	'display:connect': 'Conectar una pantalla MetaDisplay (va dentro de la pantalla)',
-	'displays:write': 'Crear y administrar tus pantallas (plantillas y datos)',
+	'displays:write': 'Crear y administrar tus pantallas (plantillas y datos), incluidos sus tokens de conexión',
 }

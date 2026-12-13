@@ -5,7 +5,7 @@ import type { Actor } from '../../../devices/domain/policy'
 import type { DisplayDeviceState, DisplayEventHooks, DisplayRecord } from '../../domain/ports'
 import { findV2, type DisplayDeps } from '../access'
 import { invalid, issue } from './issues'
-import { parseVars } from './vars'
+import { parseVars, varsOptions } from './vars'
 
 export const MAX_EVENTS_PER_DAY = 1000
 const MAX_EVENT_BYTES = 1024
@@ -28,7 +28,13 @@ export class SendEvent {
 			throw invalid('invalid_event', 'Evento inválido', [
 				issue('bad_value', 'Se espera {name, v?}', `name cumple ${EVENT_NAME.source}`, '/name'),
 			])
-		const v = r.data.v === undefined ? undefined : parseVars(r.data.v)
+		const parsed = r.data.v === undefined ? undefined : parseVars(r.data.v, await varsOptions(this.deps.repo, d))
+		// las constantes mandan también aquí
+		const v =
+			parsed &&
+			Object.fromEntries(
+				Object.entries(parsed).map(([k, x]) => [k, Object.hasOwn(d.constants, k) ? d.constants[k]! : x]),
+			)
 		if (!(await this.deps.presence.isOnline(d.id))) throw offline()
 		await this.deps.outbox.publish(d.id, { kind: 'event', name: r.data.name, v })
 	}

@@ -1,17 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { DISPLAY_MAX_FRAME, type DisplayServerMessage, type DisplayTemplate, type DisplayValues } from '@atekos/shared'
+import type { Vars } from '@atekos/shared/v2'
 import { AppError } from '../../../shared/errors'
 import type { DisplayOutbox } from '../domain/ports'
 
 // Lo que necesita el dispositivo para dibujar la pantalla entera: la plantilla y todos sus valores (CONTRATO §3).
 // La usan el REST, el `hello` y la navegación `screen.*`.
 export function snapshotMessages(
-	display: { values: DisplayValues },
+	display: { values: Vars }, // 1.x: nunca lleva listas
 	template: DisplayTemplate,
 ): [DisplayServerMessage, DisplayServerMessage] {
 	return [
 		{ type: 'template.set', template },
-		{ type: 'data.update', templateVersion: template.version, strategy: 'snapshot', values: display.values },
+		{
+			type: 'data.update',
+			templateVersion: template.version,
+			strategy: 'snapshot',
+			values: display.values as DisplayValues,
+		},
 	]
 }
 

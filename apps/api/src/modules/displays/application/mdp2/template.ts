@@ -1,4 +1,11 @@
-import { LIMITS, canonicalJson, validateTemplate, type ValidateResult } from '@atekos/shared/v2'
+import {
+	LIMITS,
+	canonicalJson,
+	validateTemplate,
+	type TemplateV2,
+	type ValidateOptions,
+	type ValidateResult,
+} from '@atekos/shared/v2'
 import type { Actor } from '../../../devices/domain/policy'
 import type { DisplayAssetRepository, DisplayRecord, Mdp2Info } from '../../domain/ports'
 import { findV2, toDisplay, type DisplayDeps } from '../access'
@@ -8,19 +15,33 @@ export const MAX_TEMPLATES_PER_DISPLAY = 16
 
 type Deps = Pick<DisplayDeps, 'repo' | 'presence' | 'outbox'> & { assets: DisplayAssetRepository }
 
+// Lo que anunció su último hello; sin hello, nada que comprobar.
+type DeviceCard = Pick<Mdp2Info, 'caps' | 'limits' | 'display'>
+const deviceOptions = (info: DeviceCard | null): ValidateOptions =>
+	info
+		? {
+				caps: info.caps,
+				limits: info.limits,
+				// lienzo nativo en vertical
+				display: { w: Math.min(info.display.w, info.display.h), h: Math.max(info.display.w, info.display.h) },
+			}
+		: {}
+
+/** Lo que la placa no puede cumplir; lo demás ya se validó al guardar. */
+export function deviceIssues(template: TemplateV2, info: DeviceCard | null, assets?: ValidateOptions['assets']) {
+	const r = validateTemplate(template, { ...deviceOptions(info), ...(assets && { assets }) })
+	return r.ok ? [] : r.issues.filter((i) => i.code === 'unsupported_by_device' || i.code === 'budget_exceeded')
+}
+
+export function assertDeviceAccepts(d: DisplayRecord, template: TemplateV2) {
+	const issues = deviceIssues(template, d.info as Mdp2Info | null)
+	if (issues.length) throw invalid('invalid_template', 'La pantalla no puede cargar esa plantilla', issues)
+}
+
 // La plantilla se valida contra los assets que tiene la pantalla y contra lo que anunció su último hello.
 async function check(assets: DisplayAssetRepository, d: DisplayRecord, body: unknown): Promise<ValidateResult> {
 	const own = Object.fromEntries((await assets.list(d.id)).map((a) => [a.id, a]))
-	const info = d.info as Mdp2Info | null
-	return validateTemplate(body, {
-		assets: own,
-		...(info && {
-			caps: info.caps,
-			limits: info.limits,
-			// lienzo nativo en vertical
-			display: { w: Math.min(info.display.w, info.display.h), h: Math.max(info.display.w, info.display.h) },
-		}),
-	})
+	return validateTemplate(body, { assets: own, ...deviceOptions(d.info as Mdp2Info | null) })
 }
 
 export async function toDetailV2(deps: Omit<Deps, 'outbox'>, d: DisplayRecord) {
@@ -37,6 +58,7 @@ export async function toDetailV2(deps: Omit<Deps, 'outbox'>, d: DisplayRecord) {
 		version: active.version,
 		templates: templates.map(({ template, version, rev }) => ({ id: template.id, version, rev })),
 		vars: d.values,
+		constants: d.constants,
 		assets,
 		info: d.info,
 	}

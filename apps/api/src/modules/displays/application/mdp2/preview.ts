@@ -9,7 +9,7 @@ import { findV2, type DisplayDeps } from '../access'
 import { invalid, issue } from './issues'
 import { templateAssets } from './sync'
 import { assertTemplate } from './template'
-import { parseVars } from './vars'
+import { fitting, parseVars, templateLists } from './vars'
 
 export const PREVIEWS_PER_MIN = 30
 
@@ -52,8 +52,19 @@ export class PreviewDisplay {
 			draft === undefined
 				? (await repo.listTemplatesV2(d.id)).find((t) => t.template.id === d.activeTemplateId)!.template
 				: await assertTemplate(assets, d, draft)
-		const vars = { ...d.values, ...(extra !== undefined && parseVars(extra)) }
+		const lists = templateLists(template)
+		const vars = fitting(
+			{ ...d.values, ...(extra !== undefined && parseVars(extra, { lists })), ...d.constants },
+			lists,
+		)
 		const used = await Promise.all(templateAssets(template).map((id) => assets.find(d.id, id)))
-		return renderer.render({ ...opts, ownerId: d.ownerId, template, vars, assets: used.filter((a) => a !== null) })
+		return renderer.render({
+			...opts,
+			ownerId: d.ownerId,
+			deviceId: d.hardwareId.toLowerCase(), // como lo dice la placa (§10.3)
+			template,
+			vars,
+			assets: used.filter((a) => a !== null),
+		})
 	}
 }

@@ -5,12 +5,15 @@ import { WebSocket } from 'ws'
 import type { Container } from '../container'
 import { fragment } from '../modules/displays/application/messages'
 import {
+	deviceLists,
 	syncDisplay,
 	templateAssets,
 	type Ack,
 	type AckMatch,
 	type DeviceLink,
 } from '../modules/displays/application/mdp2/sync'
+import { activeTemplateV2 } from '../modules/displays/application/access'
+import { deviceVars } from '../modules/displays/application/mdp2/vars'
 import type { DisplayRecord, Mdp2Info, Mdp2Signal, SyncProblem } from '../modules/displays/domain/ports'
 import { hit } from '../shared/rate-limit'
 
@@ -128,6 +131,10 @@ export function makeV2Connection(o: {
 	let pumping = false
 
 	function notify(s: Mdp2Signal) {
+		if (s.kind === 'cmd' && s.cmd.op === 'clear') link.tpl = null // la placa la olvida: un refresh la reenvía
+		// una sola petición de estado esperando, por mucho que pregunten durante una transferencia larga
+		if (s.kind === 'cmd' && s.cmd.op === 'state' && pending.queue.some((m) => m.type === 'cmd' && m.op === 'state'))
+			return
 		if (s.kind === 'resync') pending.resync = true
 		else if (s.kind === 'vars') {
 			if (s.keys === null) pending.replace = true
@@ -155,14 +162,15 @@ export function makeV2Connection(o: {
 					pending.keys.clear()
 					const fresh = await repo.findById(d.id)
 					if (!fresh) return ws.close(1008, 'pantalla borrada')
-					if (keys === null) send({ type: 'vars', mode: 'replace', v: fresh.values })
+					const all = deviceVars(fresh, deviceLists(info!, await activeTemplateV2(repo, fresh)))
+					if (keys === null) send({ type: 'vars', mode: 'replace', v: all })
 					else
 						send({
 							type: 'vars',
 							mode: 'set',
 							// una clave que ya no está vuelve a su valor inicial
 							// hasOwn: «constructor» es un nombre de variable válido
-							v: Object.fromEntries(keys.map((k) => [k, Object.hasOwn(fresh.values, k) ? fresh.values[k]! : null])),
+							v: Object.fromEntries(keys.map((k) => [k, Object.hasOwn(all, k) ? all[k]! : null])),
 						})
 				} else if (pending.queue.length) send(pending.queue.shift()!)
 				else break
@@ -236,6 +244,8 @@ export function makeV2Connection(o: {
 				return send({ type: 'ack', of: 'event', id: m.id }) // directo: no espera a la sincronización
 			case 'need':
 				return need(m.what, m.id)
+			case 'state':
+				return v2.state.saveState(d.id, m)
 			case 'info': {
 				if (m.deviceId !== undefined && !sameDevice(m.deviceId)) return ws.close(1008, 'deviceId no coincide')
 				// la ficha es lo del info que no es del protocolo

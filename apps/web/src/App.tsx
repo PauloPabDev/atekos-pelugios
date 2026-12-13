@@ -61,6 +61,10 @@ export function App() {
 					<Route path="programas/:scheduleId" element={<DisplaySchedules />} />
 					<Route path="actividad" element={<DisplayActivity />} />
 					<Route path="ajustes" element={<DisplaySettings />} />
+					{/* Solo de MetaDisplay 2 (las pinta DisplayLayout); en una 1.x vuelven al índice */}
+					{['control', 'historial', 'ayuda'].map((path) => (
+						<Route key={path} path={path} element={<Navigate to=".." relative="path" replace />} />
+					))}
 				</Route>
 				<Route path="/programas" element={<Schedules />} />
 				<Route path="/tokens" element={<Tokens />} />
@@ -93,6 +97,8 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 	const { pathname } = useLocation()
 	// El editor de plantillas es una tarea enfocada: en el móvil sin pestañas abajo, y su barra de guardar ocupa su sitio
 	const editor = !!useMatch('/displays/:deviceId/plantillas/:templateId')
+	// El editor visual de capas necesita más ancho que el resto
+	const wide = !!useMatch('/displays/:deviceId/plantillas/*')
 
 	return (
 		<div className={tabs ? 'min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]' : 'min-h-dvh'}>
@@ -160,7 +166,7 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 				</div>
 			</header>
 			<main
-				className={`mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10 ${tabs ? (editor ? 'lg:pb-12' : 'pb-28 lg:pb-12') : ''}`}
+				className={`mx-auto w-full ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-4 py-6 sm:px-6 lg:px-10 lg:py-10 ${tabs ? (editor ? 'lg:pb-12' : 'pb-28 lg:pb-12') : ''}`}
 			>
 				{logout.error && (
 					<p role="alert" className="alert alert-error mb-4">

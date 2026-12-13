@@ -156,7 +156,10 @@ describe.skipIf(!existsSync(BIN))('MDP2 con el firmware (mdp2dev)', () => {
 		void dev.connect(s.url, token.token)
 		await eventually(async () => expect((await dev!.state()).tpl).toBe('inicio'))
 		await eventually(async () =>
-			expect(await detail()).toMatchObject({ online: true, info: { fw: '2.0.0', limits: { tpl: 16384 } } }),
+			expect(await detail()).toMatchObject({
+				online: true,
+				info: { fw: expect.stringMatching(/^2\./), limits: { tpl: 16384 } },
+			}),
 		)
 		expect(dev.sent[0]).toMatchObject({ type: 'hello', have: { tpl: null, assets: {} } })
 
@@ -234,10 +237,42 @@ describe.skipIf(!existsSync(BIN))('MDP2 con el firmware (mdp2dev)', () => {
 		await dev.cmd('!press 60') // boot nuevo: el id 1 es un evento nuevo, no un reintento
 		await eventually(async () => expect((await events()).map((e: Msg) => e.id)).toEqual([1, 1]))
 
+		// --- 2.1 (la placa anuncia caps.ext): sin ui por el cable, constantes, listas y estado en vivo
+		const extended: TemplateV2 = {
+			id: 'ext',
+			vars: { mesa: 0 },
+			lists: { xs: [1, 2] },
+			layers: [
+				{ id: 'a', items: [] },
+				{ id: 'b', items: [] },
+			],
+			rules: [{ on: 'btn0.short', do: [{ cycle: ['a', 'b'] }] }],
+			ui: { title: 'Extendida' },
+		}
+		await agent
+			.put(`${path}/constants`)
+			.send({ constants: { mesa: 7 } })
+			.expect(200)
+		await agent.put(`${path}/template`).send(extended).expect(200)
+		await eventually(async () => expect((await dev!.state()).tpl).toBe('ext'))
+		expect(dev.received.findLast((m) => m.type === 'template')!.template).not.toHaveProperty('ui')
+		await agent
+			.patch(`${path}/vars`)
+			.send({ xs: [5, 6] })
+			.expect(200)
+		await dev.cmd('!press 60')
+		const { rev } = await detail()
+		await eventually(async () =>
+			expect((await agent.get(`${path}/state`).expect(200)).body).toMatchObject({
+				online: true,
+				state: { tpl: { id: 'ext', rev }, vars: { mesa: 7 }, lists: { xs: [5, 6] }, z: { a: 1, b: 0 } },
+			}),
+		)
+
 		// --- revocación: el servidor cierra, la pantalla sigue enseñando lo suyo y no vuelve a entrar
 		await agent.delete(`/api/v1/tokens/${token.id}`).expect(204)
 		expect(await closed).toEqual({ code: 1008, reason: 'token revocado' })
-		expect((await dev.state()).tpl).toBe('escena')
+		expect((await dev.state()).tpl).toBe('ext')
 		await expect(dev.connect(s.url, token.token)).rejects.toThrow('401')
 	}, 90_000)
 })

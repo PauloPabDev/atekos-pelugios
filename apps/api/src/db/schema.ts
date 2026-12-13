@@ -16,16 +16,9 @@ import {
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js'
-import type {
-	DisplayInfo,
-	DisplayTemplate,
-	DisplayValues,
-	ScheduleAction,
-	ScheduleResult,
-	ScheduleWhen,
-} from '@atekos/shared'
-import type { TemplateV2 } from '@atekos/shared/v2'
-import type { Mdp2Info } from '../modules/displays/domain/ports'
+import type { DisplayInfo, DisplayTemplate, ScheduleAction, ScheduleResult, ScheduleWhen } from '@atekos/shared'
+import type { TemplateV2, Vars } from '@atekos/shared/v2'
+import type { Constants, Mdp2Info } from '../modules/displays/domain/ports'
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 
@@ -74,7 +67,8 @@ export const displays = pgTable('displays', {
 	name: text('name').notNull(),
 	protocol: smallint('protocol').$type<1 | 2>().notNull().default(1), // contrato MetaDisplay que habla la placa
 	activeTemplateId: text('active_template_id').notNull(),
-	values: jsonb('values').$type<DisplayValues>().notNull().default({}),
+	values: jsonb('values').$type<Vars>().notNull().default({}), // solo MDP2 guarda arreglos (listas)
+	constants: jsonb('constants').$type<Constants>().notNull().default({}), // MDP2: propias de la pantalla (§18.8)
 	info: jsonb('info').$type<DisplayInfo | Mdp2Info>(), // la última ficha de la placa (hello o device.info)
 	lastSeenAt: timestamp('last_seen_at', { withTimezone: true }), // último contacto de la placa
 	createdAt: createdAt(),

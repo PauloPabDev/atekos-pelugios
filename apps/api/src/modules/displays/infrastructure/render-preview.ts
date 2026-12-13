@@ -1,7 +1,7 @@
 import { renderPreview, toRGBA, type AssetInput, type PreviewOptions, type TemplateV2 } from '@atekos/shared/v2'
 import { PNG } from 'pngjs'
 
-export type PreviewJob = Pick<PreviewOptions, 'vars' | 't' | 'rot' | 'now'> & {
+export type PreviewJob = Pick<PreviewOptions, 'vars' | 't' | 'rot' | 'now' | 'deviceId'> & {
 	template: TemplateV2
 	assets: Record<string, AssetInput>
 	scale?: number | undefined

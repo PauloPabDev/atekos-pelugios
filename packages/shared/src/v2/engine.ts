@@ -2,6 +2,7 @@
 // llamada a advance/setVars/event/button/setOnline es UN tick. La plantilla debe haber pasado validateTemplate.
 import { rgb888 } from '../image'
 import { type AssetInput, type DecodedAsset, decodeAsset } from './assets'
+import { templateRev } from './canon'
 import { type Frame, clamp, compose } from './compose'
 import {
 	type CompiledExpr,
@@ -12,11 +13,21 @@ import {
 	compileText,
 	evalExpr,
 	evalText,
+	toInt,
 	toNumber,
 	truncateUtf8,
 	truthy,
 } from './expr'
-import { type Action, LIMITS, type Rule, type TemplateV2, type Timeline } from './schemas'
+import {
+	type Action,
+	LIMITS,
+	type Rule,
+	type StateMessage,
+	type TemplateV2,
+	type Timeline,
+	initialList,
+	stripUi,
+} from './schemas'
 
 export type Rot = 0 | 90 | 180 | 270
 
@@ -25,7 +36,8 @@ export interface EngineOptions {
 	now?: number | undefined // segundos Unix UTC al cargar; sin él la hora no es válida ($now, $hh… = 0)
 	tzOffset?: number | undefined // segundos (cmd tz)
 	online?: boolean | undefined // defecto true
-	rnd?: (() => number) | undefined // [0,1) para rnd(); por defecto, secuencia fija
+	rnd?: (() => number) | undefined // [0,1) para rnd() y rand() sin `seed`; por defecto, secuencia fija
+	deviceId?: string | undefined // `md-…`, para $id y $uid; sin él, '' y 0
 	rot?: Rot | undefined // gira sobre screen.rot
 	persisted?: Readonly<Record<string, Value>> | undefined // lo guardado en flash (§10.5)
 }
@@ -35,14 +47,20 @@ export interface Send {
 	data: Record<string, Value>
 }
 
+// Lo que trae un `vars` del servidor: un arreglo solo vale para una lista declarada (§18.6)
+export type ServerVars = Readonly<Record<string, Value | readonly number[]>>
+
 export interface Engine {
-	setVars(mode: 'set' | 'replace', v: Readonly<Record<string, Value>>): void
-	event(name: string, v?: Readonly<Record<string, Value>>): void
+	setVars(mode: 'set' | 'replace', v: ServerVars): void
+	event(name: string, v?: ServerVars): void
 	button(n: number, edge: 'down' | 'up'): void
 	setOnline(online: boolean): void
 	advance(ms: number): void
 	render(): Frame
 	vars(): Record<string, Value>
+	lists(): Record<string, number[]>
+	order(): string[] // ids de capa, de abajo arriba
+	state(): StateMessage // la respuesta a `cmd state` (§18.10), sin recorte a 8192 B
 	takeSends(): Send[]
 	persisted(): Record<string, Value>
 	readonly errors: number
@@ -89,9 +107,8 @@ function sample(track: Timeline['tracks'][number], pos: number): Value {
 	return v0 + (next[1] - v0) * ease((t - t0) / (next[0] - t0), track.ease)
 }
 
-// xorshift32 con semilla fija: el motor es reproducible; en la pantalla rnd() es aleatorio de verdad
-function sequence() {
-	let s = 0x9e3779b9
+// xorshift32. Sin `seed` la semilla es fija (el motor es reproducible); en la pantalla es aleatorio de verdad
+function sequence(s = 0x9e3779b9) {
 	return () => {
 		s ^= s << 13
 		s ^= s >>> 17
@@ -117,7 +134,11 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 	const missing = new Set<string>()
 	const exprs = new Map<string, CompiledExpr | null>()
 	const texts = new Map<string, CompiledText | null>()
+	const lists = new Map(Object.entries(template.lists ?? {}).map(([k, def]) => [k, initialList(def)]))
 	const rnd = options.rnd ?? sequence()
+	// tras `seed`, la lógica usa esta secuencia; el dibujo no la consume (si no, dependería de cuántas veces se pinta)
+	let seeded: (() => number) | undefined
+	let drawing = false
 	const tz = options.tzOffset ?? 0
 	let sends: Send[] = []
 	let sentAt: number[] = []
@@ -145,6 +166,10 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 				return i
 			case '$online':
 				return online
+			case '$id':
+				return options.deviceId ?? ''
+			case '$uid':
+				return parseInt(options.deviceId?.slice(-8) ?? '', 16) || 0
 		}
 		if (name.startsWith('$b')) return pressed.has(Number(name.slice(2)))
 		if (options.now === undefined) return 0
@@ -168,14 +193,15 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 		builtin,
 		tl: (name) => timelines.get(name)?.pos ?? 0,
 		playing: (name) => timelines.get(name)?.playing ?? false,
-		rnd,
+		list: (name) => lists.get(name),
+		rnd: () => (seeded && !drawing ? seeded() : rnd()),
 		errors: 0,
 	}
 
 	function evaluate(src: string): Value {
 		let e = exprs.get(src)
 		if (e === undefined) {
-			const r = compileExpr(src)
+			const r = compileExpr(src, template.defs)
 			exprs.set(src, (e = r.ok ? r.expr : null))
 		}
 		if (e) return evalExpr(e, scope)
@@ -190,7 +216,7 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 	function text(src: string, maxBytes: number): string {
 		let c = texts.get(src)
 		if (c === undefined) {
-			const r = compileText(src)
+			const r = compileText(src, template.defs)
 			texts.set(src, (c = r.ok ? r.text : null))
 		}
 		if (c) return evalText(c, scope, maxBytes)
@@ -204,7 +230,9 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 	}
 
 	function reset(name: string) {
-		if (initial.has(name)) vars.set(name, initial.get(name)!)
+		const list = template.lists && Object.hasOwn(template.lists, name) ? template.lists[name] : undefined
+		if (list) lists.set(name, initialList(list))
+		else if (initial.has(name)) vars.set(name, initial.get(name)!)
 		else vars.delete(name)
 	}
 
@@ -216,7 +244,7 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 	const animated = (name: string) =>
 		[...timelines.values()].some((tl) => tl.playing && tl.def.tracks.some((tr) => tr.var === name))
 
-	function serverVars(mode: 'set' | 'replace', v: Readonly<Record<string, Value>>) {
+	function serverVars(mode: 'set' | 'replace', v: ServerVars) {
 		if (mode === 'replace')
 			for (const name of serverSent)
 				if (!Object.hasOwn(v, name)) {
@@ -229,31 +257,73 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 				serverSent.delete(name)
 				continue
 			}
+			const list = lists.get(name)
+			// arreglo para lo que no es lista, o escalar para una lista: se ignora
+			if (!!list !== Array.isArray(raw)) {
+				scope.errors++
+				continue
+			}
 			serverSent.add(name)
-			if (!animated(name)) assign(name, raw)
+			if (list)
+				lists.set(
+					name,
+					list.map((_, k) => toNumber((raw as number[])[k] ?? 0)),
+				)
+			else if (!animated(name)) assign(name, raw as Value)
 		}
 	}
 
+	// z efectivo: el fijado por acción o el valor actual de la propiedad (por defecto, el índice)
 	const layerZ = (id: string): number => {
 		const set = zOverrides.get(id)
 		if (set !== undefined) return set
 		const index = template.layers.findIndex((l) => l.id === id)
 		const z = template.layers[index]?.z
-		return z === undefined ? index : Math.floor(toNumber(value(z)) + 0.5)
+		return z === undefined ? index : toInt(toNumber(value(z)))
+	}
+
+	// de abajo arriba por (z efectivo, índice en el arreglo)
+	const sorted = (ids: readonly string[]) =>
+		ids
+			.map((id) => ({ id, z: layerZ(id), index: template.layers.findIndex((l) => l.id === id) }))
+			.sort((a, b) => a.z - b.z || a.index - b.index)
+
+	// §18.2
+	function cycle(ids: readonly string[], by: number) {
+		const layers = sorted(ids)
+		const slots: number[] = []
+		for (const { z } of layers) slots.push(slots.length ? Math.max(z, slots.at(-1)! + 1) : z)
+		const n = layers.length
+		const m = ((by % n) + n) % n
+		if (m) layers.forEach(({ id }, k) => zOverrides.set(id, clamp(slots[(k + m) % n]!, -1e6, 1e6)))
 	}
 
 	const ms = (v: unknown) => clamp(Math.floor(toNumber(value(v)) + 0.5), 0, LIMITS.maxMs)
 
-	function run(actions: readonly Action[]) {
-		for (const a of actions) {
-			if (a.if !== undefined && !truthy(evaluate(a.if))) continue
-			if (executed >= LIMITS.actionsPerTick) return
+	// cada acción y cada vuelta de `for` cuentan una; lo que pasa del tope se descarta y suma un error por tick
+	function spend(): boolean {
+		if (executed < LIMITS.actionsPerTick) {
 			executed++
-			action(a)
+			return true
+		}
+		if (executed === LIMITS.actionsPerTick) {
+			executed++
+			scope.errors++
+		}
+		return false
+	}
+
+	// `calls`: profundidad de llamadas a funciones
+	function run(actions: readonly Action[], calls = 0) {
+		for (const a of actions) {
+			// con `then`, `if` no es una guarda sino la bifurcación
+			if (!('then' in a) && a.if !== undefined && !truthy(evaluate(a.if))) continue
+			if (!spend()) return
+			action(a, calls)
 		}
 	}
 
-	function action(a: Action) {
+	function action(a: Action, calls: number) {
 		if ('set' in a) for (const [name, v] of Object.entries(a.set)) assign(name, value(v))
 		else if ('inc' in a) {
 			const sum = toNumber(vars.get(a.inc) ?? null) + (a.by === undefined ? 1 : toNumber(value(a.by)))
@@ -296,7 +366,37 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 			// mismo id sustituye (y pasa al final de la cola); con 8 pendientes el nuevo se descarta
 			if (!afters.delete(a.id) && afters.size >= LIMITS.after) return
 			afters.set(a.id, { due, actions: a.do })
-		} else if ('cancel' in a) afters.delete(a.cancel)
+		} else if ('then' in a) run(truthy(evaluate(a.if)) ? a.then : (a.else ?? []), calls)
+		else if ('for' in a) {
+			const from = toInt(toNumber(value(a.from)))
+			const to = Math.min(toInt(toNumber(value(a.to))), from + LIMITS.forIterations - 1)
+			for (let k = from; k <= to && spend(); k++) {
+				assign(a.for, k)
+				run(a.do, calls)
+			}
+		} else if ('call' in a) {
+			const fn =
+				template.functions && Object.hasOwn(template.functions, a.call) ? template.functions[a.call] : undefined
+			if (!fn) return
+			if (calls >= LIMITS.callDepth) {
+				scope.errors++
+				return
+			}
+			// primero se evalúan todos los argumentos y luego se asignan
+			const args = Object.entries(a.args ?? {}).map(([name, v]) => [name, value(v)] as const)
+			for (const [name, v] of args) assign(name, v)
+			run(fn, calls + 1)
+		} else if ('put' in a) {
+			const list = lists.get(a.put)
+			const k = Math.floor(toNumber(value(a.i)) + 0.5)
+			const v = toNumber(value(a.v))
+			if (list && k >= 0 && k < list.length) list[k] = v
+		} else if ('fill' in a) lists.get(a.fill)?.fill(toNumber(value(a.v)))
+		else if ('seed' in a) {
+			const state = ((Math.floor(toNumber(value(a.seed)) + 0.5) >>> 0) ^ 0x9e3779b9) >>> 0
+			seeded = sequence(state || 1)
+		} else if ('cycle' in a) cycle(a.cycle, a.by === undefined ? 1 : toInt(toNumber(value(a.by))))
+		else if ('cancel' in a) afters.delete(a.cancel)
 		else if ('brightness' in a) brightness = clamp(Math.floor(toNumber(value(a.brightness)) + 0.5), 0, 100)
 		else if ('rotate' in a) {
 			const r = toNumber(value(a.rotate))
@@ -407,10 +507,11 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 				const period = rules[r]!.ms!
 				everyNext.set(r, next + period * (Math.floor((t - next) / period) + 1)) // sin acumular retrasos
 			}
-			dispatch((rule, r) => due.has(r) || long.includes(rule.on))
+			dispatch((rule, r) => due.has(r) || rule.on === 'frame' || long.includes(rule.on))
 		},
-		render: () =>
-			compose({
+		render: () => {
+			drawing = true
+			const frame = compose({
 				w: size()[0],
 				h: size()[1],
 				bg: template.screen?.bg ?? '#000000',
@@ -429,8 +530,25 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 					}
 					return found
 				},
-			}),
+			})
+			drawing = false
+			return frame
+		},
 		vars: () => Object.fromEntries(vars),
+		lists: () => Object.fromEntries([...lists].map(([name, list]) => [name, [...list]])),
+		order: () => sorted(template.layers.map((l) => l.id)).map((l) => l.id),
+		state: () => ({
+			type: 'state',
+			tpl: { id: template.id, rev: templateRev(stripUi(template)) },
+			vars: api.vars(),
+			lists: api.lists(),
+			z: Object.fromEntries(zOverrides),
+			rot,
+			brightness,
+			fps: template.screen?.fps ?? 20,
+			errors: scope.errors,
+			uptime: Math.floor(t / 1000),
+		}),
 		takeSends() {
 			const out = sends
 			sends = []
@@ -475,8 +593,8 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 	return api
 }
 
-export interface PreviewOptions extends Pick<EngineOptions, 'assets' | 'rot' | 'now' | 'tzOffset'> {
-	vars?: Readonly<Record<string, Value>> | undefined
+export interface PreviewOptions extends Pick<EngineOptions, 'assets' | 'rot' | 'now' | 'tzOffset' | 'deviceId'> {
+	vars?: ServerVars | undefined
 	t?: number | undefined // ms desde la carga; se simula a `screen.fps`
 }
 

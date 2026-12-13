@@ -31,6 +31,8 @@ import {
 	TemplateSchema,
 	VAR_NAME,
 	Vars,
+	initialList,
+	stripUi,
 } from './schemas'
 
 export interface AssetMeta {
@@ -45,7 +47,7 @@ export interface ValidateOptions {
 	// assets que existen en la pantalla; si no se pasa, no se comprueban las referencias
 	assets?: Readonly<Record<string, AssetMeta>>
 	// hello.caps, hello.limits y hello.display (w,h nativos en vertical)
-	caps?: { items?: string[]; fonts?: string[]; fmts?: string[] }
+	caps?: { items?: string[]; fonts?: string[]; fmts?: string[]; ext?: number | undefined }
 	limits?: { tpl?: number; msg?: number; assets?: number; vars?: number; nodes?: number; keys?: number }
 	display?: { w: number; h: number }
 }
@@ -128,6 +130,18 @@ function fromZod(error: z.ZodError, json: unknown, issues: Issues) {
 
 // ---------- Recorrido semántico ----------
 
+// Las listas de acciones que cuelgan de una acción (`then`, `else`, `do`)
+const childLists = (a: Action): Action[][] => ('then' in a ? [a.then, a.else ?? []] : 'do' in a ? [a.do] : [])
+
+function* allActions(list: readonly Action[]): Generator<Action> {
+	for (const a of list) {
+		yield a
+		for (const inner of childLists(a)) yield* allActions(inner)
+	}
+}
+
+const EXT_VERBS = ['cycle', 'then', 'for', 'call', 'put', 'fill', 'seed'] as const
+
 interface Cache {
 	compiled: Map<string, CompileResult>
 	texts: Map<string, CompileTextResult>
@@ -143,6 +157,9 @@ class Walker {
 	nodes = 0
 	elements = 0
 	literals = 0
+	// usa algo de §18 (menos `ui`)
+	ext: boolean
+	private written = 0
 	private readonly layerIds: Set<string>
 	private readonly timelineIds: Set<string>
 
@@ -152,6 +169,7 @@ class Walker {
 	) {
 		this.layerIds = new Set(t.layers.map((l) => l.id))
 		this.timelineIds = new Set(Object.keys(t.timelines ?? {}))
+		this.ext = [t.lists, t.defs, t.functions].some((o) => Object.keys(o ?? {}).length > 0)
 	}
 
 	private use(
@@ -164,6 +182,8 @@ class Walker {
 		if (r.deps === 'all') this.dynamicVars = true
 		else for (const v of r.deps) this.variables.add(v)
 		this.timeDependent ||= r.timeDep
+		this.ext ||= r.ext
+		for (const name of r.lists) this.list(path, name)
 		if (r.builtins.has('$i') && !inRepeat)
 			this.issues.add(path, 'bad_value', '$i solo vale dentro de un elemento con repeat', 'Añade repeat o quita $i')
 		for (const name of r.timelines) if (!this.timelineIds.has(name)) this.unknownTimeline(path, name)
@@ -178,9 +198,14 @@ class Walker {
 		)
 	}
 
+	private list(path: Path, name: string) {
+		if (!Object.hasOwn(this.t.lists ?? {}, name))
+			this.issues.add(path, 'bad_value', `No existe la lista «${name}»`, 'Declárala en «lists»')
+	}
+
 	expr(path: Path, src: string, repeat = 1, inRepeat = false) {
 		let r = this.cache.compiled.get(src)
-		if (!r) this.cache.compiled.set(src, (r = compileExpr(src)))
+		if (!r) this.cache.compiled.set(src, (r = compileExpr(src, this.t.defs)))
 		if (r.ok) this.use(path, r, repeat, inRepeat)
 		else this.issues.add(path, r.error.code, `${r.error.message} en «${src.slice(0, 80)}»`, r.error.hint)
 	}
@@ -200,7 +225,7 @@ class Walker {
 		}
 		// después del tope: lo que no cabe ni se compila ni queda en la caché que mide estimateArea
 		let r = this.cache.texts.get(src)
-		if (!r) this.cache.texts.set(src, (r = compileText(src)))
+		if (!r) this.cache.texts.set(src, (r = compileText(src, this.t.defs)))
 		if (!r.ok) {
 			this.issues.add(path, r.error.code, r.error.message, r.error.hint)
 			return undefined
@@ -291,7 +316,14 @@ class Walker {
 			this.issues.add(['layers'], 'limit', `Más de ${LIMITS.elements} elementos (contando repeat)`, 'Reduce repeat')
 	}
 
+	private actions(list: readonly Action[], path: Path) {
+		if (list.length > LIMITS.baseActionsPerList) this.ext = true
+		list.forEach((a, i) => this.action(a, [...path, i]))
+	}
+
 	private action(a: Action, path: Path) {
+		this.written++
+		if (EXT_VERBS.some((verb) => Object.hasOwn(a, verb))) this.ext = true
 		if (a.if !== undefined) this.expr([...path, 'if'], a.if)
 		if ('set' in a)
 			for (const [name, v] of Object.entries(a.set)) {
@@ -312,7 +344,7 @@ class Walker {
 			const name = (a as Partial<Record<typeof verb, string>>)[verb]
 			if (name !== undefined && !this.timelineIds.has(name)) this.unknownTimeline([...path, verb], name)
 		}
-		if ('to' in a) this.value([...path, 'to'], a.to)
+		if ('z' in a || 'seek' in a) this.value([...path, 'to'], a.to)
 		if ('play' in a) this.timeDependent = true
 		if ('send' in a && a.data) {
 			const entries = Object.entries(a.data)
@@ -329,8 +361,75 @@ class Walker {
 		if ('after' in a) {
 			this.timeDependent = true
 			this.value([...path, 'after'], a.after)
-			a.do.forEach((inner, i) => this.action(inner, [...path, 'do', i]))
+			this.actions(a.do, [...path, 'do'])
 		}
+		if ('then' in a) {
+			this.actions(a.then, [...path, 'then'])
+			this.actions(a.else ?? [], [...path, 'else'])
+		}
+		if ('for' in a) {
+			this.varName([...path, 'for'], a.for)
+			this.value([...path, 'from'], a.from)
+			this.value([...path, 'to'], a.to)
+			this.actions(a.do, [...path, 'do'])
+		}
+		if ('call' in a) {
+			if (!Object.hasOwn(this.t.functions ?? {}, a.call))
+				this.issues.add([...path, 'call'], 'bad_value', `No existe la función «${a.call}»`, 'Declárala en «functions»')
+			for (const [name, v] of Object.entries(a.args ?? {})) {
+				this.varName([...path, 'args', name], name)
+				this.value([...path, 'args', name], v)
+			}
+		}
+		if ('put' in a) {
+			this.list([...path, 'put'], a.put)
+			this.value([...path, 'i'], a.i)
+			this.value([...path, 'v'], a.v)
+		}
+		if ('fill' in a) {
+			this.list([...path, 'fill'], a.fill)
+			this.value([...path, 'v'], a.v)
+		}
+		if ('seed' in a) this.value([...path, 'seed'], a.seed)
+		if ('cycle' in a) {
+			this.value([...path, 'by'], a.by)
+			a.cycle.forEach((layer, i) => {
+				const at = [...path, 'cycle', i]
+				if (!this.layerIds.has(layer))
+					this.issues.add(at, 'unknown_layer', `No existe la capa «${layer}»`, 'Usa el id de una capa')
+				if (a.cycle.indexOf(layer) !== i)
+					this.issues.add(at, 'duplicate_id', `Capa «${layer}» repetida en cycle`, 'Quita una')
+			})
+		}
+	}
+
+	functions() {
+		const fns = this.t.functions ?? {}
+		const names = Object.keys(fns)
+		if (names.length > LIMITS.functions)
+			this.issues.add(['functions'], 'limit', `Máximo ${LIMITS.functions} funciones`, 'Une alguna')
+		for (const name of names) {
+			if (!ID.test(name))
+				this.issues.add(['functions', name], 'bad_id', `Nombre no válido «${name}»`, `Debe cumplir ${ID.source}`)
+			this.actions(fns[name]!, ['functions', name])
+		}
+		const done = new Set<string>()
+		const open = new Set<string>()
+		const visit = (name: string) => {
+			if (done.has(name)) return
+			open.add(name)
+			for (const a of allActions(fns[name]!)) {
+				if (!('call' in a) || !Object.hasOwn(fns, a.call)) continue
+				if (open.has(a.call))
+					this.issues.add(['functions', name], 'bad_value', `«${a.call}» se llama a sí misma`, 'Usa for, no recursión')
+				else visit(a.call)
+			}
+			open.delete(name)
+			done.add(name)
+		}
+		names.forEach(visit)
+		if (this.written > LIMITS.actionsWritten)
+			this.issues.add(['rules'], 'limit', `Más de ${LIMITS.actionsWritten} acciones escritas`, 'Usa for o funciones')
 	}
 
 	private varName(path: Path, name: string) {
@@ -354,11 +453,12 @@ class Walker {
 			for (const k of ['ms', 'var', 'cond', 'name', 'in'] as const)
 				if (rule[k] !== undefined && k !== need && !(k === 'in' && rule.on === 'tap'))
 					this.issues.add([...path, k], 'bad_value', `«${k}» no se usa con «on: ${rule.on}»`, 'Quítalo')
-			if (rule.on === 'every') this.timeDependent = true
+			if (rule.on === 'every' || rule.on === 'frame') this.timeDependent = true
+			if (rule.on === 'frame') this.ext = true
 			if (rule.var !== undefined) this.variables.add(rule.var)
 			if (rule.cond !== undefined) this.expr([...path, 'cond'], rule.cond)
 			if (rule.if !== undefined) this.expr([...path, 'if'], rule.if)
-			rule.do.forEach((a, i) => this.action(a, [...path, 'do', i]))
+			this.actions(rule.do, [...path, 'do'])
 		})
 	}
 
@@ -366,6 +466,10 @@ class Walker {
 		const vars = Object.entries(this.t.vars ?? {})
 		checkVarSet(vars, ['vars'], this.issues)
 		for (const [name] of vars) this.variables.add(name)
+
+		this.lists()
+		this.defs()
+		this.ui()
 
 		const persisted = new Set<string>()
 		this.t.persist?.forEach((name, i) => {
@@ -403,6 +507,60 @@ class Walker {
 			this.issues.add(['timelines'], 'limit', `Máximo ${LIMITS.tracks} pistas en total`, 'Quita pistas')
 	}
 
+	private lists() {
+		const names = Object.keys(this.t.lists ?? {})
+		if (names.length > LIMITS.lists) this.issues.add(['lists'], 'limit', `Máximo ${LIMITS.lists} listas`, 'Une alguna')
+		for (const name of names)
+			if (!VAR_NAME.test(name))
+				this.issues.add(['lists', name], 'bad_id', `Nombre no válido «${name}»`, `Debe cumplir ${VAR_NAME.source}`)
+	}
+
+	private defs() {
+		const defs = this.t.defs ?? {}
+		const entries = Object.entries(defs)
+		if (entries.length > LIMITS.defs) this.issues.add(['defs'], 'limit', `Máximo ${LIMITS.defs} defs`, 'Quita alguno')
+		for (const [name, body] of entries) {
+			const path = ['defs', name]
+			if (!VAR_NAME.test(name) || name === 'true' || name === 'false' || name === 'null')
+				this.issues.add(path, 'bad_id', `Nombre no válido «${name}»`, `Debe cumplir ${VAR_NAME.source}`)
+			if (body.startsWith('=')) this.issues.add(path, 'bad_value', 'Un def se escribe sin «=»', 'Quita el «=»')
+			else {
+				const r = compileExpr(body, defs, [name])
+				if (!r.ok) this.issues.add(path, r.error.code, `${r.error.message} en «${body.slice(0, 80)}»`, r.error.hint)
+			}
+		}
+	}
+
+	private ui() {
+		const { inputs = {}, presets = [], buttons = {} } = this.t.ui ?? {}
+		if (Object.keys(inputs).length > LIMITS.uiInputs)
+			this.issues.add(['ui', 'inputs'], 'limit', `Máximo ${LIMITS.uiInputs} inputs`, 'Quita alguno')
+		for (const name of Object.keys(inputs))
+			if (!VAR_NAME.test(name))
+				this.issues.add(
+					['ui', 'inputs', name],
+					'bad_id',
+					`Nombre no válido «${name}»`,
+					`Debe cumplir ${VAR_NAME.source}`,
+				)
+		presets.forEach((p, i) => checkVarSet(Object.entries(p.vars ?? {}), ['ui', 'presets', i, 'vars'], this.issues))
+		for (const key of Object.keys(buttons))
+			if (!/^btn(1[0-5]|[0-9])\.(short|long|down|up)$/.test(key))
+				this.issues.add(['ui', 'buttons', key], 'bad_id', `Botón no válido «${key}»`, 'Ejemplo: btn0.down')
+	}
+
+	// §18: un nombre es variable, lista o def, no dos cosas
+	collisions() {
+		const lists = Object.keys(this.t.lists ?? {})
+		const defs = Object.keys(this.t.defs ?? {})
+		const clash = (section: string, name: string, other: string) =>
+			this.issues.add([section, name], 'duplicate_id', `«${name}» ya es ${other}`, 'Cambia un nombre')
+		for (const name of lists) if (this.variables.has(name)) clash('lists', name, 'una variable')
+		for (const name of defs)
+			if (this.variables.has(name)) clash('defs', name, 'una variable')
+			else if (lists.includes(name)) clash('defs', name, 'una lista')
+	}
+
 	get keys() {
 		return Object.values(this.t.timelines ?? {}).reduce(
 			(n, tl) => n + tl.tracks.reduce((m, tr) => m + tr.keys.length, 0),
@@ -422,6 +580,7 @@ class Walker {
 		return createScope({
 			vars: this.initialVars,
 			builtins: { $w: w, $h: h, $i: i },
+			lists: Object.fromEntries(Object.entries(this.t.lists ?? {}).map(([name, def]) => [name, initialList(def)])),
 			playing: (name) => this.t.timelines?.[name]?.play === true,
 			rnd: () => 0,
 		})
@@ -548,20 +707,60 @@ function boxOf(
 }
 
 // Cota de acciones en un tick: todas las reglas disparan (change/when, en las 4 pasadas) y vencen a la vez
-// los 8 `after` más largos.
-function actionsPerTick(t: TemplateV2): number {
+// los 8 `after` más largos. `exact` es false si un `for` tiene límites calculados: entonces solo corta la pantalla.
+function actionsPerTick(t: TemplateV2): { total: number; exact: boolean } {
+	const fns = t.functions ?? {}
+	const memo = new Map<string, number>()
+	let exact = true
+	const bound = (list: readonly Action[], depth: number): number =>
+		list.reduce((sum, a) => sum + 1 + inner(a, depth), 0)
+	const inner = (a: Action, depth: number): number => {
+		if ('then' in a) return Math.max(bound(a.then, depth), bound(a.else ?? [], depth))
+		if ('for' in a) {
+			let count: number = LIMITS.forIterations
+			if (typeof a.from === 'number' && typeof a.to === 'number')
+				count = Math.min(Math.max(toInt(a.to) - toInt(a.from) + 1, 0), count)
+			else exact = false
+			return count * (1 + bound(a.do, depth))
+		}
+		if (!('call' in a) || depth >= LIMITS.callDepth || !Object.hasOwn(fns, a.call)) return 0
+		const key = `${depth} ${a.call}`
+		let n = memo.get(key)
+		if (n === undefined) memo.set(key, (n = bound(fns[a.call]!, depth + 1)))
+		return n
+	}
+
 	let total = 0
 	const after = new Map<string, number>()
+	const afters = (list: readonly Action[]) => {
+		for (const a of allActions(list)) if ('after' in a) after.set(a.id, Math.max(after.get(a.id) ?? 0, bound(a.do, 0)))
+	}
 	for (const rule of t.rules ?? []) {
 		if (rule.on === 'tap') continue
-		total += rule.do.length * (rule.on === 'change' || rule.on === 'when' ? 4 : 1)
-		for (const a of rule.do) if ('after' in a) after.set(a.id, Math.max(after.get(a.id) ?? 0, a.do.length))
+		total += bound(rule.do, 0) * (rule.on === 'change' || rule.on === 'when' ? 4 : 1)
+		afters(rule.do)
 	}
-	return [...after.values()]
+	Object.values(fns).forEach(afters)
+	total = [...after.values()]
 		.sort((a, b) => b - a)
 		.slice(0, LIMITS.after)
 		.reduce((s, n) => s + n, total)
+	return { total, exact }
 }
+
+function walk(t: TemplateV2, opts: ValidateOptions): Walker {
+	const walker = new Walker(t, opts)
+	walker.data()
+	walker.layers()
+	walker.rules()
+	walker.functions()
+	walker.collisions()
+	return walker
+}
+
+// ¿Necesita `hello.caps.ext`? (§18.1). La plantilla debe ser válida.
+export const usesExt = (template: TemplateV2): boolean =>
+	walk(template, {}).ext || actionsPerTick(template).total > LIMITS.baseActionsPerTick
 
 export function validateTemplate(json: unknown, opts: ValidateOptions = {}): ValidateResult {
 	const early = new Issues()
@@ -579,17 +778,23 @@ export function validateTemplate(json: unknown, opts: ValidateOptions = {}): Val
 		return { ok: false, issues: early.list }
 	}
 	const template = json as TemplateV2
-	const walker = new Walker(template, opts)
-	walker.data()
-	walker.layers()
-	walker.rules()
+	const walker = walk(template, opts)
+	// lo que viaja a la pantalla no lleva `ui`
+	const sent = template.ui ? utf8Length(canonicalJson(stripUi(template))) : bytes
 
 	const { issues } = walker
 	const limits = opts.limits ?? {}
 	const [w, h] = walker.canvas
 	// no se estima si hay demasiados elementos: el trabajo dejaría de estar acotado
 	const area = walker.elements <= LIMITS.elements ? estimateArea(walker) : 0
-	const perTick = actionsPerTick(template)
+	const { total: perTick, exact } = actionsPerTick(template)
+	if (opts.caps && !((opts.caps.ext ?? 0) >= 1) && (walker.ext || perTick > LIMITS.baseActionsPerTick))
+		issues.add(
+			[],
+			'unsupported_by_device',
+			'La pantalla no admite las novedades 2.1 que usa la plantilla',
+			'Actualiza el firmware a 2.1 o quita listas, defs, funciones, bucles y demás de §18',
+		)
 	const assetBytes = [...walker.assets].reduce(
 		(s, a) => s + (opts.assets && Object.hasOwn(opts.assets, a) ? (opts.assets[a]!.bytes ?? 0) : 0),
 		0,
@@ -601,7 +806,7 @@ export function validateTemplate(json: unknown, opts: ValidateOptions = {}): Val
 	cap(['timelines'], walker.keys, LIMITS.keys, 'Claves de línea de tiempo', 'Usa menos claves')
 	cap(['layers'], walker.nodes, LIMITS.totalNodes, 'Nodos de expresiones × repeat', 'Simplifica o baja repeat')
 	cap(['layers'], area, LIMITS.areaFactor * w * h, 'Píxeles pintados por fotograma', 'Menos capas a pantalla completa')
-	cap(['rules'], perTick, LIMITS.actionsPerTick, 'Acciones por tick', 'Reduce acciones')
+	if (exact) cap(['rules'], perTick, LIMITS.actionsPerTick, 'Acciones por tick', 'Reduce acciones')
 	cap(['layers'], walker.literals, LIMITS.literalBytes, 'Bytes de literales (pts, rows, text, d)', 'Usa assets')
 	cap(['layers'], walker.assets.size, LIMITS.assets, 'Assets distintos', 'Reutiliza assets')
 	cap(['layers'], assetBytes, LIMITS.assetBytes, 'Bytes de assets', 'Reduce imágenes')
@@ -609,9 +814,9 @@ export function validateTemplate(json: unknown, opts: ValidateOptions = {}): Val
 	// lo que anuncia la pantalla prevalece hacia abajo
 	const device = (path: Path, used: number, max: number | undefined, what: string) =>
 		max !== undefined && cap(path, used, max, `La pantalla limita ${what}`, 'Reduce la plantilla', 'budget_exceeded')
-	device([], bytes, limits.tpl, 'los bytes de plantilla')
+	device([], sent, limits.tpl, 'los bytes de plantilla')
 	// envoltorio {"type":"template","rev":"…16…","template":…}
-	device([], bytes + 57, limits.msg, 'los bytes por mensaje')
+	device([], sent + 57, limits.msg, 'los bytes por mensaje')
 	device(['vars'], Object.keys(template.vars ?? {}).length, limits.vars, 'las variables')
 	device(['layers'], walker.nodes, limits.nodes, 'los nodos')
 	device(['timelines'], walker.keys, limits.keys, 'las claves')
@@ -636,7 +841,9 @@ export function validateTemplate(json: unknown, opts: ValidateOptions = {}): Val
 	}
 }
 
-function checkVarSet(entries: [string, unknown][], base: Path, issues: Issues, max: number = LIMITS.vars) {
+function checkVarSet(all: [string, unknown][], base: Path, issues: Issues, max: number = LIMITS.vars) {
+	// los arreglos son de listas: no cuentan como variables
+	const entries = all.filter(([, v]) => !Array.isArray(v))
 	if (entries.length > LIMITS.vars) issues.add(base, 'limit', `Máximo ${LIMITS.vars} variables`, 'Quita variables')
 	else if (entries.length > max)
 		issues.add(base, 'budget_exceeded', `La pantalla admite ${max} variables`, 'Quita variables')
@@ -650,13 +857,29 @@ function checkVarSet(entries: [string, unknown][], base: Path, issues: Issues, m
 		issues.add(base, 'limit', `Los textos de las variables suman más de ${LIMITS.varTotalBytes} B`, 'Acórtalos')
 }
 
-// Cuerpo de un `vars`: {nombre: escalar | null}
-export function validateVars(json: unknown, opts: Pick<ValidateOptions, 'limits'> = {}): ValidateVarsResult {
+// Cuerpo de un `vars`: {nombre: escalar | null}; `lists` son las listas declaradas, que admiten números en un arreglo
+export function validateVars(
+	json: unknown,
+	opts: Pick<ValidateOptions, 'limits'> & { lists?: readonly string[] } = {},
+): ValidateVarsResult {
 	const issues = new Issues()
 	if (!precheck(json, issues)) return { ok: false, issues: issues.list }
 	const parsed = Vars.safeParse(json)
 	if (!parsed.success) fromZod(parsed.error, json, issues)
-	else checkVarSet(Object.entries(parsed.data), [], issues, opts.limits?.vars)
+	else {
+		const entries = Object.entries(parsed.data)
+		checkVarSet(entries, [], issues, opts.limits?.vars)
+		for (const [name, v] of entries) {
+			const list = opts.lists?.includes(name) ?? false
+			if (v !== null && Array.isArray(v) !== list)
+				issues.add(
+					[name],
+					'bad_value',
+					list ? `«${name}» es una lista` : `«${name}» no es una lista declarada`,
+					list ? 'Manda un arreglo de números o null' : 'Usa un número, texto, booleano o null',
+				)
+		}
+	}
 	return issues.list.length || !parsed.success ? { ok: false, issues: issues.list } : { ok: true, vars: parsed.data }
 }
 

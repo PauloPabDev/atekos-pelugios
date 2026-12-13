@@ -6,7 +6,15 @@ import type {
 	DisplayTemplate,
 	DisplayValues,
 } from '@atekos/shared'
-import type { ClientMessage, EncodedAsset, Scalar, ServerMessage, TemplateV2 } from '@atekos/shared/v2'
+import type {
+	ClientMessage,
+	EncodedAsset,
+	Scalar,
+	ServerMessage,
+	StateMessage,
+	TemplateV2,
+	Vars,
+} from '@atekos/shared/v2'
 
 type Hello = Extract<ClientMessage, { type: 'hello' }>
 
@@ -25,6 +33,12 @@ export type Mdp2Info = Pick<Hello, 'fw' | 'boot' | 'display' | 'caps' | 'limits'
 	rssi?: number
 }
 
+/** Constantes por pantalla (§18.8): el servidor las mezcla en las `vars` que envía. */
+export type Constants = Record<string, string | number | boolean>
+
+/** El último `state` que mandó la pantalla (§18.10) y cuándo llegó. */
+export type LastState = { state: StateMessage; at: string }
+
 /** Fila de `displays` con las fechas en ISO. `hardwareId` es el `deviceId` público ('md-34B7DA01ABCD'). */
 export type DisplayRecord = {
 	id: string
@@ -33,7 +47,8 @@ export type DisplayRecord = {
 	name: string
 	protocol: 1 | 2
 	activeTemplateId: string
-	values: DisplayValues
+	values: Vars
+	constants: Constants
 	info: DisplayInfo | Mdp2Info | null
 	lastSeenAt: string | null
 	createdAt: string
@@ -79,10 +94,14 @@ export interface DisplayRepository {
 	// ---------- MDP2 ----------
 	/** Por `templateId`. */
 	listTemplatesV2(displayId: string): Promise<TemplateV2Record[]>
-	/** Guarda (versión + 1) y activa. 422 `quota_exceeded` si sería una plantilla más de `max`. */
-	saveTemplateV2(displayId: string, template: TemplateV2, max: number): Promise<DisplayRecord>
+	/**
+	 * Guarda (versión + 1) y activa. 422 `quota_exceeded` si sería una plantilla más de `max`.
+	 * Con `ifVersion` es una edición: 409 si la guardada ya no está en esa versión, y no cambia cuál es la activa.
+	 */
+	saveTemplateV2(displayId: string, template: TemplateV2, max: number, ifVersion?: number): Promise<DisplayRecord>
 	/** Lee y escribe los valores con la fila bloqueada: dos escrituras a la vez no se pisan. */
-	updateValues(id: string, fn: (current: DisplayValues) => DisplayValues): Promise<DisplayRecord>
+	updateValues(id: string, fn: (current: Vars) => Vars): Promise<DisplayRecord>
+	setConstants(id: string, constants: Constants): Promise<DisplayRecord>
 }
 
 export type AssetMeta = Omit<EncodedAsset, 'data'> & { id: string; updatedAt: string }
@@ -120,6 +139,8 @@ export interface DisplayDeviceState {
 	markEvent(displayId: string, boot: number, eventId: number): Promise<void>
 	/** false si hoy ya se guardaron `max` eventos de esta pantalla. */
 	takeEventSlot(displayId: string, max: number): Promise<boolean>
+	saveState(displayId: string, state: StateMessage): Promise<void>
+	lastState(displayId: string): Promise<LastState | null>
 }
 
 /** Se llama al aceptar un evento nuevo y antes de su `ack`: solo encola (nunca espera a la entrega) y no lanza. */
@@ -148,7 +169,8 @@ export interface DisplayPreviewRenderer {
 	render(input: {
 		ownerId: string
 		template: TemplateV2
-		vars: Record<string, Scalar>
+		vars: Vars
+		deviceId: string // para $id y $uid
 		assets: StoredAsset[]
 		t?: number | undefined // ms desde la carga
 		rot?: 0 | 90 | 180 | 270 | undefined
@@ -175,7 +197,7 @@ export type Mdp2Cmd = Extract<ServerMessage, { type: 'cmd' }>
 export type Mdp2Signal =
 	| { kind: 'resync' }
 	| { kind: 'vars'; keys: string[] | null } // null = todas (`vars replace`)
-	| { kind: 'event'; name: string; v?: Record<string, Scalar> | undefined }
+	| { kind: 'event'; name: string; v?: Vars | undefined }
 	| { kind: 'cmd'; cmd: Mdp2Cmd }
 
 /** `close` termina los sockets de la pantalla (borrado, token revocado u otra conexión: las de generación < `before`). */
@@ -191,7 +213,7 @@ export type NewTouchEvent = Omit<DisplayEvent, 'ts'> & { displayId: string; owne
 export type NewCommandEvent = {
 	displayId: string
 	ownerId: string
-	command: DisplayCommand | Mdp2Cmd
+	command: DisplayCommand | Mdp2Cmd | { type: 'token.create'; tokenId: string; prefix: string }
 	actor: { kind: 'user' | 'token'; id: string }
 }
 

@@ -19,6 +19,7 @@ import { CONTRACT_FILES, contractJson, CONTRACT_V2_FILES, contractV2 } from '../
 import type { Container } from '../container'
 import type { Actor } from '../modules/devices/domain/policy'
 import { findAdmin, findV1, findV2 } from '../modules/displays/application/access'
+import { EditOp, MAX_EDIT_OPS } from '../modules/displays/application/mdp2/edit'
 import { invalid, issue } from '../modules/displays/application/mdp2/issues'
 import { AppError, TooManyRequests, Unprocessable } from '../shared/errors'
 import { hit } from '../shared/rate-limit'
@@ -35,6 +36,7 @@ import {
 	toDisplayImage,
 	withRefs,
 } from './images'
+import { SKILL_NAMES, SKILLS, skillText, skillUri } from './skills'
 
 const W = DISPLAY_WIDTH
 const H = DISPLAY_HEIGHT
@@ -43,15 +45,20 @@ const INSTRUCTIONS = `Servidor de domótica atekos-pelugios: dispositivos (estad
 
 set_display_template, get_display_template, update_display_data y upload_display_image sirven para TODAS las pantallas: en una 2 aceptan el formato 2 (horizontal con screen.rot 90).
 
+Antes de diseñar algo, lee las skills (list_skills y get_skill; también son prompts y recursos): enseñan capas, pixel-art, animaciones con botones, lógica, juegos, datos y el flujo de trabajo.
+
 Pantallas MetaDisplay 2 (protocolo 2, las de hoy):
 - Una pantalla (deviceId «md-» + 12 hex) tiene una PLANTILLA activa (capas, elementos, expresiones, reglas y animaciones), sus ASSETS (imágenes) y sus VARS (los datos en vivo).
 - Flujo: get_display_guide (léela una vez) → list_displays o create_display → [upload_asset_v2] → validate_template_v2 → preview_display (devuelve la imagen: mírala) → set_template_v2 → set_vars.
 - Para cambiar un número, un texto o un color ligado a una variable usa set_vars, NO vuelvas a subir la plantilla. send_event dispara las reglas on:event; manage_webhooks lleva los eventos de la pantalla a tu URL.
+- Para retocar capas, elementos, reglas o variables de una plantilla usa edit_template (por partes): no la reenvíes entera. get_display_asset enseña una imagen subida y get_display_state lo que la placa tiene ahora mismo.
+- 2.1 (cycle, listas, funciones, bucles, on:frame…) necesita firmware 2.1: si no, unsupported_by_device.
+- Configurar la placa: set_display_constants (valores propios de esa pantalla), send_display_command (brillo, giro, hora, reinicio) y create_display_token (el token que se mete en la placa).
 - No gestiones versiones ni rev: los pone el servidor.
 - Los errores traen issues [{ path, code, message, hint }]: corrige lo que dicen y reintenta.
 
 MetaDisplay 1.x (histórico, solo pantallas con protocol 1; get_display no muestra protocol en ellas): guía con get_display_guide protocol 1; se manejan con esas cuatro herramientas. Las herramientas _v2 sobre una 1.x devuelven protocol_mismatch.
-- No puedes borrar pantallas ni crear tokens: la placa se conecta con un token display:connect que el usuario crea en la web.`
+- No puedes borrar pantallas ni dispositivos. Solo creas tokens de conexión de pantalla (display:connect), nunca de otra clase: hazlo solo si el usuario lo pide, dáselo a él y no lo guardes en plantillas ni variables.`
 
 const DeviceId = z.uuid().describe('id (uuid) del dispositivo')
 const HardwareId = DisplayHardwareId.describe('deviceId de la pantalla: «md-» + 12 hex, p. ej. md-34B7DA01ABCD')
@@ -340,15 +347,26 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 	server.registerTool(
 		'send_display_command',
 		{
-			title: 'Enviar comando a la pantalla',
+			title: 'Brillo y comandos de la pantalla',
 			description:
-				'Comando a la placa conectada (1.x y 2; en una 2, refresh vuelve a sincronizarla): { "type": "display.refresh" } redibuja todo; { "type": "display.brightness", "percent": 0–50 } fija el brillo; { "type": "display.info" } pide la ficha de la placa (llega a get_display.info en unos segundos). Sin conexión → 409 device_offline. Queda auditado.',
-			inputSchema: { deviceId: HardwareId, command: DisplayCommand },
+				'BRILLO y otros comandos a la placa conectada. 1.x y 2: { "type": "display.brightness", "percent": 0–50 } fija el brillo; { "type": "display.refresh" } redibuja (en una 2, la vuelve a sincronizar); { "type": "display.info" } pide la ficha de la placa (llega a get_display.info en unos segundos). Solo 2: { "op": "rotate", "rot": 0|90|180|270 }, { "op": "tz", "offset": segundos respecto a UTC }, { "op": "reboot" } y { "op": "clear" } (la placa olvida su plantilla hasta un refresh; el servidor no borra nada). Sin conexión → 409 device_offline. Queda auditado.',
+			inputSchema: {
+				deviceId: HardwareId,
+				command: z.union([
+					DisplayCommand,
+					z.object({
+						op: z.enum(['rotate', 'tz', 'reboot', 'clear']),
+						rot: z.number().optional(),
+						offset: z.number().optional(),
+					}),
+				]),
+			},
 			annotations: write,
 		},
 		({ deviceId, command }) =>
 			run(async () => {
-				await s.sendCommand.execute(actor, deviceId, command)
+				if ('op' in command) await s.v2.sendCmd.execute(actor, deviceId, command)
+				else await s.sendCommand.execute(actor, deviceId, command)
 				return { ok: true }
 			}),
 	)
@@ -505,7 +523,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		{
 			title: 'Cambiar variables (MetaDisplay 2)',
 			description:
-				'Manda datos a la plantilla ({ "ventas": 42 }): la pantalla repinta al momento. Mezcla por defecto; replace:true sustituye todas. null devuelve una variable a su valor inicial. Texto ≤ 200 bytes; números, textos o booleanos.',
+				'Manda datos a la plantilla ({ "ventas": 42 }): la pantalla repinta al momento. Mezcla por defecto; replace:true sustituye todas. null devuelve una variable a su valor inicial. Texto ≤ 200 bytes; números, textos o booleanos, y un arreglo de números para una lista declarada en la plantilla. Las constantes de la pantalla mandan sobre estas variables.',
 			inputSchema: { deviceId: HardwareId, vars: Json, replace: z.boolean().default(false) },
 			annotations: { ...write, idempotentHint: true },
 		},
@@ -573,6 +591,118 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		({ deviceId, hooks }) =>
 			run(() => (hooks ? s.v2.putHooks.execute(actor, deviceId, hooks) : s.v2.listHooks.execute(actor, deviceId))),
 	)
+
+	server.registerTool(
+		'edit_template',
+		{
+			title: 'Editar la plantilla por partes (MetaDisplay 2)',
+			description: [
+				'Cambia la plantilla activa (o templateId) sin reenviarla entera. ops = JSON Patch: { "op": "add"|"replace"|"remove"|"move", "path", "value"?, "from"? }.',
+				'En las rutas, una capa o un elemento se nombra por su id o por su índice; «-» es el final. add en un arreglo inserta ANTES de esa posición.',
+				'Ej.: {"op":"add","path":"/layers/-","value":{capa}} · {"op":"replace","path":"/layers/fondo/items/0/fill","value":"#112233"} · {"op":"remove","path":"/layers/pajaro"} · {"op":"move","from":"/layers/hud","path":"/layers/0"} (orden) · {"op":"add","path":"/vars/vel","value":3} · {"op":"add","path":"/rules/-","value":{regla}}; igual con /functions/nombre, /defs/nombre, /lists/nombre.',
+				'Se valida el resultado entero y se guarda todo o nada (issues con la ruta). Si es la activa, la placa la recibe al momento; otra guardada se guarda sin activarla.',
+			].join(' '),
+			inputSchema: {
+				deviceId: HardwareId,
+				ops: z.array(EditOp).min(1).max(MAX_EDIT_OPS),
+				templateId: TemplateId.optional(),
+			},
+			annotations: { ...write, destructiveHint: true },
+		},
+		({ deviceId, ops, templateId }) => run(() => s.v2.editTemplate.execute(actor, deviceId, ops, templateId)),
+	)
+	server.registerTool(
+		'get_display_state',
+		{
+			title: 'Estado en vivo (MetaDisplay 2)',
+			description:
+				'Lo que la placa tiene ahora: { online, state: { tpl, vars, lists, z, rot, brightness, fps, errors, uptime } | null, at }. Pide uno nuevo y espera un momento; si está desconectada devuelve el último conocido (mira at). Solo placas con firmware 2.1.',
+			inputSchema: { deviceId: HardwareId },
+			annotations: read,
+		},
+		({ deviceId }) => run(() => s.v2.getState.execute(actor, deviceId, 2000)),
+	)
+	server.registerTool(
+		'set_display_constants',
+		{
+			title: 'Constantes de la pantalla (MetaDisplay 2)',
+			description:
+				'Valores propios de ESA pantalla (nombre del sitio, número de mesa…): el servidor los mezcla en las variables que envía y ni set_vars ni su borrado los tocan. SUSTITUYE el juego entero ({} las quita); las actuales salen en get_display.constants. Máx. 32; nombres como las variables. En la plantilla declara cada una en vars con un valor por defecto.',
+			inputSchema: { deviceId: HardwareId, constants: Json },
+			annotations: { ...write, idempotentHint: true },
+		},
+		({ deviceId, constants }) => run(() => s.v2.putConstants.execute(actor, deviceId, constants)),
+	)
+	server.registerTool(
+		'get_display_asset',
+		{
+			title: 'Ver imagen subida (MetaDisplay 2)',
+			description:
+				'Devuelve la IMAGEN (PNG con su transparencia) de un asset tal como la dibujará la pantalla; los fotogramas van apilados en vertical y las pequeñas salen ampliadas. Los ids están en get_display.assets.',
+			inputSchema: { deviceId: HardwareId, assetId: z.string() },
+			annotations: read,
+		},
+		({ deviceId, assetId }) =>
+			run(
+				async () => ({
+					meta: await s.v2.getAsset.execute(actor, deviceId, assetId),
+					png: await s.v2.previewAsset.execute(actor, deviceId, assetId, true),
+				}),
+				({ meta: { id, w, h, n }, png }) => ({
+					content: [
+						{ type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+						{
+							type: 'text',
+							text: `${id}: ${w}×${h}, ${n} fotograma(s); la imagen mide ${png.readUInt32BE(16)}×${png.readUInt32BE(20)}`,
+						},
+					],
+				}),
+			),
+	)
+	server.registerTool(
+		'create_display_token',
+		{
+			title: 'Crear token de conexión de una pantalla',
+			description:
+				'Crea el token que se configura en la placa para que se conecte: solo display:connect, ligado a esa pantalla, sin caducidad. El valor (token) se devuelve UNA sola vez: entrégaselo al usuario. Úsalo solo si lo pide. Máximo 10 por hora; se revocan en la web (Tokens). Queda auditado.',
+			inputSchema: { deviceId: HardwareId },
+			annotations: write,
+		},
+		({ deviceId }) => run(() => s.createToken.execute(actor, deviceId)),
+	)
+
+	// ---------- Skills ----------
+
+	server.registerTool(
+		'list_skills',
+		{
+			title: 'Listar skills',
+			description: 'Las skills (guías por tema, en español) para diseñar y manejar las pantallas.',
+			annotations: read,
+		},
+		() => ok(SKILLS),
+	)
+	server.registerTool(
+		'get_skill',
+		{
+			title: 'Leer una skill',
+			description: 'El Markdown de una skill. Léela antes de hacer lo que describe.',
+			inputSchema: { name: z.enum(SKILL_NAMES) },
+			annotations: read,
+		},
+		({ name }) => ({ content: [{ type: 'text', text: skillText(name) }] }),
+	)
+	for (const { name, title, description } of SKILLS) {
+		server.registerPrompt(name, { title, description }, () => ({
+			messages: [{ role: 'user', content: { type: 'text', text: skillText(name) } }],
+		}))
+		server.registerResource(
+			`skill-${name}`,
+			skillUri(name),
+			{ title, description, mimeType: 'text/markdown' },
+			(uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: skillText(name) }] }),
+		)
+	}
 
 	// Contrato MetaDisplay (docs/metadisplay/README.md): el mismo JSON que GET /api/v1/contract/*.
 	const origin = c.env.PUBLIC_URL!

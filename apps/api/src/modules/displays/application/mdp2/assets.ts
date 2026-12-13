@@ -72,14 +72,20 @@ export class GetAsset {
 	}
 }
 
-// Miniatura de lo que dibujará la pantalla: la tira de fotogramas en vertical. ≤ 65 536 píxeles.
+// Miniatura de lo que dibujará la pantalla: la tira de fotogramas en vertical, ≤ 65 536 píxeles. Con `zoom` se
+// amplían las pequeñas (vecino más próximo, hasta ×8 o 256 px de lado) para poder mirar su pixel-art.
 export class PreviewAsset {
 	constructor(private readonly deps: Pick<Deps, 'repo' | 'assets'>) {}
 
-	async execute(actor: Actor, hardwareId: string, assetId: string) {
+	async execute(actor: Actor, hardwareId: string, assetId: string, zoom = false) {
 		const { w, h, n, rgb565, alpha } = decodeAsset(toAssetInput(await find(this.deps, actor, hardwareId, assetId)))
-		const png = new PNG({ width: w, height: h * n })
-		for (let i = 0; i < rgb565.length; i++) png.data.set([...rgb888(rgb565[i]!), alpha[i]!], i * 4)
+		const s = zoom ? Math.max(1, Math.min(8, Math.floor(256 / Math.max(w, h * n)))) : 1
+		const png = new PNG({ width: w * s, height: h * n * s })
+		for (let y = 0; y < png.height; y++)
+			for (let x = 0; x < png.width; x++) {
+				const i = Math.floor(y / s) * w + Math.floor(x / s)
+				png.data.set([...rgb888(rgb565[i]!), alpha[i]!], (y * png.width + x) * 4)
+			}
 		return PNG.sync.write(png)
 	}
 }

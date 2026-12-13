@@ -62,16 +62,16 @@ describe('motor', () => {
 		expect([e.vars(), e.persisted()]).toEqual([{ n: 7, x: 0, otra: 1 }, { n: 7 }])
 	})
 
-	it('topes: 128 variables y 512 acciones por tick', () => {
+	it('topes: 128 variables y 1024 acciones por tick', () => {
 		const set = Object.fromEntries(Array.from({ length: 130 }, (_, i) => [`v${i}`, 1]))
 		const many = createEngine(tpl({ rules: [{ on: 'start', do: [{ set }] }] }))
 		expect([Object.keys(many.vars()).length, many.errors]).toEqual([128, 2])
-		const rule = { on: 'event', name: 'x', do: Array.from({ length: 16 }, () => ({ inc: 'n' })) }
+		const rule = { on: 'event', name: 'x', do: Array.from({ length: 32 }, () => ({ inc: 'n' })) }
 		const e = createEngine(tpl({ vars: { n: 0 }, rules: Array.from({ length: 40 }, () => rule) }))
 		e.event('x')
-		expect(e.vars().n).toBe(512)
+		expect([e.vars().n, e.errors]).toEqual([1024, 1])
 		e.event('x')
-		expect(e.vars().n).toBe(1024)
+		expect([e.vars().n, e.errors]).toEqual([2048, 2])
 	})
 
 	it('assets: ausente o corrupto no dibuja y cuenta un error', () => {

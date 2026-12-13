@@ -1,53 +1,28 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { validateTemplate } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { EMPTY_DRAFT, KeyValueEditor, kvChanges, type KvDraft } from '../../components/KeyValueEditor'
 import { Problems } from '../../components/Problems'
 import { Status } from '../../components/Status'
 import { EmptyState, Loading } from '../../components/ui'
-import bici from '../../examples-v2/bici.json'
-import mensaje from '../../examples-v2/mensaje.json'
-import ventas from '../../examples-v2/ventas.json'
 import { useDraft } from '../../hooks/useDraft'
 import { fullDate, groupByDay } from '../../labels'
-import { NextSchedules } from '../schedules/NextSchedules'
-import { EXPLAIN, fmt } from './common'
-import { EnginePreview } from './EnginePreview'
+import { EXPLAIN } from './common'
 
 // Las pestañas de una pantalla MetaDisplay 2
 type Props = { d: api.DisplayDetailV2 }
 
 const CARD_HEAD = 'border-b border-line px-4 py-3 sm:px-5'
 const CARD_FOOT = 'flex flex-wrap items-center justify-end gap-3 border-t border-line px-4 py-3 sm:px-5'
-const EXAMPLES: Record<string, unknown> = { ventas, mensaje, bici }
 
-const Preview = ({ d, template = d.template }: Props & { template?: api.DisplayDetailV2['template'] }) => (
-	<EnginePreview deviceId={d.deviceId} template={template} vars={d.vars} assets={d.assets} />
-)
-
-export function LiveV2({ d }: Props) {
-	return (
-		<div className="grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8">
-			<section aria-labelledby="vista">
-				<h2 id="vista" className="mb-3 text-center lg:text-left">
-					Vista previa en vivo
-				</h2>
-				<Preview d={d} />
-			</section>
-			<div className="space-y-6">
-				<Problems lines={d.info?.problems?.map((p) => `La pantalla avisa: ${p.message}`) ?? []} />
-				<SendEvent d={d} />
-				<NextSchedules target={{ kind: 'display', id: d.deviceId }} />
-			</div>
-		</div>
-	)
-}
-
-function SendEvent({ d }: Props) {
+export function SendEvent({ d }: Props) {
 	const [invalid, setInvalid] = useState('')
+	const qc = useQueryClient()
 	const send = useMutation({
-		mutationFn: (e: { name: string; v?: unknown }) => api.sendEvent(d.deviceId, e),
+		// sin nombre de evento, son solo variables (se guardan y llegan al conectarse)
+		mutationFn: (e: { name: string; v?: unknown }) =>
+			e.name ? api.sendEvent(d.deviceId, e) : api.patchVars(d.deviceId, e.v as Record<string, unknown>),
+		onSuccess: () => qc.invalidateQueries({ queryKey: ['display', d.deviceId] }),
 	})
 	const onSubmit = (e: FormEvent<HTMLFormElement>) => {
 		e.preventDefault()
@@ -55,6 +30,8 @@ function SendEvent({ d }: Props) {
 		const name = String(form.get('name'))
 		const text = String(form.get('v')).trim()
 		setInvalid('')
+		if (!name && !text) return setInvalid('Escribe un evento, unas variables o las dos cosas.')
+		if (name && !d.online) return setInvalid('La pantalla no está conectada: el evento no llegaría.')
 		try {
 			send.mutate(text ? { name, v: JSON.parse(text) } : { name })
 		} catch (err) {
@@ -66,13 +43,15 @@ function SendEvent({ d }: Props) {
 	return (
 		<form className="card" aria-labelledby="evento" onSubmit={onSubmit}>
 			<h2 id="evento" className={CARD_HEAD}>
-				Enviar un evento
+				Mensaje propio
 			</h2>
 			<div className="space-y-4 p-4 sm:p-5">
-				{!d.online && <p className="alert alert-info">La pantalla no está conectada: el evento no llegaría.</p>}
+				{!d.online && (
+					<p className="alert alert-info">Sin conexión: un evento no llegaría; las variables sí, al conectarse.</p>
+				)}
 				<label className="field">
-					Nombre del evento
-					<input name="name" required pattern="[a-z0-9][a-z0-9_\-]{0,31}" autoComplete="off" spellCheck={false} />
+					Nombre del evento (opcional)
+					<input name="name" pattern="[a-z0-9][a-z0-9_\-]{0,31}" autoComplete="off" spellCheck={false} />
 				</label>
 				<label className="field">
 					Variables (JSON, opcional)
@@ -81,9 +60,9 @@ function SendEvent({ d }: Props) {
 				<Problems lines={[...(invalid ? [invalid] : []), ...api.errorLines(send.error, EXPLAIN)]} />
 			</div>
 			<div className={CARD_FOOT}>
-				<Status m={send} text="Evento enviado." />
-				<button className="btn btn-primary" disabled={!d.online || send.isPending}>
-					Enviar evento
+				<Status m={send} text="Mensaje enviado." />
+				<button className="btn btn-primary" disabled={send.isPending}>
+					Enviar mensaje
 				</button>
 			</div>
 		</form>
@@ -246,86 +225,6 @@ function Images({ d }: Props) {
 				</div>
 			</form>
 		</section>
-	)
-}
-
-// La plantilla activa como JSON, validada al escribir con las mismas reglas que la API
-export function TemplateV2({ d }: Props) {
-	const qc = useQueryClient()
-	const initial = useMemo(() => fmt(d.template), [d.template])
-	const [text, setText, draft] = useDraft(`/displays/${d.deviceId}/plantillas`, initial)
-	const parsed = useMemo(() => {
-		let json: unknown
-		try {
-			json = JSON.parse(text)
-		} catch (e) {
-			return { errors: [`No es JSON válido: ${(e as Error).message}`] }
-		}
-		const r = validateTemplate(json, { assets: Object.fromEntries(d.assets.map((a) => [a.id, a])) })
-		return r.ok ? { template: r.template, errors: [] } : { errors: api.issueLines(r.issues) }
-	}, [text, d.assets])
-	const save = useMutation({
-		mutationFn: () => api.putTemplateV2(d.deviceId, parsed.template),
-		onSuccess: (detail) => {
-			qc.setQueryData(['display', d.deviceId], detail)
-			draft.reset()
-		},
-	})
-
-	return (
-		<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-8">
-			<form
-				className="card"
-				aria-label="Editor de plantilla"
-				onSubmit={(e) => {
-					e.preventDefault()
-					if (parsed.template) save.mutate()
-				}}
-			>
-				<div className="space-y-4 p-4 sm:p-5">
-					<label className="field">
-						Partir de un ejemplo
-						<select value="" onChange={(e) => setText(fmt(EXAMPLES[e.target.value]))}>
-							<option value="" disabled>
-								Elige un ejemplo…
-							</option>
-							{Object.keys(EXAMPLES).map((name) => (
-								<option key={name} value={name}>
-									{name}
-								</option>
-							))}
-						</select>
-					</label>
-					<label className="field">
-						Plantilla (JSON)
-						<textarea
-							value={text}
-							onChange={(e) => setText(e.target.value)}
-							rows={24}
-							spellCheck={false}
-							aria-invalid={!parsed.template}
-						/>
-					</label>
-					<Problems lines={parsed.errors} />
-					<Problems lines={api.errorLines(save.error, EXPLAIN)} />
-				</div>
-				<div className={CARD_FOOT}>
-					<Status m={save} text="Guardada." />
-					{draft.dirty && (
-						<button type="button" className="btn btn-ghost" onClick={draft.reset}>
-							Descartar
-						</button>
-					)}
-					<button className="btn btn-primary" disabled={!parsed.template || save.isPending}>
-						Guardar y activar
-					</button>
-				</div>
-			</form>
-			{/* Con errores se sigue viendo la guardada */}
-			<div>
-				<Preview d={d} template={parsed.template} />
-			</div>
-		</div>
 	)
 }
 

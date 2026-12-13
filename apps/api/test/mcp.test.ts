@@ -7,6 +7,7 @@ import { METADISPLAY_CONTRACT } from '@atekos/shared/contract'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PNG } from 'pngjs'
+import { SKILL_NAMES } from '../src/mcp/skills'
 import { connect, registeredUser } from './oauth-helpers'
 import { startStack } from './stack'
 
@@ -69,21 +70,28 @@ describe('mcp', () => {
 		expect(tools).toEqual([
 			'create_device',
 			'create_display',
+			'create_display_token',
 			'delete_asset_v2',
 			'delete_display_template',
+			'edit_template',
 			'get_device',
 			'get_display',
+			'get_display_asset',
 			'get_display_contract',
 			'get_display_guide',
+			'get_display_state',
 			'get_display_template',
+			'get_skill',
 			'list_devices',
 			'list_display_events',
 			'list_displays',
+			'list_skills',
 			'manage_webhooks',
 			'preview_display',
 			'send_display_command',
 			'send_event',
 			'set_device_state',
+			'set_display_constants',
 			'set_display_template',
 			'set_template_v2',
 			'set_vars',
@@ -115,6 +123,7 @@ describe('mcp', () => {
 			'atekos://contract/v2/template.schema.json',
 			'atekos://guide/mdp2.md',
 			'atekos://guide/pantallas.md',
+			...[...SKILL_NAMES].sort().map((n) => `atekos://skill/${n}.md`),
 		])
 		const res = await client.readResource({ uri: 'atekos://contract/asyncapi.json' })
 		expect(JSON.parse((res.contents[0] as { text: string }).text).asyncapi).toBe('3.0.0')
@@ -423,5 +432,128 @@ describe('mcp', () => {
 		for (const tool of ['preview_display', 'manage_webhooks', 'get_display'])
 			expect((await other.call(tool, { deviceId })).body, tool).toMatchObject({ error: 'not_found' })
 		expect((await other.call('set_vars', { deviceId, vars: { n: 1 } })).body).toMatchObject({ error: 'not_found' })
+	})
+
+	it('2.1: token de pantalla, constantes, ver un asset, editar por partes, estado y skills', async () => {
+		const { agent } = await registeredUser(s.url)
+		const grant = await connect(s.url, agent)
+		const { client, call } = await mcp(grant.access_token)
+		const deviceId = 'md-0000000000E1'
+		await call('create_display', { deviceId, name: 'Barra' })
+		const path = `/api/v1/displays/${deviceId}`
+		const displayId = (await agent.get(path).expect(200)).body.id as string
+
+		// ninguna herramienta borra pantallas ni dispositivos
+		const names = (await client.listTools()).tools.map((t) => t.name)
+		expect(names.filter((n) => /^(delete|remove)_(display|device)$/.test(n))).toEqual([])
+
+		// ---------- token: solo display:connect, de esa pantalla, visible una vez y auditado ----------
+		// pedir otro alcance no sirve de nada: la herramienta no lo admite
+		const made = await call('create_display_token', { deviceId, scopes: ['displays:write'] })
+		expect(made.body).toMatchObject({ deviceId, scopes: ['display:connect'], expiresAt: null })
+		const secret = made.body.token as string
+		expect(secret).toMatch(/^dmt_/)
+		const tokens = (await agent.get('/api/v1/tokens').expect(200)).body as Record<string, unknown>[]
+		expect(tokens).toEqual([expect.objectContaining({ displayId, deviceId: null, scopes: ['display:connect'] })])
+		expect(JSON.stringify(tokens)).not.toContain(secret)
+		await request(s.url).get(path).set('authorization', `Bearer ${secret}`).expect(404) // no administra
+		const audit = await s.c.mongo.collection('display_events').find({ 'command.type': 'token.create' }).toArray()
+		expect(audit).toMatchObject([{ actor: { kind: 'token' }, command: { tokenId: made.body.tokenId } }])
+		expect(JSON.stringify(audit)).not.toContain(secret)
+		for (let i = 1; i < 10; i++) expect((await call('create_display_token', { deviceId })).isError).toBe(false)
+		expect((await call('create_display_token', { deviceId })).body).toMatchObject({ error: 'too_many_requests' })
+
+		const reader = await mcp(
+			(await connect(s.url, (await registeredUser(s.url)).agent, { scope: 'devices:read' })).access_token,
+		)
+		expect((await reader.call('create_display_token', { deviceId })).isError).toBe(true)
+		const other = await mcp((await connect(s.url, (await registeredUser(s.url)).agent)).access_token)
+		for (const [tool, args] of [
+			['create_display_token', {}],
+			['get_display_state', {}],
+			['set_display_constants', { constants: {} }],
+			['get_display_asset', { assetId: 'logo' }],
+			['edit_template', { ops: [{ op: 'remove', path: '/layers/0' }] }],
+		] as const)
+			expect((await other.call(tool, { deviceId, ...args })).body, tool).toMatchObject({ error: 'not_found' })
+
+		// ---------- constantes y estado ----------
+		expect((await call('set_display_constants', { deviceId, constants: { mesa: 4 } })).body).toEqual({
+			constants: { mesa: 4 },
+		})
+		expect((await call('get_display', { deviceId })).body).toMatchObject({ constants: { mesa: 4 } })
+		expect((await call('get_display_state', { deviceId })).body).toEqual({ online: false, state: null, at: null })
+		const rotate = { op: 'rotate', rot: 90 }
+		expect((await call('send_display_command', { deviceId, command: rotate })).body).toMatchObject({
+			error: 'device_offline',
+		})
+
+		// ---------- ver un asset ----------
+		await call('upload_asset_v2', { deviceId, assetId: 'logo', base64: png(8, 8, () => [0, 255, 0, 255]) })
+		const shot = (await client.callTool({
+			name: 'get_display_asset',
+			arguments: { deviceId, assetId: 'logo' },
+		})) as CallToolResult
+		const image = shot.content[0] as { type: string; data: string; mimeType: string }
+		expect(image).toMatchObject({ type: 'image', mimeType: 'image/png' })
+		expect(PNG.sync.read(Buffer.from(image.data, 'base64')).width).toBe(64) // ampliada para poder mirarla
+
+		// ---------- editar por partes ----------
+		const edit = (ops: object[], templateId?: string) =>
+			call('edit_template', { deviceId, ops, ...(templateId && { templateId }) })
+		const sprite = { type: 'sprite', id: 'bicho', x: 0, y: 0, rows: ['##', '#.'], pal: { '#': '#FF0000' } }
+		const edited = await edit([
+			{ op: 'add', path: '/layers/-', value: { id: 'fx', items: [sprite] } },
+			{ op: 'add', path: '/vars/vel', value: 3 },
+			{ op: 'add', path: '/lists/xs', value: [1, 2] },
+			{ op: 'add', path: '/functions/sube', value: [{ inc: 'vel' }] },
+			{ op: 'add', path: '/rules/-', value: { on: 'btn0.short', do: [{ call: 'sube' }] } },
+			{ op: 'move', from: '/layers/fx', path: '/layers/base' },
+			{ op: 'replace', path: '/layers/fx/items/bicho/rows/1', value: '.#' },
+			{ op: 'add', path: '/layers/fx/items/bicho', value: { type: 'rect', x: 0, y: 0, w: 1, h: 1, fill: '#000' } },
+		])
+		expect(edited.body).toMatchObject({
+			templateId: 'inicio',
+			version: 2,
+			active: true,
+			layers: [
+				{ id: 'fx', items: 2 },
+				{ id: 'base', items: 2 },
+			],
+		})
+		const stored = (await call('get_display_template', { deviceId })).body
+		expect(stored).toMatchObject({
+			vars: { mensaje: '', vel: 3 },
+			layers: [{ items: [{ type: 'rect' }, { rows: ['##', '.#'] }] }, { id: 'base' }],
+		})
+
+		// todo o nada: una operación mala o un resultado inválido no guardan nada
+		const remove = { op: 'remove', path: '/layers/fx' }
+		expect((await edit([remove, { op: 'remove', path: '/layers/nada' }])).body).toMatchObject({
+			error: 'invalid_edit',
+			issues: [{ path: '/ops/1' }],
+		})
+		for (const path of ['/__proto__/x', '/layers/base/__proto__', '/vars/__proto__'])
+			expect((await edit([{ op: 'add', path, value: 1 }])).body, path).toMatchObject({ error: 'invalid_edit' })
+		expect(
+			(await edit([remove, { op: 'add', path: '/layers/base/items/-', value: { type: 'x' } }])).body,
+		).toMatchObject({ error: 'invalid_template' })
+		expect((await edit([{ op: 'replace', path: '/id', value: 'otra' }])).body).toMatchObject({ error: 'invalid_edit' })
+		expect((await call('get_display_template', { deviceId })).body).toEqual(stored)
+
+		// una guardada que no es la activa se edita sin activarla
+		await call('set_template_v2', { deviceId, template: { id: 'noche', layers: [] } })
+		const old = await edit([{ op: 'add', path: '/vars/vel', value: 9 }], 'inicio')
+		expect(old.body).toMatchObject({ templateId: 'inicio', version: 3, active: false })
+		expect((await call('get_display', { deviceId })).body).toMatchObject({ activeTemplateId: 'noche' })
+
+		// ---------- skills ----------
+		expect(((await call('list_skills')).body as unknown as { name: string }[]).map((k) => k.name)).toEqual(SKILL_NAMES)
+		expect((await call('get_skill', { name: 'juegos' })).text).toContain('# Construir un videojuego')
+		expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(SKILL_NAMES)
+		const prompt = await client.getPrompt({ name: 'logica' })
+		expect(prompt.messages[0]!.content).toMatchObject({ text: expect.stringContaining('# Lógica') })
+		const res = await client.readResource({ uri: 'atekos://skill/logica.md' })
+		expect((res.contents[0] as { text: string }).text).toContain('# Lógica')
 	})
 })

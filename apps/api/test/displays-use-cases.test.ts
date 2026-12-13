@@ -19,6 +19,7 @@ const record: DisplayRecord = {
 	protocol: 1,
 	activeTemplateId: 'inicio',
 	values: { a: 1, b: 'x' },
+	constants: {},
 	info: null,
 	lastSeenAt: null,
 	createdAt: '2026-01-01T00:00:00.000Z',

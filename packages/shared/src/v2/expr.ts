@@ -89,7 +89,9 @@ export interface Scope {
 	builtin(name: string): Value | undefined
 	tl?(name: string): number
 	playing?(name: string): boolean
-	// aleatorio uniforme en [0,1) para rnd(); por defecto Math.random
+	// lista declarada (§18.6), para at() y size()
+	list?(name: string): readonly number[] | undefined
+	// aleatorio uniforme en [0,1) para rnd() y rand(); por defecto Math.random
 	rnd?(): number
 	// errores de ejecución acumulados (§8.1)
 	errors: number
@@ -100,23 +102,38 @@ export interface ScopeInit {
 	builtins?: Readonly<Record<string, Value>>
 	tl?: (name: string) => number
 	playing?: (name: string) => boolean
+	lists?: Readonly<Record<string, readonly number[]>>
 	rnd?: () => number
 }
 
 export const BUILTINS = [
 	...['$w', '$h', '$t', '$tick', '$i', '$now', '$hh', '$mm', '$ss', '$dow', '$day', '$mon', '$year', '$online'],
+	...['$id', '$uid'],
 	...Array.from({ length: 16 }, (_, i) => `$b${i}`),
 ]
 const BUILTIN_SET = new Set(BUILTINS)
 // §15 no nombra $dow, pero cambia con el reloj igual que $day
 const TIME_BUILTINS = new Set(['$t', '$tick', '$now', '$hh', '$mm', '$ss', '$dow', '$day', '$mon', '$year'])
-const TIME_FUNCTIONS = new Set(['loop', 'tri', 'wave', 'tl', 'playing', 'rnd'])
+const TIME_FUNCTIONS = new Set(['loop', 'tri', 'wave', 'tl', 'playing', 'rnd', 'rand'])
+// §18: lo que una pantalla 2.0 no sabe evaluar
+const EXT_NAMES = new Set(['rand', 'noise', 'hit', 'dist', 'at', 'size', '$id', '$uid'])
+const DEF_MAX_DEPTH = 8
+
+export type Defs = Readonly<Record<string, string>>
 
 const defaultBuiltin = (name: string): Value =>
-	name === '$w' ? 172 : name === '$h' ? 320 : name === '$online' || /^\$b\d/.test(name) ? false : 0
+	name === '$w'
+		? 172
+		: name === '$h'
+			? 320
+			: name === '$id'
+				? ''
+				: name === '$online' || /^\$b\d/.test(name)
+					? false
+					: 0
 
 export function createScope(init: ScopeInit = {}): Scope {
-	const { vars = {}, builtins = {}, tl, playing, rnd } = init
+	const { vars = {}, builtins = {}, tl, playing, lists, rnd } = init
 	const scope: Scope = {
 		getVar: (name) =>
 			vars instanceof Map
@@ -129,6 +146,7 @@ export function createScope(init: ScopeInit = {}): Scope {
 	}
 	if (tl) scope.tl = tl
 	if (playing) scope.playing = playing
+	if (lists) scope.list = (name) => (Object.hasOwn(lists, name) ? lists[name] : undefined)
 	if (rnd) scope.rnd = rnd
 	return scope
 }
@@ -242,11 +260,35 @@ function mix(c1: string, c2: string, t: number): string {
 	return `#${out.slice(0, a[3] < 255 || b[3] < 255 ? 4 : 3).join('')}`
 }
 
+const random = (s: Scope) => s.rnd?.() ?? Math.random()
+
+// entero uniforme en [a, b], los dos incluidos (§18.7)
+function rand(a: number, b: number, s: Scope): number {
+	const [lo, hi] = [round(a), round(b)].sort((x, y) => x - y) as [number, number]
+	return lo + Math.floor(random(s) * (hi - lo + 1))
+}
+
+// pseudoaleatorio fijo para (x, s), en 32 bits sin signo (§18.7)
+function noise(x: number, seed: number): number {
+	let h = (Math.imul(round(x), 0x27d4eb2d) + Math.imul(round(seed), 0x165667b1)) >>> 0
+	h = (h ^ (h >>> 15)) >>> 0
+	h = Math.imul(h, 0x2c1b3c6d) >>> 0
+	h = (h ^ (h >>> 12)) >>> 0
+	h = Math.imul(h, 0x297a2d39) >>> 0
+	h = (h ^ (h >>> 15)) >>> 0
+	return h / 2 ** 32
+}
+
 type Impl = (a: Value[], s: Scope) => Value
 const num =
 	(f: (...n: number[]) => number): Impl =>
 	(a) =>
 		f(...a.map(toNumber))
+
+const hit = (r: number[]) => {
+	const [ax, ay, aw, ah, bx, by, bw, bh] = r as [number, number, number, number, number, number, number, number]
+	return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
+}
 
 // [mínimo de argumentos, máximo, implementación]
 const FUNCTIONS = new Map<string, [number, number, Impl]>([
@@ -286,7 +328,13 @@ const FUNCTIONS = new Map<string, [number, number, Impl]>([
 	['var', [1, 1, (a, s) => sanitize(s.getVar(toText(a[0]!)))]],
 	['pick', [2, 13, (a) => a[1 + clamp(round(toNumber(a[0]!)), 0, a.length - 2)]!]],
 	// entero en [0, n); 0 si n < 1
-	['rnd', [1, 1, (a, s) => Math.floor((s.rnd?.() ?? Math.random()) * Math.max(toNumber(a[0]!), 0))]],
+	['rnd', [1, 1, (a, s) => Math.floor(random(s) * Math.max(toNumber(a[0]!), 0))]],
+	['rand', [2, 2, (a, s) => rand(toNumber(a[0]!), toNumber(a[1]!), s)]],
+	['noise', [1, 2, num((x, s = 0) => noise(x!, s))]],
+	['hit', [8, 8, (a) => hit(a.map(toNumber))]],
+	['dist', [4, 4, num((x1, y1, x2, y2) => Math.sqrt((x2! - x1!) * (x2! - x1!) + (y2! - y1!) * (y2! - y1!)))]],
+	['at', [2, 2, (a, s) => s.list?.(toText(a[0]!))?.[round(toNumber(a[1]!))] ?? 0]],
+	['size', [1, 1, (a, s) => s.list?.(toText(a[0]!))?.length ?? 0]],
 ])
 
 export const FUNCTION_NAMES: readonly string[] = [...FUNCTIONS.keys()]
@@ -294,7 +342,7 @@ export const FUNCTION_NAMES: readonly string[] = [...FUNCTIONS.keys()]
 // ---------- Análisis ----------
 
 export interface ExprError {
-	code: 'expr_syntax' | 'expr_unknown_fn' | 'expr_too_long'
+	code: 'expr_syntax' | 'expr_unknown_fn' | 'expr_too_long' | 'bad_value'
 	message: string
 	hint: string
 	pos: number // índice (UTF-16) dentro del texto recibido
@@ -306,7 +354,11 @@ interface Analysis {
 	builtins: Set<string>
 	// nombres literales pasados a tl() y playing()
 	timelines: Set<string>
+	// nombres pasados a at() y size()
+	lists: Set<string>
 	timeDep: boolean
+	// usa funciones o predefinidas de §18
+	ext: boolean
 	nodes: number
 }
 
@@ -364,18 +416,53 @@ function lex(src: string): Token[] {
 const BINARY_LEVELS: BinaryOp[][] = [['||'], ['&&'], ['==', '!='], ['<', '<=', '>', '>='], ['+', '-'], ['*', '/', '%']]
 const VAR_NAME = /^[a-z_][a-z0-9_]{0,31}$/
 
-function parse(src: string) {
-	if (src.length > EXPR_MAX_CHARS && (src.length > EXPR_MAX_CHARS * 2 || [...src].length > EXPR_MAX_CHARS))
-		fail('expr_too_long', `La expresión supera ${EXPR_MAX_CHARS} caracteres`, 0, 'Divídela o usa variables')
-	const tokens = lex(src)
+const tooLong = (src: string) =>
+	src.length > EXPR_MAX_CHARS && (src.length > EXPR_MAX_CHARS * 2 || [...src].length > EXPR_MAX_CHARS)
+const failLong = (pos: number): never =>
+	fail('expr_too_long', `La expresión supera ${EXPR_MAX_CHARS} caracteres`, pos, 'Divídela o usa variables')
+
+// §18.5: cada nombre de un def se sustituye por su cuerpo entre paréntesis; los límites de §8.2 valen para lo expandido
+function expandDefs(src: string, defs: Defs, stack: readonly string[]): Token[] {
+	const out: Token[] = []
+	let chars = [...src].length
+	const walk = (tokens: Token[], chain: readonly string[], at?: number) =>
+		tokens.forEach((tk, i) => {
+			const next = tokens[i + 1]
+			if (tk.t !== 'id' || !Object.hasOwn(defs, tk.v) || (next?.t === 'op' && next.v === '(')) {
+				out.push(at === undefined ? tk : { ...tk, pos: at })
+				return
+			}
+			const pos = at ?? tk.pos
+			const body = defs[tk.v]!
+			if (chain.includes(tk.v))
+				fail('bad_value', `El def «${tk.v}» se usa a sí mismo`, pos, 'Rompe el ciclo entre defs')
+			if (chain.length >= DEF_MAX_DEPTH)
+				fail('expr_too_long', `Los defs anidan más de ${DEF_MAX_DEPTH} niveles`, pos, 'Simplifícalos')
+			// cada sustitución deja al menos dos tokens: esto acota el trabajo
+			if (out.length > EXPR_MAX_CHARS || tooLong(body)) failLong(pos)
+			chars += 2 + [...body].length - tk.v.length
+			out.push({ t: 'op', v: '(', pos })
+			walk(lex(body).slice(0, -1), [...chain, tk.v], pos)
+			out.push({ t: 'op', v: ')', pos })
+		})
+	walk(lex(src), stack)
+	if (chars > EXPR_MAX_CHARS) failLong(0)
+	return out
+}
+
+function parse(src: string, defs: Defs | undefined, stack: readonly string[]) {
+	if (tooLong(src)) failLong(0)
+	const tokens = defs ? expandDefs(src, defs, stack) : lex(src)
 	let at = 0
 	let nodes = 0
 	let depth = 0
 	const deps = new Set<string>()
 	const builtins = new Set<string>()
 	const timelines = new Set<string>()
+	const lists = new Set<string>()
 	let all = false
 	let timeDep = false
+	let ext = false
 	const depths = new WeakMap<Node, number>()
 
 	const peek = () => tokens[at]!
@@ -450,9 +537,10 @@ function parse(src: string) {
 					'expr_syntax',
 					`No existe la predefinida «${tk.v}»`,
 					tk.pos,
-					`Disponibles: ${BUILTINS.slice(0, 14).join(' ')} $b0…$b15`,
+					`Disponibles: ${BUILTINS.slice(0, 16).join(' ')} $b0…$b15`,
 				)
 			builtins.add(tk.v)
+			ext ||= EXT_NAMES.has(tk.v)
 			if (TIME_BUILTINS.has(tk.v)) timeDep = true
 			return node({ k: 'builtin', name: tk.v })
 		}
@@ -507,19 +595,30 @@ function parse(src: string) {
 		if (TIME_FUNCTIONS.has(name.v)) timeDep = true
 		const first = args[0]
 		if ((name.v === 'tl' || name.v === 'playing') && first?.k === 'lit') timelines.add(toText(first.v))
+		if (name.v === 'at' || name.v === 'size') {
+			if (first?.k !== 'lit' || typeof first.v !== 'string')
+				return fail(
+					'bad_value',
+					`El primer argumento de ${name.v}() es el nombre de una lista entre comillas`,
+					name.pos,
+					`Ejemplo: ${name.v}('tubos'${name.v === 'at' ? ', i' : ''})`,
+				)
+			lists.add(first.v)
+		}
+		ext ||= EXT_NAMES.has(name.v)
 		return node({ k: 'call', fn: name.v, args }, ...args)
 	}
 
 	const ast = ternary()
 	if (peek().t !== 'end')
 		fail('expr_syntax', `Sobra «${src.slice(peek().pos)}»`, peek().pos, 'Falta un operador o sobra un paréntesis')
-	return { ast, depth, nodes, builtins, timelines, timeDep, deps: all ? ('all' as const) : deps }
+	return { ast, depth, nodes, builtins, timelines, lists, timeDep, ext, deps: all ? ('all' as const) : deps }
 }
 
 // Compila el cuerpo de una expresión. Sin quitar el `=` (los huecos de texto no lo admiten).
-function compileBody(src: string): CompileResult {
+function compileBody(src: string, defs?: Defs, stack: readonly string[] = []): CompileResult {
 	try {
-		const { ast, ...info } = parse(src)
+		const { ast, ...info } = parse(src, defs, stack)
 		return { ok: true, expr: { src, ast }, ...info }
 	} catch (e) {
 		if (e instanceof Fail) return { ok: false, error: e.error }
@@ -528,9 +627,10 @@ function compileBody(src: string): CompileResult {
 }
 
 // Admite el `=` inicial de las propiedades; `pos` se refiere al texto recibido.
-export function compileExpr(src: string): CompileResult {
-	if (!src.startsWith('=')) return compileBody(src)
-	const r = compileBody(src.slice(1))
+// `stack`: defs que se están expandiendo (para validar el cuerpo de uno, su propio nombre).
+export function compileExpr(src: string, defs?: Defs, stack?: readonly string[]): CompileResult {
+	if (!src.startsWith('=')) return compileBody(src, defs, stack)
+	const r = compileBody(src.slice(1), defs, stack)
 	return r.ok ? r : { ok: false, error: { ...r.error, pos: r.error.pos + 1 } }
 }
 
@@ -642,13 +742,15 @@ export interface CompiledText {
 
 export type CompileTextResult = ({ ok: true; text: CompiledText } & Analysis) | { ok: false; error: ExprError }
 
-export function compileText(src: string): CompileTextResult {
+export function compileText(src: string, defs?: Defs): CompileTextResult {
 	const parts: CompiledText['parts'] = []
 	const deps = new Set<string>()
 	const builtins = new Set<string>()
 	const timelines = new Set<string>()
+	const lists = new Set<string>()
 	let all = false
 	let timeDep = false
+	let ext = false
 	let nodes = 0
 	let literal = ''
 	const error = (message: string, pos: number, hint: string): CompileTextResult => ({
@@ -672,7 +774,7 @@ export function compileText(src: string): CompileTextResult {
 			for (let quoted = false; end < src.length && (quoted || src[end] !== '}'); end++)
 				if (src[end] === "'") quoted = !quoted
 			if (end >= src.length) return error(`Hueco sin cerrar en la posición ${i}`, i, 'Cierra con } o usa {{')
-			const r = compileBody(src.slice(i + 1, end))
+			const r = compileBody(src.slice(i + 1, end), defs)
 			if (!r.ok) {
 				const pos = i + 1 + r.error.pos
 				return { ok: false, error: { ...r.error, pos, message: `${r.error.message} (posición ${pos} del texto)` } }
@@ -684,13 +786,15 @@ export function compileText(src: string): CompileTextResult {
 			else for (const v of r.deps) deps.add(v)
 			for (const v of r.builtins) builtins.add(v)
 			for (const v of r.timelines) timelines.add(v)
+			for (const v of r.lists) lists.add(v)
 			timeDep ||= r.timeDep
+			ext ||= r.ext
 			nodes += r.nodes
 			i = end
 		} else literal += c
 	}
 	if (literal) parts.push(literal)
-	return { ok: true, text: { parts }, deps: all ? 'all' : deps, builtins, timelines, timeDep, nodes }
+	return { ok: true, text: { parts }, deps: all ? 'all' : deps, builtins, timelines, lists, timeDep, ext, nodes }
 }
 
 export function evalText(text: CompiledText, scope: Scope, maxBytes = TEXT_MAX_BYTES): string {

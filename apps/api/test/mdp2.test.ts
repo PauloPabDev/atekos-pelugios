@@ -23,6 +23,7 @@ const record = {
 	protocol: 2 as const,
 	activeTemplateId: 'escena',
 	values: { a: 1 },
+	constants: {},
 	info: null,
 	lastSeenAt: null,
 	createdAt: '',
@@ -36,6 +37,8 @@ describe('ReceiveEvent', () => {
 			takeEventSlot: vi.fn(async () => o.slot ?? true),
 			markEvent: vi.fn(async () => {}),
 			nextGeneration: vi.fn(),
+			saveState: vi.fn(),
+			lastState: vi.fn(),
 		}
 		const eventLog = { appendDeviceEvent: vi.fn(async () => {}) }
 		const hooks = { dispatch: vi.fn() }

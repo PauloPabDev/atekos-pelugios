@@ -65,13 +65,14 @@ El consentimiento concede estos scopes. El cliente puede pedir menos; si no pide
 |---|---|
 | `devices:read` | `list_devices`, `get_device`. |
 | `devices:write` | `create_device`, `set_device_state`, `update_device_data`. |
-| `displays:write` | Todas las de pantallas: `list_displays`, `get_display`, `create_display`, `update_display`, `delete_display_template`, `send_display_command`, `list_display_events`; las de MetaDisplay 2 (`validate_template_v2`, `set_template_v2`, `upload_asset_v2`, `set_vars`, `send_event`, `preview_display`, `manage_webhooks`) y las 1.x (`get_display_template`, `set_display_template`, `update_display_data`, `upload_display_image`). |
-| cualquiera | `get_display_guide`, `get_display_contract` y sus recursos (son públicos). |
+| `displays:write` | Todas las de pantallas, incluida `create_display_token` (**la app puede crear tokens de conexión para tus pantallas**), `edit_template`, `get_display_state`, `set_display_constants`, `get_display_asset`: `list_displays`, `get_display`, `create_display`, `update_display`, `delete_display_template`, `send_display_command`, `list_display_events`; las de MetaDisplay 2 (`validate_template_v2`, `set_template_v2`, `upload_asset_v2`, `set_vars`, `send_event`, `preview_display`, `manage_webhooks`) y las 1.x (`get_display_template`, `set_display_template`, `update_display_data`, `upload_display_image`). |
+| cualquiera | `get_display_guide`, `get_display_contract`, `list_skills`, `get_skill`, sus prompts y recursos (son públicos). |
 
 - El grant actúa como un **token sin ligar del usuario** (`kind: 'token'`, sin `deviceId` ni `displayId`). Las políticas de siempre (`canRead`, `canWrite`, `canAdminDisplay`) deciden con sus scopes.
 - **Altas:** `canCreate` (`apps/api/src/modules/devices/domain/policy.ts`) deja crear a la sesión y a un token sin ligar con el scope de escritura. La REST no cambia: `POST /devices` y `POST /displays` siguen exigiendo sesión en la ruta. Solo el MCP llega al caso de uso con un token.
-- **Qué puede borrar:** solo plantillas guardadas de una pantalla (`delete_display_template`, nunca la activa). **No se exponen** borrar dispositivos o pantallas, crear tokens, cambiar la visibilidad ni la telemetría.
-- Los comandos a la pantalla se limitan a `display.refresh`, `display.brightness` y `display.info`, igual que la REST, y quedan auditados con el id del grant.
+- **Qué puede borrar:** plantillas guardadas (`delete_display_template`, nunca la activa), imágenes (`delete_asset_v2`) y, con `edit_template`, partes de una plantilla. **No se exponen** borrar dispositivos o pantallas, revocar tokens, cambiar la visibilidad ni la telemetría.
+- **Tokens:** la única excepción a «un token no crea tokens» es `create_display_token` (ver «Seguridad»).
+- Los comandos a la pantalla son `display.refresh`, `display.brightness`, `display.info` y, en 2, `rotate`, `tz`, `reboot` y `clear`, igual que la REST; quedan auditados con el id del grant.
 
 ## Herramientas
 
@@ -92,7 +93,7 @@ Todas devuelven el JSON del caso de uso en `content[0].text`. Un error del domin
 | `update_display` | `{ deviceId, name?, activeTemplateId? }` (`PatchDisplayInput`) | `Display`. Renombra y/o activa una plantilla guardada (422 `template_not_found` si no existe). |
 | `delete_display_template` | `{ deviceId, templateId }` | `{ ok: true }`. La activa → 409 `conflict`. Es la única herramienta destructiva (`destructiveHint`). |
 | `update_display_data` | `{ deviceId, values, replace? = false }` | Cualquier pantalla. Merge por defecto; `replace: true` sustituye todos. 1.x: `DisplayValues` → `{ values }`. 2: lo mismo que `set_vars` → `{ vars }`. |
-| `send_display_command` | `{ deviceId, command }` (`DisplayCommand`: `display.refresh`, `display.brightness { percent 0–50 }` o `display.info`) | `{ ok: true }`. Sin conexión → 409 `device_offline`. |
+| `send_display_command` | **Brillo** y otros comandos: `{ deviceId, command }` (`display.refresh`, `display.brightness { percent 0–50 }` o `display.info`; en 2 también `{ op: 'rotate', rot }`, `{ op: 'tz', offset }`, `{ op: 'reboot' }`, `{ op: 'clear' }`) | `{ ok: true }`. Sin conexión → 409 `device_offline`. |
 | `list_display_events` | `{ deviceId, limit? = 20 }` (1–200) | `DisplayEvent[]`: toques y botones, del más reciente al más antiguo. |
 | `upload_display_image` | `{ deviceId, url? \| base64?, assetId?, width?, height?, fit? = 'contain', background?, frames? }` | Cualquier pantalla. 1.x: `width` y `height` obligatorios → `{ ref, element, bytes }` (ver «Imágenes por referencia»). 2: `assetId` obligatorio → el asset, como `upload_asset_v2`. |
 | `get_display_guide` | `{ protocol?: 1 \| 2 }` (por defecto 2) | La guía para la IA, en Markdown (ver «Guía para la IA»). |
@@ -108,10 +109,18 @@ Todas devuelven el JSON del caso de uso en `content[0].text`. Un error del domin
 | `set_template_v2` | `{ deviceId, template }` | Guarda, activa y avisa a la pantalla: `{ deviceId, activeTemplateId, rev, version, online, vars, templates, assets }`. |
 | `upload_asset_v2` | `{ deviceId, assetId, url? \| base64?, w?, h?, fit? = 'contain', frames? = 1 }` | El asset. `url` pasa la misma guardia SSRF que `upload_display_image`; 10 subidas por minuto y usuario, compartidas con la REST. |
 | `delete_asset_v2` | `{ deviceId, assetId }` | `{ ok: true }`. |
-| `set_vars` | `{ deviceId, vars, replace? = false }` | `{ vars }`. `null` borra. |
+| `set_vars` | `{ deviceId, vars, replace? = false }` | `{ vars }`. `null` borra. Una lista declarada recibe un arreglo de números. |
+| `edit_template` | `{ deviceId, ops, templateId? }`: JSON Patch (`add`, `replace`, `remove`, `move`); capas y elementos por `id` o índice; ≤200 ops | Valida el resultado entero y guarda todo o nada: `{ templateId, version, rev, active, online, layers }`. Editar una no activa no la activa; si otro la cambió a la vez → 409. |
+| `get_display_state` | `{ deviceId }` | `{ online, state, at }`. Pide uno nuevo y espera hasta 2 s. |
+| `set_display_constants` | `{ deviceId, constants }` (≤32; sustituye todas) | `{ constants }`. Se ven en `get_display`. |
+| `get_display_asset` | `{ deviceId, assetId }` | **Imagen PNG** del asset (las pequeñas, ampliadas) y sus medidas. |
+| `create_display_token` | `{ deviceId }` | `{ deviceId, tokenId, name, scopes: ['display:connect'], expiresAt: null, token }`. El `token` solo sale aquí. |
+| `list_skills` · `get_skill` | `—` · `{ name }` | La lista · el Markdown de la skill. |
 | `send_event` | `{ deviceId, name, v? }` | `{ ok: true }`. Sin conexión → `device_offline`. |
 | `preview_display` | `{ deviceId, template?, vars?, t?, rot?, scale? = 2 }` | **Una imagen PNG** del renderizador de referencia, con los assets y vars de la pantalla. No guarda. 30 por minuto y usuario, compartidas con `POST /api/v1/displays/:id/preview` (misma entrada, `scale` 1 por defecto). No simula botones ni eventos; la hora sale en UTC. |
 | `manage_webhooks` | `{ deviceId, hooks?: [{ event, url }] }` | Sin `hooks`, la lista. Con `hooks`, la sustituye (≤5; el `secret` nuevo solo se ve aquí). |
+
+**Skills.** [`metadisplay2/skills/`](metadisplay2/skills/) son guías en español por tema (estructura, capas y pixel-art, animaciones con botones, lógica, juegos, datos y eventos, flujo de trabajo). Salen como herramientas, como **prompts** MCP con el mismo nombre y como recursos `atekos://skill/<nombre>.md`. `apps/api/test/mcp-skills.test.ts` valida cada bloque JSON. Guía para personas: [`metadisplay2/GUIA.md`](metadisplay2/GUIA.md).
 
 La plantilla, los valores y las variables entran como objetos libres, porque la misma herramienta sirve para los dos protocolos: los valida el caso de uso y un fallo devuelve `issues` con ruta y motivo, como la REST.
 
@@ -167,13 +176,13 @@ Las medidas y los topes de la guía salen de las constantes de shared y del `DIS
 2. Si hay imágenes: `upload_asset_v2 { "deviceId": "md-34B7DA01ABCD", "assetId": "logo", "url": "https://…/logo.png", "w": 64, "h": 64 }`.
 3. `validate_template_v2` → corregir los `issues` → `preview_display` → `set_template_v2`.
 4. `set_vars { "deviceId": "md-34B7DA01ABCD", "vars": { "ventas": 42 } }`.
-5. La pantalla física necesita su token `display:connect`, que el usuario crea en la web (Tokens). El MCP no crea tokens.
+5. La pantalla física necesita su token `display:connect`: el usuario lo crea en la web (Tokens) o pide `create_display_token`.
 
 En una pantalla 1.x: `upload_display_image`, `set_display_template` (ejemplos en [`metadisplay/examples`](metadisplay/examples), imágenes por su `ref:`, subiendo `version`) y `update_display_data`. Formato: la guía 1.x, [`metadisplay/PLANTILLAS.md`](metadisplay/PLANTILLAS.md), [`metadisplay/DISENO.md`](metadisplay/DISENO.md) y [`metadisplay/CONTRATO.md`](metadisplay/CONTRATO.md).
 
 ## Conectar un cliente
 
-Todos descubren OAuth solos a partir de la URL: no hay que copiar tokens.
+Todos descubren OAuth solos a partir de la URL: no hay que copiar tokens para conectar el cliente.
 
 **Claude Code**
 
@@ -236,6 +245,8 @@ Para **desconectar**, entra en la web → Tokens → «Apps conectadas (IA)» �
   - DCR, `authorize` y `token` tienen el rate limit por IP del SDK. La IP real llega por `X-Forwarded-For` desde Caddy (`trust proxy` = 1).
   - El MCP permite 300 mensajes por minuto por app conectada.
   - El cuerpo admite hasta `DISPLAY_MAX_TEMPLATE_BYTES` (1 MB por defecto), como `/api/v1/displays`; el resto de la API sigue en 32 KB.
+- **`create_display_token`:** el alcance (`display:connect`) y la pantalla los fija el servidor; la herramienta no admite opciones. Exige un grant con `displays:write` (un token ligado o de dispositivo no vale), 10 por hora y usuario, sin caducidad (como la web por defecto), y queda auditado en `display_events` (`command.type = 'token.create'`, sin el secreto). Ese token solo sirve para `/ws/device`. Dos cosas a tener presentes: el secreto pasa por la conversación con la IA, y **revocar la app no revoca los tokens que creó** (se hace en Tokens).
+- **`edit_template`:** las rutas rechazan `__proto__` y el resultado pasa por la misma validación que una plantilla completa.
 - **`upload_display_image` con `url`:** guardia SSRF (solo https, IPs públicas comprobadas en la propia conexión, 3 redirecciones, 10 s, 8 MB). Las subidas viven 24 h en Redis, por pantalla.
 - El `client_secret` de los clientes confidenciales se guarda en claro en `oauth_clients.info`, porque el SDK lo compara así. Por sí solo no da tokens: hace falta un código aprobado por el usuario y su verificador PKCE.
 
@@ -264,4 +275,4 @@ curl -s -X POST $B/api/v1/mcp -H "authorization: Bearer $TOKEN" \
 
 El [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (`npx @modelcontextprotocol/inspector`) también sirve. Se elige el transporte *Streamable HTTP* con la URL del MCP y hace el flujo OAuth completo.
 
-Tests: `apps/api/test/oauth.test.ts` (servidor de autorización), `apps/api/test/mcp.test.ts` (herramientas y recursos con el cliente del SDK, incluido el recorrido MetaDisplay 2), `apps/api/test/mcp-images.test.ts` (redimensionado, referencias y guardia SSRF) y `apps/api/test/mcp-guide.test.ts` (los ejemplos de las guías).
+Tests: `apps/api/test/oauth.test.ts` (servidor de autorización), `apps/api/test/mcp.test.ts` (herramientas y recursos con el cliente del SDK, incluido el recorrido MetaDisplay 2), `apps/api/test/mcp-images.test.ts` (redimensionado, referencias y guardia SSRF), `apps/api/test/mcp-skills.test.ts` (los ejemplos de las skills) y `apps/api/test/mcp-guide.test.ts` (los ejemplos de las guías).

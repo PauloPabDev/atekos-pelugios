@@ -9,11 +9,17 @@ const v2 = {
 	protocol: 2,
 	online: true,
 	template: { id: 'inicio', vars: { mensaje: '' }, layers: [] },
+	templates: [{ id: 'inicio', version: 1, rev: '0'.repeat(16) }],
 	vars: { mensaje: 'HOLA' },
 	assets: [],
 }
 const mock = (extra: Parameters<typeof mockDisplay>[0] = {}) =>
-	mockDisplay({ [`GET ${base}`]: () => ({ body: v2 }), ...extra })
+	mockDisplay({
+		[`GET ${base}`]: () => ({ body: v2 }),
+		[`GET ${base}/state`]: () => ({ body: { online: true, state: null, at: null } }),
+		[`GET ${base}/constants`]: () => ({ body: { constants: {} } }),
+		...extra,
+	})
 
 // jsdom no implementa el canvas
 const put = vi.fn()
@@ -25,40 +31,40 @@ beforeEach(() => {
 	} as unknown as CanvasRenderingContext2D)
 })
 
-test('En vivo pinta el canvas, BOOT actúa solo en local y el evento se envía', async () => {
+test('En vivo avisa de que aún no hay estado y Control envía un mensaje propio', async () => {
 	const fetch = mock({ [`POST ${base}/events`]: () => ({ status: 202, body: { ok: true } }) })
 	renderApp(page)
 
 	await screen.findByRole('img', { name: 'Vista previa de la pantalla' })
 	await waitFor(() => expect(put).toHaveBeenCalled())
-	const calls = fetch.mock.calls.length
-	await userEvent.click(screen.getByRole('button', { name: 'BOOT largo' }))
-	expect(fetch.mock.calls.slice(calls).every(([, init]) => init?.method !== 'POST')).toBe(true)
+	expect(screen.getByText(/aún no ha informado su estado/)).toBeInTheDocument()
 
-	await userEvent.type(screen.getByLabelText('Nombre del evento'), 'amor')
-	await userEvent.click(screen.getByRole('button', { name: 'Enviar evento' }))
-	expect(await screen.findByText('Evento enviado.')).toBeInTheDocument()
+	await userEvent.click(screen.getByRole('link', { name: 'Control' }))
+	await userEvent.type(await screen.findByLabelText('Nombre del evento (opcional)'), 'amor')
+	await userEvent.click(screen.getByRole('button', { name: 'Enviar mensaje' }))
+	expect(await screen.findByText('Mensaje enviado.')).toBeInTheDocument()
 	expect(fetch).toHaveBeenCalledWith(`${base}/events`, expect.objectContaining({ body: '{"name":"amor"}' }))
 
 	// Un JSON mal escrito después no deja el «enviado» del intento anterior
 	await userEvent.type(screen.getByLabelText('Variables (JSON, opcional)'), '{{mal')
-	await userEvent.click(screen.getByRole('button', { name: 'Enviar evento' }))
+	await userEvent.click(screen.getByRole('button', { name: 'Enviar mensaje' }))
 	expect(screen.getByRole('alert')).toHaveTextContent('No es JSON válido')
-	await waitFor(() => expect(screen.queryByText('Evento enviado.')).not.toBeInTheDocument())
+	await waitFor(() => expect(screen.queryByText('Mensaje enviado.')).not.toBeInTheDocument())
 })
 
 test('el editor muestra los issues con ruta y pista, parte de un ejemplo y guarda', async () => {
 	const fetch = mock({ [`PUT ${base}/template`]: () => ({ body: v2 }) })
 	renderApp(`${page}/plantillas`)
 
+	await userEvent.click(await screen.findByRole('button', { name: 'Código' }))
 	const editor = await screen.findByLabelText('Plantilla (JSON)')
 	fireEvent.change(editor, { target: { value: '{"id":"x","layers":[{"id":"a","items":[{"type":"nada"}]}]}' } })
 	expect(screen.getByRole('alert')).toHaveTextContent(/\/layers\/0\/items\/0\/type: .+ \(.+\)/)
-	expect(screen.getByRole('button', { name: 'Guardar y activar' })).toBeDisabled()
+	expect(screen.getByRole('button', { name: 'Guardar y enviar a la pantalla' })).toBeDisabled()
 
 	await userEvent.selectOptions(screen.getByLabelText('Partir de un ejemplo'), 'ventas')
 	expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-	await userEvent.click(screen.getByRole('button', { name: 'Guardar y activar' }))
+	await userEvent.click(screen.getByRole('button', { name: 'Guardar y enviar a la pantalla' }))
 	expect(await screen.findByText('Guardada.')).toBeInTheDocument()
 	expect(fetch).toHaveBeenCalledWith(`${base}/template`, expect.objectContaining({ method: 'PUT' }))
 })

@@ -1,6 +1,8 @@
 # MetaDisplay 2 (MDP2)
 
-**La fuente es `MetaDisplay-C6/protocol-v2`** (proyecto del firmware). Los ficheros de aquí son copias: no se editan en este repo, se vuelven a copiar.
+**Para usarlo: [`GUIA.md`](GUIA.md).**
+
+La fuente del **contrato** es `MetaDisplay-C6/protocol-v2` (proyecto del firmware): los ficheros de la tabla son copias, no se editan en este repo, se vuelven a copiar. `GUIA.md` y `skills/` (las skills del MCP; `test/mcp-skills.test.ts` valida cada ejemplo) sí se escriben aquí.
 
 | Fichero | Origen |
 |---|---|

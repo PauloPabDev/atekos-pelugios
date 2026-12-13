@@ -1,4 +1,5 @@
-import type { Display, DisplayDetail } from '@atekos/shared'
+import type { Display, DisplayDetail, DisplayValues } from '@atekos/shared'
+import type { TemplateV2 } from '@atekos/shared/v2'
 import { Conflict, NotFound } from '../../../shared/errors'
 import type { Actor } from '../../devices/domain/policy'
 import { canAdminDisplay } from '../domain/policy'
@@ -32,7 +33,7 @@ export async function toDetail(deps: Pick<DisplayDeps, 'repo' | 'presence'>, d: 
 		...toDisplay(d, online),
 		template: templates.find((t) => t.id === d.activeTemplateId)!,
 		templates: templates.map(({ id, version }) => ({ id, version })),
-		values: d.values,
+		values: d.values as DisplayValues, // findV1: en 1.x no hay listas
 		info: d.info as DisplayDetail['info'], // findV1: es la ficha de una placa 1.x
 	}
 }
@@ -62,3 +63,6 @@ export const findV2 = (repo: DisplayRepository, actor: Actor, hardwareId: string
 // La activa siempre existe: create la inserta, setActive exige que exista y deleteTemplate no la borra.
 export const activeTemplate = async (repo: DisplayRepository, d: DisplayRecord) =>
 	(await repo.findTemplate(d.id, d.activeTemplateId))!
+// Las plantillas 2.x se guardan en la misma columna que las 1.x.
+export const activeTemplateV2 = async (repo: DisplayRepository, d: DisplayRecord) =>
+	(await activeTemplate(repo, d)) as unknown as TemplateV2

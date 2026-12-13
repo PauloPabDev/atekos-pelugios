@@ -1,25 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { createEngine, toRGBA, type Engine, type Scalar, type TemplateV2 } from '@atekos/shared/v2'
+import { createEngine, toRGBA, type Engine, type Rot, type ServerVars, type TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
+import { capabilities } from './studio/control'
 
 const NO_ASSETS = {}
 
-// La plantilla (ya validada) corriendo en el navegador con el motor de referencia. BOOT solo actúa aquí.
-export function EnginePreview({
-	deviceId,
-	template,
-	vars,
-	assets,
-}: {
-	deviceId: string
-	template: TemplateV2
-	vars: Record<string, Scalar>
-	assets: api.AssetMeta[]
-}) {
-	const canvas = useRef<HTMLCanvasElement>(null)
-	const engine = useRef<Engine>(null)
+// Los píxeles de las imágenes de la pantalla, listos para el motor
+export function useAssetData(deviceId: string, assets: api.AssetMeta[]) {
 	const images = useQuery({
 		queryKey: ['display-asset-data', deviceId, assets.map((a) => `${a.id}:${a.hash}`)],
 		queryFn: async () =>
@@ -27,17 +16,54 @@ export function EnginePreview({
 		enabled: assets.length > 0,
 		staleTime: Infinity,
 	})
-	const loaded = images.data ?? NO_ASSETS
+	return { loaded: images.data ?? NO_ASSETS, error: images.error }
+}
+
+export function paintFrame(el: HTMLCanvasElement | null, engine: Engine) {
+	const ctx = el?.getContext('2d')
+	if (!el || !ctx) return
+	const { w, h, pixels } = engine.render()
+	if (el.width !== w || el.height !== h) Object.assign(el, { width: w, height: h })
+	const img = ctx.createImageData(w, h)
+	img.data.set(toRGBA(pixels))
+	ctx.putImageData(img, 0, 0)
+}
+
+// La plantilla (ya validada) corriendo en el navegador con el motor de referencia. Con `controls`, botones, eventos y
+// variables de prueba: nada de eso llega a la pantalla.
+export function EnginePreview({
+	deviceId,
+	template,
+	vars,
+	assets,
+	rot,
+	zoom = 1,
+	controls = false,
+	label = 'Vista previa de la pantalla',
+}: {
+	deviceId: string
+	template: TemplateV2
+	vars: ServerVars
+	assets: api.AssetMeta[]
+	rot?: Rot | undefined
+	zoom?: number
+	controls?: boolean
+	label?: string
+}) {
+	const canvas = useRef<HTMLCanvasElement>(null)
+	const engine = useRef<Engine>(null)
+	const [sent, setSent] = useState<string[]>([])
+	const [held, setHeld] = useState<number>()
+	const [testVars, setTestVars] = useState('')
+	const [problem, setProblem] = useState('')
+	const { loaded, error } = useAssetData(deviceId, assets)
 
 	const paint = () => {
-		const el = canvas.current
-		const ctx = el?.getContext('2d')
-		if (!el || !ctx || !engine.current) return
-		const { w, h, pixels } = engine.current.render()
-		if (el.width !== w || el.height !== h) Object.assign(el, { width: w, height: h })
-		const img = ctx.createImageData(w, h)
-		img.data.set(toRGBA(pixels))
-		ctx.putImageData(img, 0, 0)
+		const e = engine.current
+		if (!e) return
+		paintFrame(canvas.current, e)
+		const sends = e.takeSends().map((s) => `${s.name} ${Object.keys(s.data).length ? JSON.stringify(s.data) : ''}`)
+		if (controls && sends.length) setSent((old) => [...sends.reverse(), ...old].slice(0, 5))
 	}
 
 	useEffect(() => {
@@ -46,7 +72,10 @@ export function EnginePreview({
 			now: Date.now() / 1000,
 			tzOffset: -new Date().getTimezoneOffset() * 60,
 			rnd: Math.random,
+			deviceId,
+			rot,
 		})
+		setHeld(undefined)
 		let last = performance.now()
 		const timer = setInterval(
 			() => {
@@ -58,21 +87,27 @@ export function EnginePreview({
 			1000 / (template.screen?.fps ?? 20),
 		)
 		return () => clearInterval(timer)
-	}, [template, loaded])
+	}, [template, loaded, rot, deviceId])
 
 	// Después del de arriba: un motor recién creado también recibe las variables
 	useEffect(() => {
 		engine.current!.setVars('replace', vars)
 		paint()
-	}, [vars, template, loaded])
+	}, [vars, template, loaded, rot])
 
-	const press = (long: boolean) => {
-		const e = engine.current!
-		e.button(0, 'down')
-		if (long) e.advance(700)
-		e.button(0, 'up')
+	const act = (fn: (e: Engine) => void) => {
+		fn(engine.current!)
 		paint()
 	}
+	const press = (n: number, ms: number) =>
+		act((e) => {
+			e.button(n, 'down')
+			if (ms) e.advance(ms)
+			e.button(n, 'up')
+		})
+
+	const caps = controls ? capabilities(template) : undefined
+	const buttons = caps ? [...new Set([0, ...caps.buttons.map((b) => Number(/\d+/.exec(b.on)![0]))])] : []
 
 	return (
 		<div className="space-y-2">
@@ -80,20 +115,79 @@ export function EnginePreview({
 				<canvas
 					ref={canvas}
 					role="img"
-					aria-label="Vista previa de la pantalla"
-					className="h-auto max-h-[45svh] w-auto max-w-full [image-rendering:pixelated]"
+					aria-label={label}
+					className="h-auto max-w-full [image-rendering:pixelated]"
+					style={{ width: `${(rot === 90 || rot === 270 ? 320 : 172) * zoom}px` }}
 				/>
 			</div>
-			<div className="flex flex-wrap justify-center gap-2">
-				<button type="button" className="btn btn-secondary" onClick={() => press(false)}>
-					BOOT corto
-				</button>
-				<button type="button" className="btn btn-secondary" onClick={() => press(true)}>
-					BOOT largo
-				</button>
-			</div>
-			<p className="text-center text-xs text-fg-muted">Simulada en tu navegador: el botón no llega a la pantalla.</p>
-			<Problems lines={images.error ? ['No se pudieron cargar las imágenes de la vista previa.'] : []} />
+			{caps && (
+				<>
+					{buttons.map((n) => {
+						const name = n ? `Botón ${n}` : 'BOOT'
+						return (
+							<div key={n} className="flex flex-wrap justify-center gap-2">
+								<button type="button" className="btn btn-secondary" onClick={() => press(n, 0)}>
+									{name} corto
+								</button>
+								<button type="button" className="btn btn-secondary" onClick={() => press(n, 700)}>
+									{name} largo
+								</button>
+								<button
+									type="button"
+									className="btn btn-secondary"
+									aria-pressed={held === n}
+									onClick={() => {
+										act((e) => e.button(n, held === n ? 'up' : 'down'))
+										setHeld(held === n ? undefined : n)
+									}}
+								>
+									{held === n ? `Soltar ${name}` : `Pulsar ${name}`}
+								</button>
+							</div>
+						)
+					})}
+					{caps.events.length > 0 && (
+						<div className="flex flex-wrap justify-center gap-2">
+							{caps.events.map((name) => (
+								<button key={name} type="button" className="btn btn-ghost" onClick={() => act((e) => e.event(name))}>
+									Evento {name}
+								</button>
+							))}
+						</div>
+					)}
+					<form
+						className="flex items-end gap-2"
+						onSubmit={(ev) => {
+							ev.preventDefault()
+							try {
+								const v = JSON.parse(testVars) as ServerVars
+								act((e) => e.setVars('set', v))
+								setProblem('')
+							} catch (err) {
+								setProblem(`No es JSON válido: ${(err as Error).message}`)
+							}
+						}}
+					>
+						<label className="field min-w-0 flex-1">
+							Variables de prueba (JSON)
+							<input value={testVars} onChange={(e) => setTestVars(e.target.value)} placeholder='{"ventas": 12}' />
+						</label>
+						<button className="btn btn-secondary">Probar</button>
+					</form>
+					{sent.length > 0 && (
+						<p className="text-xs break-words text-fg-muted">La plantilla mandó: {sent.join(' · ')}</p>
+					)}
+					<p className="text-center text-xs text-fg-muted">
+						Simulada en tu navegador: ni los botones ni los eventos llegan a la pantalla.
+					</p>
+				</>
+			)}
+			<Problems
+				lines={[
+					...(problem ? [problem] : []),
+					...(error ? ['No se pudieron cargar las imágenes de la vista previa.'] : []),
+				]}
+			/>
 		</div>
 	)
 }

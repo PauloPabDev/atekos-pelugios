@@ -1,0 +1,28 @@
+{
+  "id": "capas",
+  "layers": [
+    { "id": "sol", "items": [
+      { "type": "rect", "x": 0, "y": 0, "w": "=$w", "h": "=$h", "fill": "#1E3A8A" },
+      { "type": "sprite", "x": 50, "y": 124, "scale": 8, "pal": { "#": "#FFD93D" },
+        "rows": ["#..##..#", ".#....#.", "..####..", "#.####.#", "#.####.#", "..####..", ".#....#.", "#..##..#"] }
+    ] },
+    { "id": "corazon", "items": [
+      { "type": "rect", "x": 0, "y": 0, "w": "=$w", "h": "=$h", "fill": "#3B0A45" },
+      { "type": "sprite", "x": 54, "y": 132, "scale": 8, "pal": { "#": "#FF4D6D" },
+        "rows": [".##..##.", "########", "########", "########", ".######.", "..####..", "...##..."] }
+    ] },
+    { "id": "arbol", "items": [
+      { "type": "rect", "x": 0, "y": 0, "w": "=$w", "h": "=$h", "fill": "#0B3D2E" },
+      { "type": "sprite", "x": 58, "y": 120, "scale": 8, "pal": { "v": "#52B788", "m": "#8D5524" },
+        "rows": ["...v...", "..vvv..", ".vvvvv.", "vvvvvvv", "..vvv..", ".vvvvv.", "vvvvvvv", "...m...", "...m..."] }
+    ] },
+    { "id": "pie", "z": 10, "items": [
+      { "type": "text", "x": 86, "y": 292, "text": "pulsa: siguiente", "size": 16, "align": "center" }
+    ] }
+  ],
+  "rules": [
+    { "on": "btn0.short", "do": [{ "cycle": ["sol", "corazon", "arbol"] }] },
+    { "on": "btn0.long", "do": [{ "cycle": ["sol", "corazon", "arbol"], "by": -1 }] }
+  ],
+  "ui": { "title": "Capas", "buttons": { "btn0.short": "Siguiente", "btn0.long": "Anterior" } }
+}

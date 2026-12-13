@@ -46,7 +46,7 @@ const ERRORS: Record<IssueCode, string> = {
 	limit: 'Se pasa de un tope (ver Límites).',
 	budget_exceeded: 'Demasiado coste para la pantalla: menos área, menos repeat o expresiones más simples.',
 	asset_mismatch: 'Imagen corrupta: súbela de nuevo.',
-	unsupported_by_device: 'La placa no sabe dibujar eso (mira info.caps en get_display).',
+	unsupported_by_device: 'La placa no sabe hacer eso (mira info.caps en get_display; lo de 2.1 pide caps.ext).',
 	frag_invalid: 'Fallo de transporte con la placa: reintenta.',
 	storage_failed: 'La placa no pudo guardarlo: borra assets o reinicia.',
 }
@@ -178,6 +178,8 @@ let cache: string | undefined
 export function guideV2() {
 	return (cache ??= `# MetaDisplay 2: guía para escribir plantillas
 
+Esta es la referencia corta. Para aprender cada tema con ejemplos, list_skills y get_skill.
+
 ## Flujo
 1. create_display (nace en protocolo 2) o list_displays.
 2. upload_asset_v2 si hay imágenes (antes de la plantilla).
@@ -208,8 +210,14 @@ Texto: caja superior en y. Fuentes y tamaños (px): ${FONTS.map((f) => `${f} ${s
 - Predefinidas: ${BUILTINS.filter((b) => !/^\$b\d/.test(b)).join(' ')} $b0…$b15.
 
 ## Reglas y acciones
-- on: start, connect, disconnect, btn0.short|long|down|up (0–15), every (+ms ≥ 50), change (+var), when (+cond, al pasar a verdadera), event (+name).
+- on: start, connect, disconnect, frame (2.1), btn0.short|long|down|up (0–15), every (+ms ≥ 50), change (+var), when (+cond, al pasar a verdadera), event (+name).
 - Acciones (${ACTION_VERBS.join(', ')}): {"set":{"a":1}} · {"inc":"n","by":1} · {"toggle":"f"} · {"front":"capa"} · {"z":"capa","to":5} · {"play":"tl"} · {"seek":"tl","to":0} · {"send":"nombre","data":{"k":"=a"}} (evento al servidor; con manage_webhooks llama a tu URL) · {"after":3000,"id":"x","do":[…]} · {"cancel":"x"} · {"brightness":40} · {"rotate":90}. Todas admiten "if".
+
+## Novedades 2.1 (piden firmware 2.1; skills «logica», «juegos» y «datos-mensajes-eventos»)
+- Acciones: {"cycle":["a","b"],"by":1} rota capas · {"if":"x>3","then":[…],"else":[…]} · {"for":"i","from":0,"to":4,"do":[…]} · {"call":"fn","args":{"x":1}} · {"put":"lista","i":0,"v":1} · {"fill":"lista","v":0} · {"seed":7}.
+- Campos: lists {nombre: [0,0] | {size, fill}} (at('nombre',i), size('nombre')), defs {nombre: "expresión"}, functions {nombre: [acciones]}, ui (solo para el panel: no llega a la placa).
+- rand(a,b), noise(x,s), hit(…rectángulos…), dist(…); $id y $uid; on:frame una vez por tick.
+- Las constantes de cada pantalla (set_display_constants) llegan como variables.
 
 ## Ejemplo completo
 ${json(EXAMPLE)}

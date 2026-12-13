@@ -28,7 +28,7 @@ import type {
 	User,
 } from '@atekos/shared'
 import { encodeAsset } from '@atekos/shared/v2'
-import type { AssetInput, Scalar, TemplateV2 } from '@atekos/shared/v2'
+import type { AssetInput, Scalar, StateMessage, TemplateV2, ValidateOptions, VarsValue } from '@atekos/shared/v2'
 
 // Respuesta no-2xx de la API; `body` tiene la forma { error, message? } de §6
 export class HttpError extends Error {
@@ -168,10 +168,21 @@ export type AssetMeta = { id: string; hash: string; w: number; h: number; n: num
 export type DisplayDetailV2 = Display & {
 	protocol: 2
 	template: TemplateV2
-	vars: Record<string, Scalar>
+	templates: { id: string; version: number; rev: string }[]
+	vars: Record<string, VarsValue>
+	constants?: Constants // el servidor las mezcla en las variables que manda a la placa
 	assets: AssetMeta[]
-	info: { problems?: { code: string; message: string }[] } | null
+	// lo que anunció el último hello de la placa
+	info:
+		| (Pick<ValidateOptions, 'caps' | 'limits' | 'display'> & {
+				fw?: string
+				fps?: number
+				problems?: { code: string; message: string }[]
+		  })
+		| null
 }
+export type DeviceState = { online: boolean; state: StateMessage | null; at: string | null }
+export type Constants = Record<string, string | number | boolean>
 export type DeviceEventV2 = { ts: string; name: string; data: Record<string, Scalar>; id: number; boot: number }
 
 export const putTemplateV2 = (deviceId: string, template: unknown) =>
@@ -180,6 +191,16 @@ export const patchVars = (deviceId: string, vars: Record<string, unknown>) =>
 	request<unknown>('PATCH', `${disp(deviceId)}/vars`, vars)
 export const sendEvent = (deviceId: string, event: { name: string; v?: unknown }) =>
 	request<unknown>('POST', `${disp(deviceId)}/events`, event)
+export const getDisplayState = (deviceId: string) => request<DeviceState>('GET', `${disp(deviceId)}/state`)
+export const getConstants = (deviceId: string) =>
+	request<{ constants: Constants }>('GET', `${disp(deviceId)}/constants`)
+export const putConstants = (deviceId: string, constants: Record<string, unknown>) =>
+	request<{ constants: Constants }>('PUT', `${disp(deviceId)}/constants`, { constants })
+export const getSavedTemplate = (deviceId: string, templateId: string) =>
+	request<TemplateV2>('GET', `${disp(deviceId)}/templates/${encodeURIComponent(templateId)}`)
+// Los `cmd` de MDP2 que no tienen equivalente 1.x
+export type CmdV2 = { op: 'rotate'; rot: number } | { op: 'tz'; offset: number } | { op: 'reboot' } | { op: 'clear' }
+export const sendCmd = (deviceId: string, cmd: CmdV2) => request<unknown>('POST', `${disp(deviceId)}/commands`, cmd)
 export const listDeviceEventsV2 = (deviceId: string) => request<DeviceEventV2[]>('GET', `${disp(deviceId)}/events`)
 
 // El secreto solo vuelve al crear el webhook

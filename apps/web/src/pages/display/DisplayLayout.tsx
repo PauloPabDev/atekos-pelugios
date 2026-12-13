@@ -9,7 +9,10 @@ import { Loading } from '../../components/ui'
 import { hasDraft } from '../../hooks/useDraft'
 import { useTitle } from '../../hooks/useTitle'
 import { lastSeen, Online } from '../Displays'
-import { ActivityV2, DataV2, LiveV2, TemplateV2 } from './v2'
+import { ControlV2 } from './studio/Control'
+import { EditorPage } from './studio/Editor'
+import { HelpV2, HistoryV2, LiveV2 } from './studio/Views'
+import { ActivityV2, DataV2 } from './v2'
 
 export type DisplayContext = { display: DisplayDetail }
 // Lo que el layout comparte con cada pestaña: la pantalla ya cargada y al día por polling
@@ -24,8 +27,27 @@ const TABS = [
 	['ajustes', 'Ajustes'],
 ] as const
 
-// MetaDisplay 2 tiene sus propias pestañas de estas; Programas y Ajustes son las mismas
-const V2 = { '': LiveV2, datos: DataV2, plantillas: TemplateV2, actividad: ActivityV2 }
+// MetaDisplay 2: su propio espacio de trabajo. Programas y Ajustes son las mismas
+const TABS_V2 = [
+	['', 'En vivo'],
+	['control', 'Control'],
+	['plantillas', 'Editor'],
+	['historial', 'Historial'],
+	['datos', 'Datos'],
+	['programas', 'Programas'],
+	['actividad', 'Actividad'],
+	['ajustes', 'Ajustes'],
+	['ayuda', 'Ayuda'],
+] as const
+const V2 = {
+	'': LiveV2,
+	control: ControlV2,
+	plantillas: EditorPage,
+	historial: HistoryV2,
+	datos: DataV2,
+	actividad: ActivityV2,
+	ayuda: HelpV2,
+}
 
 export function DisplayLayout() {
 	const { deviceId = '' } = useParams()
@@ -37,7 +59,9 @@ export function DisplayLayout() {
 	const tab = useLocation().pathname.split('/')[3] ?? ''
 	// El editor tiene su propia vista previa y barra de guardar sticky: la cabecera no se les pone encima
 	const editing = !!useMatch('/displays/:deviceId/plantillas/:templateId')
-	useTitle(TABS.find(([to]) => to === tab)?.[1], display.data?.name)
+	const tabs: readonly (readonly [string, string])[] =
+		(display.data as { protocol?: number } | undefined)?.protocol === 2 ? TABS_V2 : TABS
+	useTitle(tabs.find(([to]) => to === tab)?.[1], display.data?.name)
 
 	const back = { back: '/displays', backLabel: 'Volver a mis pantallas', icon: 'screen' } as const
 	// Con datos ya cargados, un fallo del polling no desmonta las pestañas (perderían los borradores)
@@ -85,7 +109,7 @@ export function DisplayLayout() {
 			>
 				<SectionTabs
 					label={`Secciones de «${d.name}»`}
-					tabs={TABS.map(([to, label]) =>
+					tabs={tabs.map(([to, label]) =>
 						to ? { to: `${base}/${to}`, label, dirty: hasDraft(`${base}/${to}`) } : { to: base, label, end: true },
 					)}
 				/>

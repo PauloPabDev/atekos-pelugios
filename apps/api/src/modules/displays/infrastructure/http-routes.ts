@@ -90,6 +90,21 @@ export function displayRoutes(c: Container) {
 		res.json(await d.listTemplates.execute(requireActor(req.actor), hardwareId(req)))
 	})
 
+	r.get('/:deviceId/templates/:templateId', async (req, res) => {
+		const actor = requireActor(req.actor)
+		res.json(await d.listTemplates.one(actor, hardwareId(req), req.params.templateId))
+	})
+
+	r.get('/:deviceId/state', async (req, res) => {
+		res.json(await d.v2.getState.execute(requireActor(req.actor), hardwareId(req)))
+	})
+	r.get('/:deviceId/constants', async (req, res) => {
+		res.json(await d.v2.getConstants.execute(requireActor(req.actor), hardwareId(req)))
+	})
+	r.put('/:deviceId/constants', async (req, res) => {
+		res.json(await d.v2.putConstants.execute(requireActor(req.actor), hardwareId(req), req.body?.constants))
+	})
+
 	r.put('/:deviceId/templates/:templateId', async (req, res) => {
 		const actor = requireActor(req.actor)
 		await findV1(d.repo, actor, hardwareId(req)) // antes de validar con el esquema 1.x

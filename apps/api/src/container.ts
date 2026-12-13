@@ -60,6 +60,10 @@ import {
 import { ListDeviceEvents, ReceiveEvent, SendCmd, SendEvent } from './modules/displays/application/mdp2/events'
 import { GetDisplayV2, PutTemplateV2, ValidateTemplateV2 } from './modules/displays/application/mdp2/template'
 import { SetVars } from './modules/displays/application/mdp2/vars'
+import { GetConstants, PutConstants } from './modules/displays/application/mdp2/constants'
+import { GetDisplayState } from './modules/displays/application/mdp2/state'
+import { EditTemplateV2 } from './modules/displays/application/mdp2/edit'
+import { CreateDisplayToken } from './modules/displays/application/create-display-token'
 import { PreviewDisplay } from './modules/displays/application/mdp2/preview'
 import { ListHooks, makeWebhookDispatcher, PutHooks } from './modules/displays/application/mdp2/webhooks'
 import { makePgDisplayWebhookRepository } from './modules/displays/infrastructure/pg-display-webhook-repository'
@@ -146,6 +150,8 @@ export async function createContainer(env: Env, logger: Logger) {
 
 	const od = { repo: makePgOAuthRepository(db), store: makeRedisOAuthStore(redis), hasher }
 
+	const createToken = new CreateToken({ repo, hasher })
+
 	// Compartidos con los programas, que actúan por los mismos casos de uso que la API
 	const setState = new SetState({ repo: deviceRepo, onChanged })
 	const toggle = new ToggleState({ repo: deviceRepo, onChanged })
@@ -168,7 +174,7 @@ export async function createContainer(env: Env, logger: Logger) {
 			me: new Me({ users }),
 		},
 		tokens: {
-			create: new CreateToken({ repo, hasher }),
+			create: createToken,
 			list: new ListTokens({ repo }),
 			revoke: new RevokeToken({ repo, redis, outbox: dd.outbox }),
 			verify: new VerifyToken({ repo, redis, hasher }),
@@ -205,6 +211,7 @@ export async function createContainer(env: Env, logger: Logger) {
 			patchData: new PatchDisplayData(dd),
 			listEvents: new ListDisplayEvents(dd),
 			sendCommand,
+			createToken: new CreateDisplayToken({ ...dd, redis, logger, tokens: createToken }),
 			v2: {
 				assets: d2.assets,
 				state: d2.state,
@@ -214,6 +221,10 @@ export async function createContainer(env: Env, logger: Logger) {
 				validate: new ValidateTemplateV2(d2),
 				preview: new PreviewDisplay({ ...d2, redis, renderer: makeWorkerPreviewRenderer() }),
 				setVars,
+				getState: new GetDisplayState({ ...d2, redis }),
+				getConstants: new GetConstants(d2),
+				putConstants: new PutConstants(d2),
+				editTemplate: new EditTemplateV2(d2),
 				listHooks: new ListHooks(wd),
 				putHooks: new PutHooks(wd),
 				sendEvent: new SendEvent(d2),

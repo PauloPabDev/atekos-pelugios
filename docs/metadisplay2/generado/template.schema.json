@@ -792,7 +792,7 @@
 				"type": "object",
 				"properties": {
 					"on": {
-						"description": "Disparador desconocido. Usa start, connect, disconnect, btn0.short|long|down|up (0–15), every, change, when, event o tap"
+						"description": "Disparador desconocido. Usa start, connect, disconnect, btn0.short|long|down|up (0–15), every, frame, change, when, event o tap"
 					},
 					"ms": {
 						"description": "Debe ser un número. Usa un número de 50 a 86400000"
@@ -834,10 +834,10 @@
 						"description": "La condición es un texto con una expresión. Ejemplo: \"ventas >= meta\""
 					},
 					"do": {
-						"maxItems": 16,
+						"maxItems": 32,
 						"type": "array",
 						"items": {
-							"description": "Acción desconocida. Cada acción tiene uno de: set, inc, toggle, front, back, z, play, pause, stop, seek, send, after, cancel, brightness, rotate"
+							"description": "Acción desconocida. Cada acción tiene uno de: set, inc, toggle, front, back, z, play, pause, stop, seek, cycle, then, for, call, put, fill, seed, send, after, cancel, brightness, rotate"
 						}
 					}
 				},
@@ -847,6 +847,119 @@
 				],
 				"additionalProperties": false
 			}
+		},
+		"lists": {
+			"type": "object",
+			"propertyNames": {
+				"type": "string"
+			},
+			"additionalProperties": {
+				"description": "Lista no válida. Usa de 1 a 128 números [0,0,0] o {\"size\":64,\"fill\":0}"
+			}
+		},
+		"defs": {
+			"type": "object",
+			"propertyNames": {
+				"type": "string"
+			},
+			"additionalProperties": {
+				"description": "Debe ser un texto. Usa comillas"
+			}
+		},
+		"functions": {
+			"type": "object",
+			"propertyNames": {
+				"type": "string"
+			},
+			"additionalProperties": {
+				"maxItems": 32,
+				"type": "array",
+				"items": {
+					"description": "Acción desconocida. Cada acción tiene uno de: set, inc, toggle, front, back, z, play, pause, stop, seek, cycle, then, for, call, put, fill, seed, send, after, cancel, brightness, rotate"
+				}
+			}
+		},
+		"ui": {
+			"type": "object",
+			"properties": {
+				"title": {
+					"description": "Debe ser un texto. Usa comillas"
+				},
+				"inputs": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"label": {
+								"description": "Debe ser un texto. Usa comillas"
+							},
+							"type": {
+								"description": "Valor no admitido. Usa uno de: \"number\", \"text\", \"bool\", \"color\", \"list\""
+							},
+							"min": {
+								"description": "Debe ser un número. Usa un número de -9000000000 a 9000000000"
+							},
+							"max": {
+								"description": "Debe ser un número. Usa un número de -9000000000 a 9000000000"
+							},
+							"step": {
+								"description": "Debe ser un número. Usa un número de 0 a 9000000000"
+							},
+							"options": {
+								"type": "array",
+								"items": {
+									"description": "Solo se admiten números, textos, booleanos o null. No uses listas ni objetos"
+								}
+							}
+						},
+						"required": [
+							"type"
+						],
+						"additionalProperties": false
+					}
+				},
+				"presets": {
+					"maxItems": 16,
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"description": "Debe ser un texto. Usa comillas"
+							},
+							"event": {
+								"description": "Debe cumplir ^[a-z0-9][a-z0-9_-]{0,31}$"
+							},
+							"vars": {
+								"type": "object",
+								"propertyNames": {
+									"type": "string"
+								},
+								"additionalProperties": {
+									"description": "Solo se admiten números, textos, booleanos o null. No uses listas ni objetos"
+								}
+							}
+						},
+						"required": [
+							"name"
+						],
+						"additionalProperties": false
+					}
+				},
+				"buttons": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"description": "Debe ser un texto. Usa comillas"
+					}
+				}
+			},
+			"additionalProperties": false
 		}
 	},
 	"required": [

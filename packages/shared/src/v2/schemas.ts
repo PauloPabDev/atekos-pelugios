@@ -34,7 +34,7 @@ export const LIMITS = {
 	layers: 16,
 	elements: 256,
 	rules: 64,
-	actionsPerRule: 16,
+	actionsPerRule: 32, // por lista: `do`, `then`, `else` o función (§18.11)
 	timelines: 8,
 	tracks: 32,
 	keys: 512,
@@ -47,7 +47,20 @@ export const LIMITS = {
 	assetPixels: 65536,
 	totalNodes: 4096,
 	areaFactor: 8,
-	actionsPerTick: 512,
+	actionsPerTick: 1024,
+	// lo que admite una pantalla 2.0: pasarse necesita caps.ext
+	baseActionsPerList: 16,
+	baseActionsPerTick: 512,
+	actionsWritten: 512,
+	actionNesting: 4,
+	functions: 16,
+	callDepth: 4,
+	defs: 32,
+	lists: 8,
+	listSize: 128,
+	forIterations: 256,
+	uiInputs: 32,
+	uiPresets: 16,
 	literalBytes: 12 * 1024,
 	maxMs: 86_400_000,
 } as const
@@ -193,8 +206,17 @@ function scalarProblem(v: unknown): Problem | undefined {
 }
 
 export const VarValue = field<Scalar>(scalarProblem)
-export const Vars = z.record(z.string(), VarValue)
+const TemplateVars = z.record(z.string(), VarValue)
+
+const isNumbers = (v: unknown): v is number[] =>
+	Array.isArray(v) && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+// Lo que viaja en `vars`: además de escalares, un arreglo de números para una lista declarada (§18.6)
+export const Vars = z.record(
+	z.string(),
+	field<Scalar | number[]>((v) => (isNumbers(v) ? undefined : scalarProblem(v))),
+)
 export type Vars = z.infer<typeof Vars>
+export type VarsValue = Vars[string] // escalar o, para una lista, sus números
 
 // Valor de una acción: literal escalar o «=expr» («==…» es el literal «=…»)
 const actionValue = field<Scalar>((v) => (isExpression(v) ? undefined : scalarProblem(v)))
@@ -419,6 +441,32 @@ const ACTION_SCHEMAS = {
 	pause: z.strictObject({ pause: id, ...only }),
 	stop: z.strictObject({ stop: id, ...only }),
 	seek: z.strictObject({ seek: id, to: num(0, LIMITS.maxMs), ...only }),
+	cycle: z.strictObject({
+		cycle: field<string[]>((v) =>
+			Array.isArray(v) && v.length >= 2 && v.length <= LIMITS.layers && v.every((l) => ID.test(String(l)))
+				? undefined
+				: ['bad_value', 'cycle es una lista de 2 a 16 ids de capa', 'Ejemplo: ["f0","f1","f2"]'],
+		),
+		by: num(-9e9, 9e9).optional(),
+		...only,
+	}),
+	// bifurcación (§18.3): cada elemento lo comprueba checkAction
+	then: z.strictObject({
+		if: condition,
+		then: z.array(z.unknown()).min(1).max(LIMITS.actionsPerRule),
+		else: z.array(z.unknown()).max(LIMITS.actionsPerRule).optional(),
+	}),
+	for: z.strictObject({
+		for: varName,
+		from: num(-9e9, 9e9),
+		to: num(-9e9, 9e9),
+		do: z.array(z.unknown()).max(LIMITS.actionsPerRule),
+		...only,
+	}),
+	call: z.strictObject({ call: id, args: z.record(z.string(), actionValue).optional(), ...only }),
+	put: z.strictObject({ put: varName, i: num(-9e9, 9e9), v: actionValue, ...only }),
+	fill: z.strictObject({ fill: varName, v: actionValue, ...only }),
+	seed: z.strictObject({ seed: num(-9e9, 9e9), ...only }),
 	send: z.strictObject({ send: eventName, data: z.record(z.string(), actionValue).optional(), ...only }),
 	// cada elemento de `do` lo comprueba checkAction (no se anida otro after)
 	after: z.strictObject({
@@ -441,16 +489,29 @@ const ACTION_SCHEMAS = {
 type Verb = keyof typeof ACTION_SCHEMAS
 export const ACTION_VERBS = Object.keys(ACTION_SCHEMAS) as Verb[]
 
-type SimpleAction = z.infer<(typeof ACTION_SCHEMAS)[Exclude<Verb, 'after'>]>
+type SimpleAction = z.infer<(typeof ACTION_SCHEMAS)[Exclude<Verb, 'after' | 'then' | 'for'>]>
 export interface AfterAction {
 	after: number | Expr
 	id: string
-	do: SimpleAction[]
+	do: Action[] // sin otro `after`
 	if?: string | undefined
 }
-export type Action = SimpleAction | AfterAction
+export interface IfAction {
+	if: string
+	then: Action[]
+	else?: Action[] | undefined
+}
+export interface ForAction {
+	for: string
+	from: number | Expr
+	to: number | Expr
+	do: Action[]
+	if?: string | undefined
+}
+export type Action = SimpleAction | AfterAction | IfAction | ForAction
 
-function checkAction(v: unknown, ctx: z.RefinementCtx, path: (string | number)[], nested: boolean) {
+// `level`: anidamiento de la lista que contiene la acción (la de la regla o la función es 1)
+function checkAction(v: unknown, ctx: z.RefinementCtx, path: (string | number)[], level: number, inAfter: boolean) {
 	const problem = (code: IssueCode, message: string, hint: string) =>
 		ctx.addIssue({ code: 'custom', message, path, params: { code, hint } })
 	const verbs = isObject(v) ? ACTION_VERBS.filter((k) => Object.hasOwn(v, k)) : []
@@ -458,19 +519,26 @@ function checkAction(v: unknown, ctx: z.RefinementCtx, path: (string | number)[]
 	if (!verb)
 		return problem('unknown_type', 'Acción desconocida', `Cada acción tiene uno de: ${ACTION_VERBS.join(', ')}`)
 	if (verbs.length > 1) return problem('bad_value', `Una acción, un verbo (hay ${verbs.join(' y ')})`, 'Sepáralas')
-	if (verb === 'after' && nested) return problem('bad_value', 'Un after no puede contener otro after', 'Usa otra regla')
+	if (verb === 'after' && inAfter)
+		return problem('bad_value', 'Un after no puede contener otro after', 'Usa otra regla')
 	const r = ACTION_SCHEMAS[verb].safeParse(v)
 	if (!r.success)
 		for (const issue of r.error.issues)
 			ctx.addIssue({ ...issue, path: [...path, ...issue.path] } as Parameters<typeof ctx.addIssue>[0])
-	const inner = verb === 'after' ? (v as { do?: unknown }).do : undefined
-	if (Array.isArray(inner))
-		inner.slice(0, LIMITS.actionsPerRule).forEach((a, i) => checkAction(a, ctx, [...path, 'do', i], true))
+	for (const key of verb === 'then' ? ['then', 'else'] : verb === 'after' || verb === 'for' ? ['do'] : []) {
+		const inner = (v as Record<string, unknown>)[key]
+		if (!Array.isArray(inner)) continue
+		if (level >= LIMITS.actionNesting)
+			return problem('limit', `Las listas de acciones anidan más de ${LIMITS.actionNesting} niveles`, 'Usa una función')
+		inner
+			.slice(0, LIMITS.actionsPerRule)
+			.forEach((a, i) => checkAction(a, ctx, [...path, key, i], level + 1, inAfter || verb === 'after'))
+	}
 }
 
-export const Action = z.custom<Action>().superRefine((v, ctx) => checkAction(v, ctx, [], false))
+export const Action = z.custom<Action>().superRefine((v, ctx) => checkAction(v, ctx, [], 1, false))
 
-const TRIGGER = /^(start|connect|disconnect|every|change|when|event|tap|btn(1[0-5]|[0-9])\.(short|long|down|up))$/
+const TRIGGER = /^(start|connect|disconnect|every|change|when|event|tap|frame|btn(1[0-5]|[0-9])\.(short|long|down|up))$/
 
 export const Rule = z.strictObject({
 	on: field<string>((v) =>
@@ -479,7 +547,7 @@ export const Rule = z.strictObject({
 			: [
 					'bad_value',
 					'Disparador desconocido',
-					'Usa start, connect, disconnect, btn0.short|long|down|up (0–15), every, change, when, event o tap',
+					'Usa start, connect, disconnect, btn0.short|long|down|up (0–15), every, frame, change, when, event o tap',
 				],
 	),
 	ms: literalInt(50, LIMITS.maxMs).optional(),
@@ -521,23 +589,77 @@ export const Screen = z.strictObject({
 	fps: literalInt(1, 30).optional(),
 })
 
+const List = field<number[] | { size: number; fill?: number }>((v) => {
+	const hint = `Usa de 1 a ${LIMITS.listSize} números [0,0,0] o {"size":64,"fill":0}`
+	const bad: Problem = ['bad_value', 'Lista no válida', hint]
+	if (Array.isArray(v)) {
+		if (v.length > LIMITS.listSize) return ['limit', `La lista supera ${LIMITS.listSize} números`, hint]
+		return v.length && isNumbers(v) ? undefined : bad
+	}
+	if (!isObject(v) || Object.keys(v).some((k) => k !== 'size' && k !== 'fill')) return bad
+	if (v.fill !== undefined && !isNumbers([v.fill])) return bad
+	return numberProblem(v.size, 1, LIMITS.listSize, true)
+})
+
+// Los valores con los que arranca una lista (una copia)
+export const initialList = (def: number[] | { size: number; fill?: number | undefined }): number[] =>
+	Array.isArray(def) ? [...def] : new Array<number>(def.size).fill(def.fill ?? 0)
+
+// §18.9: solo la usa el servidor (stripUi antes de enviar)
+export const Ui = z.strictObject({
+	title: str.optional(),
+	inputs: z
+		.record(
+			z.string(),
+			z.strictObject({
+				label: str.optional(),
+				type: oneOf('number', 'text', 'bool', 'color', 'list'),
+				min: lit(-9e9, 9e9).optional(),
+				max: lit(-9e9, 9e9).optional(),
+				step: lit(0, 9e9).optional(),
+				options: z.array(VarValue).optional(),
+			}),
+		)
+		.optional(),
+	presets: z
+		.array(z.strictObject({ name: str, event: eventName.optional(), vars: Vars.optional() }))
+		.max(LIMITS.uiPresets)
+		.optional(),
+	buttons: z.record(z.string(), str).optional(),
+})
+export type Ui = z.infer<typeof Ui>
+
 export const TemplateSchema = z.strictObject({
 	id: matching(TEMPLATE_ID),
 	screen: Screen.optional(),
-	vars: Vars.optional(),
+	vars: TemplateVars.optional(),
 	persist: z.array(varName).max(LIMITS.persist).optional(),
 	layers: z.array(Layer).max(LIMITS.layers),
 	timelines: z.record(z.string(), Timeline).optional(),
 	rules: z.array(Rule).max(LIMITS.rules).optional(),
+	lists: z.record(z.string(), List).optional(),
+	defs: z.record(z.string(), str).optional(),
+	functions: z.record(z.string(), z.array(Action).max(LIMITS.actionsPerRule)).optional(),
+	ui: Ui.optional(),
 })
 export type TemplateV2 = z.infer<typeof TemplateSchema>
+
+// Lo que se envía a la pantalla: sin `ui`
+export function stripUi(template: TemplateV2): TemplateV2 {
+	const sent = { ...template }
+	delete sent.ui
+	return sent
+}
 
 // ---------- Mensajes (§10) ----------
 // Los campos desconocidos se descartan (z.object): permite ampliar el protocolo sin romper.
 
 const int = z.number().int().min(0)
 const hex16 = z.string().regex(/^[0-9a-f]{16}$/)
-const eventData = Vars.refine((d) => Object.keys(d).length <= LIMITS.eventData, `Máximo ${LIMITS.eventData} claves`)
+const eventData = TemplateVars.refine(
+	(d) => Object.keys(d).length <= LIMITS.eventData,
+	`Máximo ${LIMITS.eventData} claves`,
+)
 
 const helloFields = {
 	protocol: z.literal(2),
@@ -557,6 +679,7 @@ const helloFields = {
 		items: z.array(z.string().max(16)).max(32),
 		fonts: z.array(z.string().max(16)).max(16),
 		fmts: z.array(z.string().max(16)).max(16),
+		ext: int.optional(),
 	}),
 	limits: z.object({ tpl: int, msg: int, assets: int, vars: int, nodes: int, keys: int }),
 	have: z.object({
@@ -596,7 +719,22 @@ export const InfoMessage = z.object({
 	fps: z.number().min(0),
 	rssi: z.number(),
 })
+// §18.10: respuesta a `cmd state`
+export const StateMessage = z.object({
+	type: z.literal('state'),
+	tpl: z.object({ id: z.string().regex(TEMPLATE_ID), rev: hex16 }).nullable(),
+	vars: TemplateVars,
+	lists: z.record(z.string(), z.array(z.number())).optional(),
+	z: z.record(z.string(), z.number().int()),
+	rot: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+	brightness: int.max(100),
+	fps: z.number().min(0),
+	errors: int,
+	uptime: int,
+})
+export type StateMessage = z.infer<typeof StateMessage>
 export const ClientMessage = z.discriminatedUnion('type', [
+	StateMessage,
 	HelloMessage,
 	AckMessage,
 	DeviceEventMessage,
@@ -634,6 +772,7 @@ const cmd = z.literal('cmd')
 export const CmdMessage = z.discriminatedUnion('op', [
 	z.object({ type: cmd, op: z.literal('brightness'), percent: int.max(100) }),
 	z.object({ type: cmd, op: z.literal('info') }),
+	z.object({ type: cmd, op: z.literal('state') }),
 	z.object({ type: cmd, op: z.literal('reboot') }),
 	z.object({ type: cmd, op: z.literal('clear') }),
 	z.object({ type: cmd, op: z.literal('tz'), offset: z.number().int().min(-86400).max(86400) }),
