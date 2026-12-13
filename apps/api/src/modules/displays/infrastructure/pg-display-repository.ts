@@ -120,10 +120,11 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 			await lockDisplay(tx, displayId)
 			// Tras el bloqueo esta lectura ya ve un borrado concurrente de la plantilla (READ COMMITTED).
 			const [t] = await tx
-				.select({ body: displayTemplates.body })
+				.select({ body: displayTemplates.body, enabled: displayTemplates.enabled })
 				.from(displayTemplates)
 				.where(templateKey(displayId, templateId))
 			if (!t) throw Unprocessable('template_not_found', `No existe la plantilla ${templateId}`)
+			if (!t.enabled) throw Unprocessable('template_disabled', `La plantilla ${templateId} está desactivada`)
 			const display = await one(
 				tx
 					.update(displays)
@@ -168,15 +169,32 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 		})
 	},
 
+	setTemplateEnabled(displayId, templateId, enabled) {
+		return db.transaction(async (tx) => {
+			if ((await lockDisplay(tx, displayId)) === templateId && !enabled)
+				throw Conflict('No se puede desactivar la plantilla activa: envía otra primero')
+			const rows = await tx
+				.update(displayTemplates)
+				.set({ enabled })
+				.where(templateKey(displayId, templateId))
+				.returning({ id: displayTemplates.templateId })
+			if (!rows.length) throw NotFound('Plantilla')
+		})
+	},
 	async listTemplatesV2(displayId) {
 		const rows = await db
-			.select({ body: displayTemplates.body, version: displayTemplates.version, rev: displayTemplates.rev })
+			.select({
+				body: displayTemplates.body,
+				version: displayTemplates.version,
+				rev: displayTemplates.rev,
+				enabled: displayTemplates.enabled,
+			})
 			.from(displayTemplates)
 			.where(eq(displayTemplates.displayId, displayId))
 			.orderBy(asc(displayTemplates.templateId))
-		return rows.map((r) => ({ template: r.body as TemplateV2, version: r.version, rev: r.rev! }))
+		return rows.map((r) => ({ template: r.body as TemplateV2, version: r.version, rev: r.rev!, enabled: r.enabled }))
 	},
-	saveTemplateV2(displayId, template, max, ifVersion) {
+	saveTemplateV2(displayId, template, max, ifVersion, activate = ifVersion === undefined) {
 		return db.transaction(async (tx) => {
 			await lockDisplay(tx, displayId)
 			if (ifVersion !== undefined) {
@@ -199,12 +217,18 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 				.values({ displayId, templateId: template.id, version: 1, rev, body: template })
 				.onConflictDoUpdate({
 					target: [displayTemplates.displayId, displayTemplates.templateId],
-					set: { version: sql`${displayTemplates.version} + 1`, rev, body: template, updatedAt: now },
+					set: {
+						version: sql`${displayTemplates.version} + 1`,
+						rev,
+						body: template,
+						updatedAt: now,
+						...(activate && { enabled: true }),
+					},
 				})
 			return one(
 				tx
 					.update(displays)
-					.set({ ...(ifVersion === undefined && { activeTemplateId: template.id }), updatedAt: now })
+					.set({ ...(activate && { activeTemplateId: template.id }), updatedAt: now })
 					.where(eq(displays.id, displayId))
 					.returning(),
 			)

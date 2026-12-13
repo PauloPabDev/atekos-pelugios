@@ -65,6 +65,10 @@ export function makeOAuthProvider({ repo, store, hasher, publicUrl }: Deps): OAu
 		async authorize(client, params, res) {
 			checkResource(params.resource)
 			const asked = (params.scopes ?? []).filter(isOAuthScope)
+			// Escribir incluye leer (grantedScopes lo añade): que se vea en el consentimiento
+			if (asked.includes('devices:write') && !asked.includes('devices:read')) asked.unshift('devices:read')
+			// Se ofrece siempre junto a displays:write (sale desmarcado): el cliente no sabe que es opcional.
+			if (asked.includes('displays:write') && !asked.includes('displays:tokens')) asked.push('displays:tokens')
 			const id = randomBytes(16).toString('base64url')
 			await store.putRequest(
 				id,

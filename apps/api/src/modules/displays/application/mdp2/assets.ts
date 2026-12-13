@@ -1,11 +1,12 @@
 import { ID, LIMITS, decodeAsset, type AssetInput } from '@atekos/shared/v2'
 import { rgb888 } from '@atekos/shared'
 import { PNG } from 'pngjs'
-import { NotFound } from '../../../../shared/errors'
+import { Conflict, NotFound } from '../../../../shared/errors'
 import type { Actor } from '../../../devices/domain/policy'
 import type { ConvertOptions, DisplayAssetRepository, ImageConverter, StoredAsset } from '../../domain/ports'
 import { findV2, type DisplayDeps } from '../access'
 import { invalid, issue, quotaExceeded } from './issues'
+import { templateAssets } from './sync'
 
 export const ASSET_QUOTA = { count: LIMITS.assets, displayBytes: LIMITS.assetBytes, userBytes: 20 * 1024 * 1024 }
 
@@ -17,10 +18,7 @@ export class UploadAsset {
 	async execute(actor: Actor, hardwareId: string, assetId: string, file: Buffer, opts: ConvertOptions) {
 		const { repo, assets, converter, outbox } = this.deps
 		const d = await findV2(repo, actor, hardwareId)
-		if (!ID.test(assetId))
-			throw invalid('invalid_asset', 'Id de asset no válido', [
-				issue('bad_id', `Id no válido «${assetId.slice(0, 40)}»`, `Debe cumplir ${ID.source}`),
-			])
+		assertId(assetId)
 		const encoded = await converter.convert(d.ownerId, file, opts)
 		if (encoded.bytes > ASSET_QUOTA.displayBytes) throw quotaExceeded('El asset pasa de 1 MB', 'Redúcelo', 413)
 		const { data, ...meta } = encoded
@@ -32,6 +30,42 @@ export class UploadAsset {
 		)
 		await outbox.publish(d.id, { kind: 'resync' }) // si la plantilla lo usa y cambió, llega ya
 		return saved
+	}
+}
+
+const assertId = (assetId: string) => {
+	if (!ID.test(assetId))
+		throw invalid('invalid_asset', 'Id de asset no válido', [
+			issue('bad_id', `Id no válido «${assetId.slice(0, 40)}»`, `Debe cumplir ${ID.source}`),
+		])
+}
+
+// Desactivar (deja de ir a la placa y de ocupar su cuota) o cambiar el id de una imagen.
+export class UpdateAsset {
+	constructor(private readonly deps: Deps) {}
+
+	async execute(actor: Actor, hardwareId: string, assetId: string, change: { enabled?: boolean; id?: string }) {
+		const { repo, assets, outbox } = this.deps
+		const d = await findV2(repo, actor, hardwareId)
+		const templates = await repo.listTemplatesV2(d.id)
+		const users = templates.filter((t) => templateAssets(t.template).includes(assetId)).map((t) => t.template.id)
+		const rename = change.id !== undefined && change.id !== assetId
+		if (rename) {
+			assertId(change.id!)
+			if (users.length)
+				throw Conflict(`La usan las plantillas ${users.join(', ')}: quítala de ellas antes de cambiarle el id`)
+		}
+		if (change.enabled === false && users.includes(d.activeTemplateId))
+			throw Conflict('La plantilla activa usa esta imagen: envía otra antes de desactivarla')
+		if (change.enabled !== undefined) {
+			if (!(await assets.setEnabled(d.ownerId, d.id, assetId, change.enabled, ASSET_QUOTA))) throw NotFound('Asset')
+		}
+		if (rename && !(await assets.rename(d.id, assetId, change.id!))) throw NotFound('Asset')
+		const id = change.id ?? assetId
+		const meta = (await assets.list(d.id)).find((a) => a.id === id)
+		if (!meta) throw NotFound('Asset')
+		await outbox.publish(d.id, { kind: 'resync' })
+		return meta
 	}
 }
 

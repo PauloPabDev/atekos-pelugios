@@ -6,7 +6,7 @@ import * as api from '../../../api'
 import { Problems } from '../../../components/Problems'
 import { fullDate } from '../../../labels'
 import { NextSchedules } from '../../schedules/NextSchedules'
-import { EXPLAIN } from '../common'
+import { EXPLAIN, freeId, slug } from '../common'
 import { EnginePreview } from '../EnginePreview'
 import { fieldText, mirrorTemplate } from './control'
 
@@ -122,6 +122,30 @@ export function HistoryV2({ d }: Props) {
 		onSuccess: done,
 	})
 	const del = useMutation({ mutationFn: (id: string) => api.deleteDisplayTemplate(d.deviceId, id), onSuccess: done })
+	const toggle = useMutation({
+		mutationFn: (t: { id: string; enabled: boolean }) => api.setTemplateEnabled(d.deviceId, t.id, t.enabled),
+		onSuccess: done,
+	})
+	// Una por una y sin activarlas. Un id que ya existe no se pisa: se guarda con sufijo.
+	const load = useMutation({
+		mutationFn: async (files: File[]) => {
+			const taken = new Set(d.templates.map((t) => t.id))
+			const saved: string[] = []
+			const failed: string[] = []
+			for (const file of files)
+				try {
+					const template = JSON.parse(await file.text()) as { id?: unknown }
+					const id = freeId(typeof template.id === 'string' ? template.id : slug(file.name), taken, 40)
+					await api.putTemplateV2(d.deviceId, { ...template, id }, false)
+					taken.add(id)
+					saved.push(id)
+				} catch (err) {
+					failed.push(`${file.name}: ${api.errorLines(err as Error, EXPLAIN).join('. ') || (err as Error).message}`)
+				}
+			return { saved, failed }
+		},
+		onSettled: done,
+	})
 	const reported = state.data?.state?.tpl?.id
 
 	return (
@@ -129,11 +153,28 @@ export function HistoryV2({ d }: Props) {
 			<div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
 				<div>
 					<h2 id="historial">Plantillas guardadas</h2>
-					<p className="mt-1 text-sm text-fg-muted">La pantalla muestra una cada vez.</p>
+					<p className="mt-1 text-sm text-fg-muted">
+						La pantalla muestra una cada vez. Las desactivadas se guardan, pero no se pueden enviar.
+					</p>
 				</div>
-				<Link to={`${base}/plantillas/nueva`} className="btn btn-primary">
-					Nueva plantilla
-				</Link>
+				<div className="flex flex-wrap items-center gap-2">
+					<label className="field">
+						Subir archivos .json
+						<input
+							type="file"
+							multiple
+							accept=".json,application/json"
+							disabled={load.isPending}
+							onChange={(e) => {
+								load.mutate([...(e.target.files ?? [])])
+								e.target.value = ''
+							}}
+						/>
+					</label>
+					<Link to={`${base}/plantillas/nueva`} className="btn btn-primary">
+						Nueva plantilla
+					</Link>
+				</div>
 			</div>
 			<ul className="divide-y divide-line" aria-label="Plantillas guardadas">
 				{d.templates.map((t) => {
@@ -145,6 +186,7 @@ export function HistoryV2({ d }: Props) {
 								<p className="text-xs text-fg-muted">Versión {t.version}</p>
 							</div>
 							{active && <span className="badge badge-brand">Activa</span>}
+							{t.enabled === false && <span className="badge">Desactivada</span>}
 							{reported === t.id && <span className="badge badge-success">En la pantalla</span>}
 							<Link to={`${base}/plantillas/${t.id}`} className="btn btn-secondary" aria-label={`Abrir ${t.id}`}>
 								Abrir
@@ -153,11 +195,21 @@ export function HistoryV2({ d }: Props) {
 								type="button"
 								className="btn btn-secondary"
 								aria-label={`${active ? 'Reenviar' : 'Enviar'} ${t.id}`}
-								disabled={send.isPending}
+								disabled={send.isPending || t.enabled === false}
 								onClick={() => send.mutate(t.id)}
 							>
 								{active ? 'Reenviar' : 'Enviar a la pantalla'}
 							</button>
+							{!active && (
+								<button
+									type="button"
+									className="btn btn-ghost"
+									disabled={toggle.isPending}
+									onClick={() => toggle.mutate({ id: t.id, enabled: t.enabled === false })}
+								>
+									{t.enabled === false ? 'Activar' : 'Desactivar'} <span className="sr-only">{t.id}</span>
+								</button>
+							)}
 							{!active && (
 								<button
 									type="button"
@@ -177,9 +229,15 @@ export function HistoryV2({ d }: Props) {
 				})}
 			</ul>
 			<div className="px-4 pb-3 sm:px-5">
-				<Problems lines={[send, del].flatMap((m) => api.errorLines(m.error, EXPLAIN))} />
+				<Problems
+					lines={[
+						...[send, del, toggle].flatMap((m) => api.errorLines(m.error, EXPLAIN)),
+						...(load.data?.failed ?? []),
+					]}
+				/>
 				<p role="status" className="pt-2 text-sm text-success-fg">
 					{send.isSuccess && `Enviada «${send.variables}».`}
+					{load.data?.saved.length ? ` Guardadas: ${load.data.saved.join(', ')}.` : ''}
 				</p>
 			</div>
 		</section>

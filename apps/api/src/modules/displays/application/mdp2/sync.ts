@@ -38,7 +38,7 @@ export async function syncDisplay(
 	if (!d) return 'gone'
 	const active = (await deps.repo.listTemplatesV2(d.id)).find((t) => t.template.id === d.activeTemplateId)!
 	const { template, rev } = active
-	const metas = new Map((await deps.assets.list(d.id)).map((a) => [a.id, a]))
+	const metas = new Map((await deps.assets.list(d.id)).filter((a) => a.enabled !== false).map((a) => [a.id, a]))
 	const problems: SyncProblem[] = []
 	let loaded = true
 

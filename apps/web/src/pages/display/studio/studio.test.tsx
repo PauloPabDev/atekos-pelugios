@@ -162,3 +162,24 @@ test('un ejemplo no pisa una plantilla guardada con el mismo id', async () => {
 	await userEvent.selectOptions(await screen.findByLabelText('Partir de un ejemplo'), 'flappy')
 	expect(screen.getByLabelText('Id de la plantilla')).toHaveValue('flappy-2')
 })
+
+test('el historial desactiva una plantilla y sube varios archivos sin activarlos ni pisar ids', async () => {
+	const fetch = mock({
+		[`PATCH ${base}/templates/flappy`]: () => ({ body: {} }),
+		[`PUT ${base}/template?activate=false`]: () => ({ body: v2 }),
+	})
+	renderApp(`${page}/historial`)
+
+	await userEvent.click(await screen.findByRole('button', { name: 'Desactivar flappy' }))
+	expect(sent(fetch, `PATCH ${base}/templates/flappy`)).toEqual({ enabled: false })
+
+	const file = (name: string, id: string) =>
+		new File([JSON.stringify({ id, layers: [] })], name, { type: 'application/json' })
+	await userEvent.upload(screen.getByLabelText('Subir archivos .json'), [
+		file('a.json', 'flappy'),
+		file('b.json', 'nueva'),
+		new File(['{'], 'rota.json', { type: 'application/json' }),
+	])
+	expect(await screen.findByText(/Guardadas: flappy-2, nueva\./)).toBeInTheDocument()
+	expect(screen.getByText(/rota\.json/)).toBeInTheDocument()
+})

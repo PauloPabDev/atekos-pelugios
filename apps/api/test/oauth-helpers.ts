@@ -45,10 +45,13 @@ export const exchange = (url: string, form: Record<string, string>) =>
 	request(url).post('/api/oauth/token').type('form').send(form)
 
 // Flujo completo: registro DCR → authorize → consentimiento con la sesión → canje del código.
-export async function connect(url: string, agent: request.Agent, o: { scope?: string } = {}) {
+export async function connect(url: string, agent: request.Agent, o: { scope?: string; grant?: string[] } = {}) {
 	const { client_id } = await registerClient(url)
 	const { verifier, rid } = await startAuthorize(url, client_id, o)
-	const decision = await agent.post(`/api/v1/oauth/requests/${rid}`).send({ approve: true }).expect(200)
+	const decision = await agent
+		.post(`/api/v1/oauth/requests/${rid}`)
+		.send({ approve: true, scopes: o.grant })
+		.expect(200)
 	const code = new URL(decision.body.redirectTo).searchParams.get('code')!
 	const res = await exchange(url, {
 		grant_type: 'authorization_code',

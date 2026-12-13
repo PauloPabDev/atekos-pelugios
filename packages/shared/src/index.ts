@@ -4,7 +4,15 @@ import { decodeImage, IMAGE_ENCODINGS } from './image'
 // ---------- Scopes ----------
 
 // display:connect = token del dispositivo MetaDisplay (/ws/device); displays:write = administración de pantallas
-export const SCOPES = ['devices:read', 'devices:write', 'telemetry:write', 'display:connect', 'displays:write'] as const
+export const SCOPES = [
+	'devices:read',
+	'devices:write',
+	'telemetry:write',
+	'display:connect',
+	'displays:write',
+	// Solo se concede a una app conectada (OAuth), marcándolo al autorizar: crear tokens display:connect.
+	'displays:tokens',
+] as const
 export const Scope = z.enum(SCOPES)
 export type Scope = z.infer<typeof Scope>
 
@@ -150,6 +158,7 @@ export const CreateTokenInput = z
 	// Un token de dispositivo MetaDisplay nunca debe servir como token de administración (CONTRATO §7).
 	.superRefine((t, ctx) => {
 		const issue = (message: string) => ctx.addIssue({ code: 'custom', message, path: ['scopes'] })
+		if (t.scopes.includes('displays:tokens')) issue('displays:tokens solo se concede al autorizar una app conectada')
 		if (t.scopes.includes('display:connect') && !t.displayId) issue('display:connect exige displayId')
 		if (t.scopes.includes('display:connect') && t.scopes.includes('displays:write'))
 			issue('display:connect y displays:write no pueden ir en el mismo token')
@@ -183,7 +192,12 @@ export type CreatedApiToken = z.infer<typeof CreatedApiToken>
 // ---------- OAuth del servidor MCP (docs/MCP.md) ----------
 
 // Lo que puede conceder el consentimiento: nunca display:connect (token del dispositivo) ni telemetry:write.
-export const OAUTH_SCOPES = ['devices:read', 'devices:write', 'displays:write'] as const satisfies readonly Scope[]
+export const OAUTH_SCOPES = [
+	'devices:read',
+	'devices:write',
+	'displays:write',
+	'displays:tokens',
+] as const satisfies readonly Scope[]
 
 // GET /oauth/requests/:id: lo que la pantalla de consentimiento enseña antes de decidir
 export const OAuthRequestInfo = z.object({
@@ -194,7 +208,8 @@ export const OAuthRequestInfo = z.object({
 export type OAuthRequestInfo = z.infer<typeof OAuthRequestInfo>
 
 // POST /oauth/requests/:id
-export const OAuthDecisionInput = z.object({ approve: z.boolean() })
+// scopes = los que el usuario deja marcados (subconjunto de los pedidos). Sin él: todos menos displays:tokens.
+export const OAuthDecisionInput = z.object({ approve: z.boolean(), scopes: z.array(Scope).optional() })
 export type OAuthDecisionInput = z.infer<typeof OAuthDecisionInput>
 export const OAuthDecision = z.object({ redirectTo: z.string() })
 export type OAuthDecision = z.infer<typeof OAuthDecision>

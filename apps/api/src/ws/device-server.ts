@@ -259,6 +259,8 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 					return result('ok', 'Pantalla cambiada')
 				} catch (err) {
 					if (err instanceof AppError && err.code === 'template_not_found') return result('error', 'Pantalla no existe')
+					if (err instanceof AppError && err.code === 'template_disabled')
+						return result('error', 'Pantalla desactivada')
 					throw err
 				}
 			}

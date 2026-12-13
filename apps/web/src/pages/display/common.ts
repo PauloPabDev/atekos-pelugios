@@ -67,3 +67,21 @@ export function useArrived(newest: string | undefined, loaded: boolean) {
 	if (since === undefined && loaded) setSince(newest ?? '')
 	return (ts: string) => since !== undefined && ts > since
 }
+
+// Nombre de archivo → id válido (minúsculas, números, _ y -)
+export const slug = (name: string) =>
+	name
+		.replace(/\.[^.]*$/, '')
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]+/g, '-')
+		.replace(/^[^a-z0-9]+|-+$/g, '')
+		.slice(0, 24) || 'archivo'
+
+/** `id` recortado a `max`, con sufijo -2, -3… si ya está cogido: subir varios no pisa nada. */
+export function freeId(id: string, taken: ReadonlySet<string>, max = 24) {
+	let free = id.slice(0, max)
+	for (let n = 2; taken.has(free); n++) free = `${id.slice(0, max - String(n).length - 1)}-${n}`
+	return free
+}

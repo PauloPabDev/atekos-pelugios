@@ -55,7 +55,7 @@ export type DisplayRecord = {
 	updatedAt: string
 }
 
-export type TemplateV2Record = { template: TemplateV2; version: number; rev: string }
+export type TemplateV2Record = { template: TemplateV2; version: number; rev: string; enabled: boolean }
 
 export interface DisplayRepository {
 	/**
@@ -97,14 +97,23 @@ export interface DisplayRepository {
 	/**
 	 * Guarda (versión + 1) y activa. 422 `quota_exceeded` si sería una plantilla más de `max`.
 	 * Con `ifVersion` es una edición: 409 si la guardada ya no está en esa versión, y no cambia cuál es la activa.
+	 * Con `activate: false` solo se guarda (subir varias sin que la pantalla salte de una a otra).
 	 */
-	saveTemplateV2(displayId: string, template: TemplateV2, max: number, ifVersion?: number): Promise<DisplayRecord>
+	saveTemplateV2(
+		displayId: string,
+		template: TemplateV2,
+		max: number,
+		ifVersion?: number,
+		activate?: boolean,
+	): Promise<DisplayRecord>
+	/** 409 al desactivar la activa; 404 si no existe. */
+	setTemplateEnabled(displayId: string, templateId: string, enabled: boolean): Promise<void>
 	/** Lee y escribe los valores con la fila bloqueada: dos escrituras a la vez no se pisan. */
 	updateValues(id: string, fn: (current: Vars) => Vars): Promise<DisplayRecord>
 	setConstants(id: string, constants: Constants): Promise<DisplayRecord>
 }
 
-export type AssetMeta = Omit<EncodedAsset, 'data'> & { id: string; updatedAt: string }
+export type AssetMeta = Omit<EncodedAsset, 'data'> & { id: string; updatedAt: string; enabled?: boolean }
 export type StoredAsset = AssetMeta & { data: Buffer }
 export type AssetQuota = { count: number; displayBytes: number; userBytes: number }
 
@@ -116,6 +125,10 @@ export interface DisplayAssetRepository {
 	put(ownerId: string, displayId: string, asset: Omit<StoredAsset, 'updatedAt'>, quota: AssetQuota): Promise<AssetMeta>
 	/** false si no existía. */
 	delete(displayId: string, assetId: string): Promise<boolean>
+	/** Activarla vuelve a comprobar la cuota. false si no existía. */
+	setEnabled(ownerId: string, displayId: string, assetId: string, enabled: boolean, quota: AssetQuota): Promise<boolean>
+	/** false si no existía; 409 si el id nuevo ya está cogido. */
+	rename(displayId: string, assetId: string, newId: string): Promise<boolean>
 }
 
 /** PNG/JPEG → asset de MDP2 (§10.4), fuera del event loop. */

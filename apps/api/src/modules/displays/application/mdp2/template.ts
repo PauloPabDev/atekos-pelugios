@@ -11,7 +11,7 @@ import type { DisplayAssetRepository, DisplayRecord, Mdp2Info } from '../../doma
 import { findV2, toDisplay, type DisplayDeps } from '../access'
 import { invalid } from './issues'
 
-export const MAX_TEMPLATES_PER_DISPLAY = 16
+export const MAX_TEMPLATES_PER_DISPLAY = 100 // viven en el servidor: la placa guarda una
 
 type Deps = Pick<DisplayDeps, 'repo' | 'presence' | 'outbox'> & { assets: DisplayAssetRepository }
 
@@ -40,7 +40,8 @@ export function assertDeviceAccepts(d: DisplayRecord, template: TemplateV2) {
 
 // La plantilla se valida contra los assets que tiene la pantalla y contra lo que anunció su último hello.
 async function check(assets: DisplayAssetRepository, d: DisplayRecord, body: unknown): Promise<ValidateResult> {
-	const own = Object.fromEntries((await assets.list(d.id)).map((a) => [a.id, a]))
+	// las desactivadas no llegan a la placa: para una plantilla es como si no estuvieran
+	const own = Object.fromEntries((await assets.list(d.id)).filter((a) => a.enabled !== false).map((a) => [a.id, a]))
 	return validateTemplate(body, { assets: own, ...deviceOptions(d.info as Mdp2Info | null) })
 }
 
@@ -56,7 +57,7 @@ export async function toDetailV2(deps: Omit<Deps, 'outbox'>, d: DisplayRecord) {
 		template: active.template,
 		rev: active.rev,
 		version: active.version,
-		templates: templates.map(({ template, version, rev }) => ({ id: template.id, version, rev })),
+		templates: templates.map(({ template, version, rev, enabled }) => ({ id: template.id, version, rev, enabled })),
 		vars: d.values,
 		constants: d.constants,
 		assets,
@@ -81,6 +82,16 @@ export class ValidateTemplateV2 {
 	}
 }
 
+export class SetTemplateEnabled {
+	constructor(private readonly deps: Pick<Deps, 'repo'>) {}
+
+	async execute(actor: Actor, hardwareId: string, templateId: string, enabled: boolean) {
+		const d = await findV2(this.deps.repo, actor, hardwareId)
+		await this.deps.repo.setTemplateEnabled(d.id, templateId, enabled)
+		return { id: templateId, enabled }
+	}
+}
+
 /** La plantilla validada, o 422/413 `invalid_template` con `issues`. */
 export async function assertTemplate(assets: DisplayAssetRepository, d: DisplayRecord, body: unknown) {
 	const r = await check(assets, d, body)
@@ -96,11 +107,11 @@ export async function assertTemplate(assets: DisplayAssetRepository, d: DisplayR
 export class PutTemplateV2 {
 	constructor(private readonly deps: Deps) {}
 
-	// Valida, guarda (versión y rev los pone el servidor), activa y avisa a la pantalla.
-	async execute(actor: Actor, hardwareId: string, body: unknown) {
+	// Valida, guarda (versión y rev los pone el servidor), activa (salvo `activate: false`) y avisa a la pantalla.
+	async execute(actor: Actor, hardwareId: string, body: unknown, activate = true) {
 		const d = await findV2(this.deps.repo, actor, hardwareId)
 		const template = await assertTemplate(this.deps.assets, d, body)
-		const display = await this.deps.repo.saveTemplateV2(d.id, template, MAX_TEMPLATES_PER_DISPLAY)
+		const display = await this.deps.repo.saveTemplateV2(d.id, template, MAX_TEMPLATES_PER_DISPLAY, undefined, activate)
 		await this.deps.outbox.publish(d.id, { kind: 'resync' })
 		return toDetailV2(this.deps, display)
 	}

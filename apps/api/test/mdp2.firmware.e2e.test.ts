@@ -158,7 +158,7 @@ describe.skipIf(!existsSync(BIN))('MDP2 con el firmware (mdp2dev)', () => {
 		await eventually(async () =>
 			expect(await detail()).toMatchObject({
 				online: true,
-				info: { fw: expect.stringMatching(/^2\./), limits: { tpl: 16384 } },
+				info: { fw: expect.stringMatching(/^2\./), limits: { tpl: 40960 } },
 			}),
 		)
 		expect(dev.sent[0]).toMatchObject({ type: 'hello', have: { tpl: null, assets: {} } })

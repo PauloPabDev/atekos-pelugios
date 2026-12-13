@@ -52,13 +52,19 @@ import { PutTemplateById } from './modules/displays/application/put-template-by-
 import { SendCommand } from './modules/displays/application/send-command'
 import {
 	DeleteAsset,
+	UpdateAsset,
 	GetAsset,
 	ListAssets,
 	PreviewAsset,
 	UploadAsset,
 } from './modules/displays/application/mdp2/assets'
 import { ListDeviceEvents, ReceiveEvent, SendCmd, SendEvent } from './modules/displays/application/mdp2/events'
-import { GetDisplayV2, PutTemplateV2, ValidateTemplateV2 } from './modules/displays/application/mdp2/template'
+import {
+	GetDisplayV2,
+	PutTemplateV2,
+	SetTemplateEnabled,
+	ValidateTemplateV2,
+} from './modules/displays/application/mdp2/template'
 import { SetVars } from './modules/displays/application/mdp2/vars'
 import { GetConstants, PutConstants } from './modules/displays/application/mdp2/constants'
 import { GetDisplayState } from './modules/displays/application/mdp2/state'
@@ -235,6 +241,8 @@ export async function createContainer(env: Env, logger: Logger) {
 				getAsset: new GetAsset(d2),
 				previewAsset: new PreviewAsset(d2),
 				deleteAsset: new DeleteAsset(d2),
+				updateAsset: new UpdateAsset(d2),
+				setTemplateEnabled: new SetTemplateEnabled(d2),
 			},
 		},
 		// OAuth y MCP (docs/MCP.md): sin PUBLIC_URL no hay issuer, así que no se montan.

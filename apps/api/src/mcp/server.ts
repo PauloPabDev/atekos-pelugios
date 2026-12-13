@@ -53,7 +53,7 @@ Pantallas MetaDisplay 2 (protocolo 2, las de hoy):
 - Para cambiar un número, un texto o un color ligado a una variable usa set_vars, NO vuelvas a subir la plantilla. send_event dispara las reglas on:event; manage_webhooks lleva los eventos de la pantalla a tu URL.
 - Para retocar capas, elementos, reglas o variables de una plantilla usa edit_template (por partes): no la reenvíes entera. get_display_asset enseña una imagen subida y get_display_state lo que la placa tiene ahora mismo.
 - 2.1 (cycle, listas, funciones, bucles, on:frame…) necesita firmware 2.1: si no, unsupported_by_device.
-- Configurar la placa: set_display_constants (valores propios de esa pantalla), send_display_command (brillo, giro, hora, reinicio) y create_display_token (el token que se mete en la placa).
+- Configurar la placa: set_display_constants (valores propios de esa pantalla), send_display_command (brillo, giro, hora, reinicio) y create_display_token (el token que se mete en la placa; solo si el usuario marcó ese permiso al conectar).
 - No gestiones versiones ni rev: los pone el servidor.
 - Los errores traen issues [{ path, code, message, hint }]: corrige lo que dicen y reintenta.
 
@@ -416,7 +416,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 	) => {
 		await findV2(s.repo, actor, deviceId) // antes de descargar nada
 		// el mismo cupo que la subida por REST
-		if (!(await hit(c.redis, 'asset-upload', actor.userId, 60, 10))) throw TooManyRequests()
+		if (!(await hit(c.redis, 'asset-upload', actor.userId, 60, 60))) throw TooManyRequests()
 		return s.v2.uploadAsset.execute(actor, deviceId, assetId, await sourceFile(url, base64), opts)
 	}
 	server.registerTool(
@@ -517,6 +517,22 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 				await s.v2.deleteAsset.execute(actor, deviceId, assetId)
 				return { ok: true }
 			}),
+	)
+	server.registerTool(
+		'set_enabled',
+		{
+			title: 'Activar o desactivar (MetaDisplay 2)',
+			description:
+				'Desactiva o reactiva una plantilla guardada (kind "template") o una imagen (kind "asset") sin borrarla. Una plantilla desactivada no se puede enviar; una imagen desactivada no va a la placa ni ocupa su cuota. No se puede desactivar la plantilla activa ni una imagen que ella use.',
+			inputSchema: { deviceId: HardwareId, kind: z.enum(['template', 'asset']), id: z.string(), enabled: z.boolean() },
+			annotations: { ...write, idempotentHint: true },
+		},
+		({ deviceId, kind, id, enabled }) =>
+			run(async () =>
+				kind === 'template'
+					? s.v2.setTemplateEnabled.execute(actor, deviceId, id, enabled)
+					: s.v2.updateAsset.execute(actor, deviceId, id, { enabled }),
+			),
 	)
 	server.registerTool(
 		'set_vars',

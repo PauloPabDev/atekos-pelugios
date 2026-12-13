@@ -68,8 +68,8 @@ export function oauthConsentRoutes(consent: OAuthConsent) {
 
 	r.post('/requests/:id', async (req, res) => {
 		const { userId } = requireUser(req.actor)
-		const { approve } = OAuthDecisionInput.parse(req.body)
-		res.json(await consent.decide(userId, requestId(req), approve))
+		const { approve, scopes } = OAuthDecisionInput.parse(req.body)
+		res.json(await consent.decide(userId, requestId(req), approve, scopes))
 	})
 
 	r.get('/grants', async (req, res) => {

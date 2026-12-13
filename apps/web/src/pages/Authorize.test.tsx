@@ -7,7 +7,7 @@ import { mockFetch, renderApp, user } from '../test/utils'
 const info: OAuthRequestInfo = {
 	clientName: 'Claude',
 	redirectHost: 'claude.ai',
-	scopes: ['devices:read', 'devices:write', 'displays:write'],
+	scopes: ['devices:read', 'devices:write', 'displays:write', 'displays:tokens'],
 }
 const redirectTo = 'https://claude.ai/api/mcp/auth_callback?code=abc&state=xyz'
 
@@ -39,7 +39,7 @@ test('enseña el cliente, los scopes en claro y el host de vuelta', async () => 
 	expect(screen.getByText('Aprueba solo si tú acabas de iniciar esta conexión.')).toBeInTheDocument()
 })
 
-test('Permitir manda approve:true y lleva el navegador a redirectTo', async () => {
+test('Permitir manda lo marcado (sin crear tokens) y lleva el navegador a redirectTo', async () => {
 	const assign = stubAssign()
 	const fetch = consent()
 	renderApp('/autorizar?req=req-1')
@@ -49,9 +49,33 @@ test('Permitir manda approve:true y lleva el navegador a redirectTo', async () =
 	await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(redirectTo))
 	expect(fetch).toHaveBeenCalledWith(
 		'/api/v1/oauth/requests/req-1',
-		expect.objectContaining({ method: 'POST', body: JSON.stringify({ approve: true }) }),
+		expect.objectContaining({
+			method: 'POST',
+			body: JSON.stringify({ approve: true, scopes: ['devices:read', 'devices:write', 'displays:write'] }),
+		}),
 	)
 	expect(screen.getByRole('button', { name: 'Denegar' })).toBeDisabled()
+})
+
+test('quitar leer quita escribir, y crear tokens se concede solo si se marca', async () => {
+	stubAssign()
+	const fetch = consent()
+	renderApp('/autorizar?req=req-1')
+
+	const tokens = await screen.findByLabelText(/Crear tokens de conexión/)
+	expect(tokens).not.toBeChecked()
+	await userEvent.click(screen.getByLabelText('Ver tus dispositivos'))
+	await userEvent.click(tokens)
+	await userEvent.click(screen.getByRole('button', { name: 'Permitir' }))
+
+	await vi.waitFor(() =>
+		expect(fetch).toHaveBeenCalledWith(
+			'/api/v1/oauth/requests/req-1',
+			expect.objectContaining({
+				body: JSON.stringify({ approve: true, scopes: ['displays:write', 'displays:tokens'] }),
+			}),
+		),
+	)
 })
 
 test('Denegar manda approve:false', async () => {

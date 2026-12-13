@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { CreateTokenInput, SCOPES, type ApiToken, type Scope } from '@atekos/shared'
 import * as api from '../api'
 import { Icon } from '../components/Icon'
@@ -10,7 +10,7 @@ import { ago, fullDate } from '../labels'
 import { SCOPE_TEXT } from '../scopes'
 
 // Relativo («hace 5 minutos», «dentro de 30 días») con la fecha completa al pasar el ratón
-const when = (s: string | null) =>
+export const when = (s: string | null) =>
 	s ? (
 		<time dateTime={s} title={fullDate(s)}>
 			{ago(s)}
@@ -49,7 +49,7 @@ function Meta({ items }: { items: [term: string, value: ReactNode][] }) {
 }
 
 // Fila de token o de app: nombre, permisos y metadatos a la izquierda; la acción a la derecha
-function Row({
+export function Row({
 	title,
 	extra,
 	scopes,
@@ -81,7 +81,8 @@ function Row({
 }
 
 // Revocar en dos pasos dentro de la fila; 'back' devuelve el foco a «Revocar» al cancelar
-function Revoke({ name, busy, onConfirm }: { name: string; busy: boolean; onConfirm: () => void }) {
+export function Revoke(props: { name: string; busy: boolean; note?: string; onConfirm: () => void }) {
+	const { name, busy, note, onConfirm } = props
 	const [step, setStep] = useState<'idle' | 'asking' | 'back'>('idle')
 	if (step !== 'asking')
 		return (
@@ -100,6 +101,7 @@ function Revoke({ name, busy, onConfirm }: { name: string; busy: boolean; onConf
 			<p className="text-sm font-medium text-danger-fg">
 				¿Revocar {name}? Lo que lo use dejará de funcionar al momento.
 			</p>
+			{note && <p className="mt-1 text-sm text-danger-fg">{note}</p>}
 			<div className="mt-3 flex flex-wrap gap-2">
 				<button type="button" className="btn btn-danger" disabled={busy} aria-busy={busy} onClick={onConfirm}>
 					Sí, revocar
@@ -113,11 +115,21 @@ function Revoke({ name, busy, onConfirm }: { name: string; busy: boolean; onConf
 }
 
 // Un error de revocar va en la fila que falló, a lo ancho
-const RowError = ({ error }: { error: Error }) => (
+export const RowError = ({ error }: { error: Error }) => (
 	<p role="alert" className="alert alert-error basis-full">
 		{error.message}
 	</p>
 )
+
+// Para qué es el token: cada propósito marca solo una combinación que el servidor acepta
+const PURPOSES: { label: string; icon: 'screen' | 'bulb' | 'clock'; scopes: Scope[]; focus?: 'display' }[] = [
+	{ label: 'Token para pantalla MetaDisplay', icon: 'screen', scopes: ['display:connect'], focus: 'display' },
+	{ label: 'Controlar dispositivos', icon: 'bulb', scopes: ['devices:read', 'devices:write'] },
+	{ label: 'Sensor que envía lecturas', icon: 'clock', scopes: ['telemetry:write'] },
+	{ label: 'Programa que administra pantallas', icon: 'screen', scopes: ['displays:write'] },
+]
+// displays:tokens solo se concede al autorizar una app: no se ofrece aquí
+const TOKEN_SCOPES = SCOPES.filter((s) => s !== 'displays:tokens')
 
 export function Tokens() {
 	const qc = useQueryClient()
@@ -129,11 +141,6 @@ export function Tokens() {
 	// de GET /tokens, que nunca lo incluye, así que al salir de la página desaparece
 	const create = useMutation({ mutationFn: api.createToken, onSuccess: refresh })
 	const revoke = useMutation({ mutationFn: api.revokeToken, onSuccess: refresh })
-	const grants = useQuery({ queryKey: ['oauth-grants'], queryFn: api.listOAuthGrants })
-	const revokeGrant = useMutation({
-		mutationFn: api.revokeOAuthGrant,
-		onSuccess: () => qc.invalidateQueries({ queryKey: ['oauth-grants'] }),
-	})
 	// at hace de key: cada intento de copiar se anuncia y anima de nuevo
 	const [copied, setCopied] = useState<{ ok: boolean; at: number } | null>(null)
 	// Scopes controlados para que los atajos puedan marcarlos
@@ -189,14 +196,17 @@ export function Tokens() {
 		nameInput.current.focus()
 	}, [displays.data, pantalla])
 
-	const forDisplay = () => {
-		setScopes(['display:connect'])
-		displaySelect.current?.focus()
+	const use = (p: (typeof PURPOSES)[number]) => {
+		setScopes(p.scopes)
+		setInvalid([])
+		;(p.focus === 'display' ? displaySelect : nameInput).current?.focus()
 	}
-
-	const forDevice = () => {
-		setScopes(['devices:read', 'devices:write'])
-		nameInput.current?.focus()
+	// Sin devices:read, escribir en un dispositivo privado responde 404: van juntos
+	const toggle = (scope: Scope, on: boolean) => {
+		let next = on ? [...scopes, scope] : scopes.filter((x) => x !== scope)
+		if (on && scope === 'devices:write' && !next.includes('devices:read')) next = ['devices:read', ...next]
+		if (!on && scope === 'devices:read') next = next.filter((x) => x !== 'devices:write')
+		setScopes(next)
 	}
 
 	const copy = async (token: string) => {
@@ -212,14 +222,21 @@ export function Tokens() {
 	const deviceName = (id: string | null) =>
 		id === null ? 'todos' : (devices.data?.find((d) => d.id === id)?.name ?? id)
 	const displayName = (id: string) => displays.data?.find((d) => d.id === id)?.name ?? id
-	const active = tokens.data?.filter((t) => !t.revokedAt) ?? []
-	const revoked = tokens.data?.filter((t) => t.revokedAt) ?? []
+	const dead = (t: ApiToken) => !!t.revokedAt || (!!t.expiresAt && Date.parse(t.expiresAt) <= Date.now())
+	const active = tokens.data?.filter((t) => !dead(t)) ?? []
+	const revoked = tokens.data?.filter(dead) ?? []
 
 	const tokenRow = (t: ApiToken) => (
 		<Row
 			key={t.id}
 			title={t.name}
-			extra={<code className="mono">{t.prefix}…</code>}
+			extra={
+				<>
+					<code className="mono">{t.prefix}…</code>
+					{!t.revokedAt && dead(t) && <span className="badge">Vencido</span>}
+					{!dead(t) && !t.lastUsedAt && <span className="badge">Sin usar</span>}
+				</>
+			}
 			scopes={t.scopes}
 			meta={[
 				t.displayId ? ['Pantalla', displayName(t.displayId)] : ['Dispositivo', deviceName(t.deviceId)],
@@ -258,15 +275,29 @@ export function Tokens() {
 			<section className="space-y-3">
 				<h2>Nuevo token</h2>
 				<div className="card">
-					<div className="flex flex-col gap-2 border-b border-line p-4 sm:flex-row">
-						<button type="button" className="btn btn-secondary" onClick={forDisplay}>
-							<Icon name="screen" size={16} />
-							Token para pantalla MetaDisplay
-						</button>
-						<button type="button" className="btn btn-secondary" onClick={forDevice}>
-							<Icon name="bulb" size={16} />
-							Token para un dispositivo o script
-						</button>
+					<div className="space-y-2 border-b border-line p-4">
+						<p className="text-sm text-fg-muted">¿Para qué es? Elige una opción y se marcan los permisos justos.</p>
+						<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+							{PURPOSES.map((p) => (
+								<button
+									key={p.label}
+									type="button"
+									className="btn btn-secondary"
+									aria-pressed={scopes.join() === p.scopes.join()}
+									onClick={() => use(p)}
+								>
+									<Icon name={p.icon} size={16} />
+									{p.label}
+								</button>
+							))}
+						</div>
+						<p className="text-sm text-fg-muted">
+							Para conectar ChatGPT, Claude u otra IA no hace falta un token: ve a{' '}
+							<Link className="underline" to="/conectar">
+								Conectar IA
+							</Link>
+							.
+						</p>
 					</div>
 					<form className="space-y-5 p-4 sm:p-5" onSubmit={onSubmit}>
 						<label className="field sm:max-w-sm">
@@ -276,7 +307,7 @@ export function Tokens() {
 						<fieldset>
 							<legend>Permisos</legend>
 							<div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-								{SCOPES.map((s) => (
+								{TOKEN_SCOPES.map((s) => (
 									<div key={s}>
 										{/* La descripción va fuera del label: su nombre accesible es solo el scope */}
 										<label className="check font-mono">
@@ -284,7 +315,7 @@ export function Tokens() {
 												type="checkbox"
 												aria-describedby={`scope-${s}`}
 												checked={scopes.includes(s)}
-												onChange={(e) => setScopes(e.target.checked ? [...scopes, s] : scopes.filter((x) => x !== s))}
+												onChange={(e) => toggle(s, e.target.checked)}
 											/>
 											{s}
 										</label>
@@ -409,47 +440,12 @@ export function Tokens() {
 				</ul>
 				{revoked.length > 0 && (
 					<details>
-						<summary>Revocados ({revoked.length})</summary>
-						<ul className="card mt-2 divide-y divide-line opacity-70" aria-label="Tokens revocados">
+						<summary>Revocados y vencidos ({revoked.length})</summary>
+						<ul className="card mt-2 divide-y divide-line opacity-70" aria-label="Tokens revocados o vencidos">
 							{revoked.map(tokenRow)}
 						</ul>
 					</details>
 				)}
-			</section>
-
-			<section className="mt-10 space-y-3">
-				<h2>Apps conectadas (IA)</h2>
-				{grants.isPending && <Loading />}
-				{grants.error && (
-					<p role="alert" className="alert alert-error">
-						{grants.error.message}
-					</p>
-				)}
-				{grants.data?.length === 0 && (
-					<EmptyState icon="bot" title="Ninguna app conectada.">
-						Cuando autorices a una IA (por ejemplo, Claude), aparecerá aquí.
-					</EmptyState>
-				)}
-				<ul className={listClass(grants.data?.length ?? 0)} aria-label="Apps conectadas">
-					{grants.data?.map((g) => (
-						<Row
-							key={g.id}
-							title={g.clientName}
-							scopes={g.scopes}
-							meta={[
-								['Creada', when(g.createdAt)],
-								['Último uso', when(g.lastUsedAt)],
-							]}
-						>
-							<Revoke
-								name={g.clientName}
-								busy={revokeGrant.isPending && revokeGrant.variables === g.id}
-								onConfirm={() => revokeGrant.mutate(g.id)}
-							/>
-							{revokeGrant.error && revokeGrant.variables === g.id && <RowError error={revokeGrant.error} />}
-						</Row>
-					))}
-				</ul>
 			</section>
 		</>
 	)

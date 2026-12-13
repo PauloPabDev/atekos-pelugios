@@ -93,6 +93,7 @@ describe('mcp', () => {
 			'set_device_state',
 			'set_display_constants',
 			'set_display_template',
+			'set_enabled',
 			'set_template_v2',
 			'set_vars',
 			'update_device_data',
@@ -436,7 +437,14 @@ describe('mcp', () => {
 
 	it('2.1: token de pantalla, constantes, ver un asset, editar por partes, estado y skills', async () => {
 		const { agent } = await registeredUser(s.url)
-		const grant = await connect(s.url, agent)
+		// Sin marcar «crear tokens», una app con displays:write no puede crearlos.
+		const plain = await mcp((await connect(s.url, agent)).access_token)
+		await plain.call('create_display', { deviceId: 'md-0000000000C9', name: 'Sin permiso' })
+		const denied = await plain.call('create_display_token', { deviceId: 'md-0000000000C9' })
+		expect(denied).toMatchObject({ isError: true, body: { error: 'forbidden' } })
+		expect(denied.text).toContain('marcar ese permiso')
+
+		const grant = await connect(s.url, agent, { grant: ['devices:read', 'displays:write', 'displays:tokens'] })
 		const { client, call } = await mcp(grant.access_token)
 		const deviceId = 'md-0000000000E1'
 		await call('create_display', { deviceId, name: 'Barra' })
@@ -467,7 +475,9 @@ describe('mcp', () => {
 			(await connect(s.url, (await registeredUser(s.url)).agent, { scope: 'devices:read' })).access_token,
 		)
 		expect((await reader.call('create_display_token', { deviceId })).isError).toBe(true)
-		const other = await mcp((await connect(s.url, (await registeredUser(s.url)).agent)).access_token)
+		// Con todos los permisos, otra cuenta sigue sin ver la pantalla.
+		const all = ['devices:read', 'displays:write', 'displays:tokens']
+		const other = await mcp((await connect(s.url, (await registeredUser(s.url)).agent, { grant: all })).access_token)
 		for (const [tool, args] of [
 			['create_display_token', {}],
 			['get_display_state', {}],

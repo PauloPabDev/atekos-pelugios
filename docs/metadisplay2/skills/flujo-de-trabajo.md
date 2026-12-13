@@ -1,6 +1,6 @@
 # Flujo de trabajo y configuración de la pantalla
 
-Una pantalla MetaDisplay 2 tiene: una **plantilla activa** (qué se dibuja y cómo reacciona), sus **assets** (imágenes), sus **vars** (datos en vivo) y sus **constantes** (datos propios de esa placa). El servidor guarda además hasta 16 plantillas como historial.
+Una pantalla MetaDisplay 2 tiene: una **plantilla activa** (qué se dibuja y cómo reacciona), sus **assets** (imágenes), sus **vars** (datos en vivo) y sus **constantes** (datos propios de esa placa). El servidor guarda además hasta 100 plantillas como historial. Las plantillas y las imágenes se pueden desactivar con `set_enabled` sin borrarlas. La placa 2.2 admite plantillas de hasta 40 KB (menos si son muchos elementos pequeños: entonces rechaza con `budget_exceeded`).
 
 ## Antes de tocar nada
 

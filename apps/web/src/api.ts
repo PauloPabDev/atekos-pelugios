@@ -18,6 +18,7 @@ import type {
 	OAuthDecision,
 	OAuthGrant,
 	OAuthRequestInfo,
+	Scope,
 	PatchDataInput,
 	PatchDeviceInput,
 	PatchDisplayInput,
@@ -131,8 +132,8 @@ export const revokeToken = (id: string) => request<unknown>('DELETE', `/tokens/$
 const oauthReq = (id: string) => `/oauth/requests/${encodeURIComponent(id)}`
 
 export const getOAuthRequest = (id: string) => request<OAuthRequestInfo>('GET', oauthReq(id))
-export const decideOAuthRequest = (id: string, approve: boolean) =>
-	request<OAuthDecision>('POST', oauthReq(id), { approve })
+export const decideOAuthRequest = (id: string, approve: boolean, scopes?: Scope[]) =>
+	request<OAuthDecision>('POST', oauthReq(id), { approve, scopes })
 export const listOAuthGrants = () => request<OAuthGrant[]>('GET', '/oauth/grants')
 export const revokeOAuthGrant = (id: string) => request<unknown>('DELETE', `/oauth/grants/${encodeURIComponent(id)}`)
 
@@ -164,11 +165,20 @@ export const sendDisplayCommand = (deviceId: string, command: DisplayCommand) =>
 	request<{ ok: true }>('POST', `${disp(deviceId)}/commands`, command)
 
 // ---------- Pantallas MetaDisplay 2 ----------
-export type AssetMeta = { id: string; hash: string; w: number; h: number; n: number; fmt: string; bytes: number }
+export type AssetMeta = {
+	id: string
+	hash: string
+	w: number
+	h: number
+	n: number
+	fmt: string
+	bytes: number
+	enabled?: boolean
+}
 export type DisplayDetailV2 = Display & {
 	protocol: 2
 	template: TemplateV2
-	templates: { id: string; version: number; rev: string }[]
+	templates: { id: string; version: number; rev: string; enabled?: boolean }[]
 	vars: Record<string, VarsValue>
 	constants?: Constants // el servidor las mezcla en las variables que manda a la placa
 	assets: AssetMeta[]
@@ -185,8 +195,11 @@ export type DeviceState = { online: boolean; state: StateMessage | null; at: str
 export type Constants = Record<string, string | number | boolean>
 export type DeviceEventV2 = { ts: string; name: string; data: Record<string, Scalar>; id: number; boot: number }
 
-export const putTemplateV2 = (deviceId: string, template: unknown) =>
-	request<DisplayDetailV2>('PUT', `${disp(deviceId)}/template`, template)
+// activate: false solo la guarda (al subir varias, la pantalla no salta de una a otra)
+export const putTemplateV2 = (deviceId: string, template: unknown, activate = true) =>
+	request<DisplayDetailV2>('PUT', `${disp(deviceId)}/template${activate ? '' : '?activate=false'}`, template)
+export const setTemplateEnabled = (deviceId: string, templateId: string, enabled: boolean) =>
+	request<unknown>('PATCH', `${disp(deviceId)}/templates/${encodeURIComponent(templateId)}`, { enabled })
 export const patchVars = (deviceId: string, vars: Record<string, unknown>) =>
 	request<unknown>('PATCH', `${disp(deviceId)}/vars`, vars)
 export const sendEvent = (deviceId: string, event: { name: string; v?: unknown }) =>
@@ -214,6 +227,8 @@ export const assetPreviewUrl = (deviceId: string, a: AssetMeta) =>
 export const uploadAsset = (deviceId: string, id: string, file: Blob, q: Record<string, string | undefined>) =>
 	request<AssetMeta>('PUT', `${asset(deviceId, id)}${qs(q)}`, file)
 export const deleteAsset = (deviceId: string, id: string) => request<unknown>('DELETE', asset(deviceId, id))
+export const updateAsset = (deviceId: string, id: string, change: { enabled?: boolean; id?: string }) =>
+	request<AssetMeta>('PATCH', asset(deviceId, id), change)
 
 // La API no devuelve los píxeles: se rehacen desde la miniatura (la tira de fotogramas en vertical)
 // shortcut: el canvas premultiplica el alfa, así que un píxel semitransparente puede variar de tono en la vista previa

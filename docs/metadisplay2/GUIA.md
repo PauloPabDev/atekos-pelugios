@@ -24,7 +24,7 @@ En *Pantallas*, abre la tuya. Las pestañas:
 ## Conectar una placa
 
 1. Crea la pantalla con el `md-…` que muestra la placa.
-2. Crea su token: en *Tokens*, alcance `display:connect` y esa pantalla (o pídeselo a la IA).
+2. Crea su token: en *Tokens*, alcance `display:connect` y esa pantalla (o pídeselo a la IA, si al conectarla marcaste «Crear tokens de conexión»).
 3. Ponlo en la configuración de la placa. El valor **se ve una sola vez**; si lo pierdes, revoca ese y crea otro.
 
 ## Usarlo con una IA (MCP)
@@ -39,7 +39,7 @@ Añade el servidor `https://<tu-dominio>/api/v1/mcp` en tu asistente y autoriza 
 - «Pon la constante `mesa` = 7 en esta placa y baja el brillo al 20 %.»
 - «Créame el token de conexión de esta pantalla.»
 
-La IA puede crear y configurar pantallas, pero **no puede borrarlas**. De tokens solo crea los de conexión de una pantalla (máximo 10 por hora). Ojo: el token aparece en la conversación; si no quieres eso, créalo en la web. **Desconectar la app no revoca los tokens que creó**: se revocan en *Tokens* (salen como «MCP · nombre»).
+Para conectar tu IA, abre *IA* en la web: tiene la dirección y los pasos para Claude, ChatGPT, Claude Code, Codex, Cursor y VS Code. La IA puede crear y configurar pantallas, pero **no puede borrarlas**. De tokens solo crea los de conexión de una pantalla (máximo 10 por hora). Ojo: el token aparece en la conversación; si no quieres eso, créalo en la web. **Desconectar la app no revoca los tokens que creó**: se revocan en *Tokens* (salen como «MCP · nombre»).
 
 ## Skills
 
@@ -87,3 +87,9 @@ Con sesión o un token `displays:write`.
 | `GET /constants` · `PUT /constants` | `{ constants }`. El `PUT` sustituye el juego entero. |
 | `GET /templates` · `GET /templates/:templateId` | Las guardadas, completas. |
 | `PATCH /` `{ activeTemplateId }` | Activa y envía una guardada (la activa, la reenvía). 422 si la placa no la admite. |
+
+## Varias plantillas e imágenes
+
+- **Historial**: sube varios `.json` a la vez (se guardan sin enviarse; un id repetido se guarda con sufijo), desactiva o borra. Hasta 100 por pantalla.
+- **Datos → Imágenes**: sube varias a la vez, edita (id, archivo o tamaño), desactiva o borra. Las activas van a la placa (32 y 1 MB); las desactivadas solo se guardan.
+- **Tamaño de una plantilla**: la placa con firmware 2.2 admite 40 KB. Si tiene muchísimos elementos pequeños puede rechazarla antes (`budget_exceeded`).

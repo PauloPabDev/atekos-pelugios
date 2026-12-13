@@ -204,7 +204,7 @@ describe('MDP2 alta y REST', () => {
 		expect(validated.body).toMatchObject({ ok: true, issues: [], stats: { elements: 2 } })
 	})
 
-	it('plantillas: 422 con issues, 413 con issues, versión y rev del servidor, y máximo 16', async () => {
+	it('plantillas: 422 con issues, 413 con issues, versión y rev del servidor, y máximo 100', async () => {
 		const { agent, path } = await setup()
 		const bad = { id: 'x', layers: [{ id: 'a', items: [{ type: 'rect', x: '=(1', w: 1, h: 1 }] }] }
 		const r = await agent.put(`${path}/template`).send(bad).expect(422)
@@ -225,12 +225,12 @@ describe('MDP2 alta y REST', () => {
 		const again = await agent.put(`${path}/template`).send(empty('t1')).expect(200)
 		expect([first.body.version, again.body.version]).toEqual([1, 2])
 		expect(again.body.rev).toBe(first.body.rev)
-		for (let i = 2; i <= 15; i++)
+		for (let i = 2; i <= 99; i++)
 			await agent
 				.put(`${path}/template`)
 				.send(empty(`t${i}`))
 				.expect(200)
-		const over = await agent.put(`${path}/template`).send(empty('t16')).expect(422) // inicio + 15
+		const over = await agent.put(`${path}/template`).send(empty('t100')).expect(422) // inicio + 99
 		expect(over.body).toMatchObject({ error: 'quota_exceeded', issues: [{ code: 'limit' }] })
 		await agent.put(`${path}/template`).send(empty('t1')).expect(200) // reutilizar un id no cuenta
 		await agent.patch(path).send({ activeTemplateId: 't2' }).expect(200)
@@ -275,14 +275,49 @@ describe('MDP2 alta y REST', () => {
 		expect((await agent.get(path).expect(200)).body.vars).toEqual({ z: 2 })
 	})
 
-	it('cuotas: 20 pantallas por usuario y 10 subidas por minuto', async () => {
+	it('cuotas: 20 pantallas por usuario y 60 subidas por minuto', async () => {
 		const { agent, path } = await setup()
 		const create = () => agent.post(api('/displays')).send({ deviceId: hw(), name: 'n' })
 		for (let i = 1; i < 20; i++) await create().expect(201)
 		expect((await create().expect(422)).body).toMatchObject({ error: 'quota_exceeded', issues: [{ code: 'limit' }] })
 		let status = 200
-		for (let i = 0; i < 21 && status !== 429; i++) status = (await upload(agent, path, 'icono', icon())).status
+		for (let i = 0; i < 121 && status !== 429; i++) status = (await upload(agent, path, 'icono', icon())).status
 		expect(status).toBe(429)
+	})
+
+	it('desactivar, renombrar y guardar sin activar: lo desactivado ni se envía ni ocupa cuota', async () => {
+		const { agent, path } = await setup()
+		await upload(agent, path, 'icono', icon())
+		const withIcon = { id: 'foto', layers: [{ id: 'a', items: [{ type: 'image', asset: 'icono', x: 0, y: 0 }] }] }
+
+		// sin activar: se guarda y la pantalla sigue con la que tenía
+		const saved = await agent.put(`${path}/template?activate=false`).send(withIcon).expect(200)
+		expect(saved.body.activeTemplateId).not.toBe('foto')
+		expect(saved.body.templates).toContainEqual(expect.objectContaining({ id: 'foto', enabled: true }))
+
+		// renombrar una imagen usada rompería la plantilla
+		await agent.patch(`${path}/assets/icono`).send({ id: 'logo' }).expect(409)
+
+		await agent.patch(`${path}/templates/foto`).send({ enabled: false }).expect(200)
+		await agent.patch(path).send({ activeTemplateId: 'foto' }).expect(422)
+		await agent.patch(`${path}/templates/foto`).send({ enabled: true }).expect(200)
+		await agent.patch(path).send({ activeTemplateId: 'foto' }).expect(200)
+		// la activa y sus imágenes no se desactivan
+		await agent.patch(`${path}/templates/foto`).send({ enabled: false }).expect(409)
+		await agent.patch(`${path}/assets/icono`).send({ enabled: false }).expect(409)
+
+		await agent.patch(path).send({ activeTemplateId: 'inicio' }).expect(200)
+		const off = await agent.patch(`${path}/assets/icono`).send({ enabled: false }).expect(200)
+		expect(off.body.enabled).toBe(false)
+		// para una plantilla, una imagen desactivada no está
+		const gone = await agent.put(`${path}/template`).send(withIcon).expect(422)
+		expect(gone.body.issues.map((i: Msg) => i.code)).toContain('unknown_asset')
+
+		await agent.patch(`${path}/templates/foto`).send({ enabled: false }).expect(200)
+		await agent.delete(`${path}/templates/foto`).expect(204)
+		const renamed = await agent.patch(`${path}/assets/icono`).send({ id: 'logo', enabled: true }).expect(200)
+		expect(renamed.body).toMatchObject({ id: 'logo', enabled: true })
+		await agent.patch(`${path}/assets/nada`).send({ enabled: false }).expect(404)
 	})
 
 	it('cuotas de assets: 32 por pantalla, 1 MB por pantalla y 20 MB por usuario', async () => {

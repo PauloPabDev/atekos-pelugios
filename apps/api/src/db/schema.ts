@@ -85,6 +85,7 @@ export const displayTemplates = pgTable(
 		version: integer('version').notNull(), // v1: la manda el cliente; v2: autoincremento del servidor
 		rev: text('rev'), // solo v2: SHA-256 recortado del JSON canónico
 		body: jsonb('body').$type<DisplayTemplate | TemplateV2>().notNull(),
+		enabled: boolean('enabled').notNull().default(true), // desactivada: se guarda, pero no se puede enviar
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	},
 	(t) => [primaryKey({ columns: [t.displayId, t.templateId] })],
@@ -107,6 +108,7 @@ export const displayAssets = pgTable(
 		key: text('key'),
 		bytes: integer('bytes').notNull(),
 		data: bytea('data').notNull(),
+		enabled: boolean('enabled').notNull().default(true), // desactivada: no va a la placa ni ocupa su cuota
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	},
 	(t) => [primaryKey({ columns: [t.displayId, t.assetId] })],

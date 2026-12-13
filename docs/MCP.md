@@ -59,18 +59,19 @@ Las rutas de OAuth van bajo `/api/oauth/` y no en la raíz porque `/register` es
 
 ## Permisos
 
-El consentimiento concede estos scopes. El cliente puede pedir menos; si no pide ninguno válido, se conceden los tres.
+El usuario elige en el consentimiento cuáles concede (nunca más de los pedidos). `displays:tokens` sale desmarcado; escribir dispositivos incluye leerlos. El cliente puede pedir menos; si no pide ninguno válido, se ofrecen todos. En la web, *IA* (`/conectar`) tiene la dirección, las instrucciones de cada app y las apps conectadas.
 
 | Scope | Permite |
 |---|---|
 | `devices:read` | `list_devices`, `get_device`. |
 | `devices:write` | `create_device`, `set_device_state`, `update_device_data`. |
-| `displays:write` | Todas las de pantallas, incluida `create_display_token` (**la app puede crear tokens de conexión para tus pantallas**), `edit_template`, `get_display_state`, `set_display_constants`, `get_display_asset`: `list_displays`, `get_display`, `create_display`, `update_display`, `delete_display_template`, `send_display_command`, `list_display_events`; las de MetaDisplay 2 (`validate_template_v2`, `set_template_v2`, `upload_asset_v2`, `set_vars`, `send_event`, `preview_display`, `manage_webhooks`) y las 1.x (`get_display_template`, `set_display_template`, `update_display_data`, `upload_display_image`). |
+| `displays:write` | Todas las de pantallas salvo crear tokens: `edit_template`, `get_display_state`, `set_display_constants`, `get_display_asset`: `list_displays`, `get_display`, `create_display`, `update_display`, `delete_display_template`, `send_display_command`, `list_display_events`; las de MetaDisplay 2 (`validate_template_v2`, `set_template_v2`, `upload_asset_v2`, `set_vars`, `send_event`, `preview_display`, `manage_webhooks`) y las 1.x (`get_display_template`, `set_display_template`, `update_display_data`, `upload_display_image`). |
+| `displays:tokens` | `create_display_token`: crear tokens `display:connect` para tus pantallas. Opcional y desmarcado; no existe en los tokens `dmt_`. |
 | cualquiera | `get_display_guide`, `get_display_contract`, `list_skills`, `get_skill`, sus prompts y recursos (son públicos). |
 
 - El grant actúa como un **token sin ligar del usuario** (`kind: 'token'`, sin `deviceId` ni `displayId`). Las políticas de siempre (`canRead`, `canWrite`, `canAdminDisplay`) deciden con sus scopes.
 - **Altas:** `canCreate` (`apps/api/src/modules/devices/domain/policy.ts`) deja crear a la sesión y a un token sin ligar con el scope de escritura. La REST no cambia: `POST /devices` y `POST /displays` siguen exigiendo sesión en la ruta. Solo el MCP llega al caso de uso con un token.
-- **Qué puede borrar:** plantillas guardadas (`delete_display_template`, nunca la activa), imágenes (`delete_asset_v2`) y, con `edit_template`, partes de una plantilla. **No se exponen** borrar dispositivos o pantallas, revocar tokens, cambiar la visibilidad ni la telemetría.
+- **Qué puede borrar:** plantillas guardadas (`delete_display_template`, nunca la activa), imágenes (`delete_asset_v2`, `set_enabled`) y, con `edit_template`, partes de una plantilla. **No se exponen** borrar dispositivos o pantallas, revocar tokens, cambiar la visibilidad ni la telemetría.
 - **Tokens:** la única excepción a «un token no crea tokens» es `create_display_token` (ver «Seguridad»).
 - Los comandos a la pantalla son `display.refresh`, `display.brightness`, `display.info` y, en 2, `rotate`, `tz`, `reboot` y `clear`, igual que la REST; quedan auditados con el id del grant.
 

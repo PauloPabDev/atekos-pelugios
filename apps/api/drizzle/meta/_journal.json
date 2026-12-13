@@ -50,6 +50,13 @@
       "when": 1797121000955,
       "tag": "0006_nervous_mattie_franklin",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797125744457,
+      "tag": "0007_clever_giant_girl",
+      "breakpoints": true
     }
   ]
 }

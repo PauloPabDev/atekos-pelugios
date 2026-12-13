@@ -101,8 +101,8 @@ test('cambiar una variable hace PATCH y subir una imagen la manda sin convertir 
 	expect(fetch).toHaveBeenCalledWith(`${base}/vars`, expect.objectContaining({ body: '{"mensaje":"HOLA!"}' }))
 
 	const file = new File(['x'], 'logo.png', { type: 'image/png' })
-	await userEvent.type(screen.getByLabelText('Id de la imagen'), 'logo')
-	await userEvent.upload(screen.getByLabelText('Archivo PNG o JPEG'), file)
+	await userEvent.type(screen.getByLabelText(/^Id \(opcional/), 'logo')
+	await userEvent.upload(screen.getByLabelText(/^Archivos PNG o JPEG/), file)
 	// jsdom no valida el `required` de un input file con ficheros simulados: se envía el formulario directamente
 	fireEvent.submit(screen.getByRole('form', { name: 'Subir imagen' }))
 	await waitFor(() =>
@@ -111,6 +111,24 @@ test('cambiar una variable hace PATCH y subir una imagen la manda sin convertir 
 			expect.objectContaining({ method: 'PUT', headers: { 'content-type': 'image/png' } }),
 		),
 	)
+})
+
+test('varias imágenes a la vez: el id sale del nombre del archivo y no pisa ninguno', async () => {
+	const fetch = mock({
+		[`PUT ${base}/assets/mi-foto`]: () => ({ body: {} }),
+		[`PUT ${base}/assets/mi-foto-2`]: () => ({ body: {} }),
+	})
+	renderApp(`${page}/datos`)
+
+	const file = (name: string) => new File(['x'], name, { type: 'image/png' })
+	await userEvent.upload(
+		await screen.findByLabelText(/^Archivos PNG o JPEG/),
+		[file('Mi Foto.png'), file('mi_foto.png'), file('mi foto.png')].filter((_, i) => i !== 1),
+	)
+	fireEvent.submit(screen.getByRole('form', { name: 'Subir imagen' }))
+
+	expect(await screen.findByText('Subidas: mi-foto, mi-foto-2.')).toBeInTheDocument()
+	expect(fetch).toHaveBeenCalledWith(`${base}/assets/mi-foto-2`, expect.objectContaining({ method: 'PUT' }))
 })
 
 test('la cabecera de una 1.x se marca como histórica, y en el móvil solo «1.x» para que quepa el nombre', async () => {

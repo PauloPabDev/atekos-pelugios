@@ -21,7 +21,7 @@ describe('oauth', () => {
 			registration_endpoint: `${s.url}/api/oauth/register`,
 			revocation_endpoint: `${s.url}/api/oauth/revoke`,
 			code_challenge_methods_supported: ['S256'],
-			scopes_supported: ['devices:read', 'devices:write', 'displays:write'],
+			scopes_supported: ['devices:read', 'devices:write', 'displays:write', 'displays:tokens'],
 		})
 		const prm = await request(s.url).get('/.well-known/oauth-protected-resource/api/v1/mcp').expect(200)
 		expect(prm.body).toMatchObject({ resource: `${s.url}/api/v1/mcp`, authorization_servers: [`${s.url}/`] })
@@ -38,7 +38,7 @@ describe('oauth', () => {
 		expect(info.body).toEqual({
 			clientName: 'Claude',
 			redirectHost: 'localhost:9999',
-			scopes: ['devices:read', 'devices:write', 'displays:write'],
+			scopes: ['devices:read', 'devices:write', 'displays:write', 'displays:tokens'],
 		})
 
 		const decision = await agent.post(`/api/v1/oauth/requests/${rid}`).send({ approve: true }).expect(200)
@@ -92,9 +92,28 @@ describe('oauth', () => {
 		expect(narrow.scope).toBe('devices:read')
 		const all = await connect(s.url, agent, { scope: 'display:connect' })
 		expect(all.scope).toBe('devices:read devices:write displays:write')
-
+		// Escribir incluye leer; crear tokens se ofrece con displays:write pero solo se concede si se marca.
+		expect((await connect(s.url, agent, { scope: 'devices:write' })).scope).toBe('devices:read devices:write')
+		const only = await connect(s.url, agent, { scope: 'displays:write' })
+		expect(only.scope).toBe('displays:write')
+		const tokens = await connect(s.url, agent, {
+			scope: 'displays:write',
+			grant: ['displays:write', 'displays:tokens'],
+		})
+		expect(tokens.scope).toBe('displays:write displays:tokens')
+		// No se puede conceder lo que no se pidió, ni dejar la conexión sin permisos.
 		const { client_id } = await registerClient(s.url)
-		const { to } = await startAuthorize(s.url, client_id, { resource: 'https://otro.example/mcp' })
+		const { rid } = await startAuthorize(s.url, client_id, { scope: 'devices:read' })
+		const path = `/api/v1/oauth/requests/${rid}`
+		const none = await agent
+			.post(path)
+			.send({ approve: true, scopes: ['displays:write'] })
+			.expect(422)
+		expect(none.body.error).toBe('no_scopes')
+		await agent.get(path).expect(200) // la petición sigue viva
+
+		const other = await registerClient(s.url)
+		const { to } = await startAuthorize(s.url, other.client_id, { resource: 'https://otro.example/mcp' })
 		expect(`${to.origin}${to.pathname}`).toBe(REDIRECT)
 		expect(to.searchParams.get('error')).toBe('invalid_target')
 	})

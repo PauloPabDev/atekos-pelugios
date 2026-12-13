@@ -82,7 +82,8 @@ export function displayRoutes(c: Container) {
 
 	r.put('/:deviceId/template', async (req, res) => {
 		const actor = requireActor(req.actor)
-		if ((await protocolOf(req)) === 2) return res.json(await d.v2.putTemplate.execute(actor, hardwareId(req), req.body))
+		if ((await protocolOf(req)) === 2)
+			return res.json(await d.v2.putTemplate.execute(actor, hardwareId(req), req.body, req.query.activate !== 'false'))
 		res.json(await d.putTemplate.execute(actor, hardwareId(req), template(req.body)))
 	})
 
@@ -109,6 +110,12 @@ export function displayRoutes(c: Container) {
 		const actor = requireActor(req.actor)
 		await findV1(d.repo, actor, hardwareId(req)) // antes de validar con el esquema 1.x
 		res.json(await d.putTemplateById.execute(actor, hardwareId(req), req.params.templateId, template(req.body)))
+	})
+
+	r.patch('/:deviceId/templates/:templateId', async (req, res) => {
+		const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body)
+		const actor = requireActor(req.actor)
+		res.json(await d.v2.setTemplateEnabled.execute(actor, hardwareId(req), req.params.templateId, enabled))
 	})
 
 	r.delete('/:deviceId/templates/:templateId', async (req, res) => {
@@ -183,7 +190,7 @@ export function displayRoutes(c: Container) {
 	const uploadRate = rateLimit(c.redis, {
 		name: 'asset-upload',
 		windowSec: 60,
-		max: 10,
+		max: 60, // caben las 32 imágenes de una pantalla subidas de una vez
 		key: ({ actor }) => (actor.kind === 'anonymous' ? 'anon' : actor.userId),
 	})
 	r.put('/:deviceId/assets/:assetId', beforeUpload, uploadRate, imageBody, async (req, res) => {
@@ -202,6 +209,16 @@ export function displayRoutes(c: Container) {
 	r.get('/:deviceId/assets/:assetId/preview.png', async (req, res) => {
 		const png = await d.v2.previewAsset.execute(requireActor(req.actor), hardwareId(req), req.params.assetId)
 		res.type('png').send(png)
+	})
+	r.patch('/:deviceId/assets/:assetId', async (req, res) => {
+		const change = z.object({ enabled: z.boolean().optional(), id: z.string().optional() }).parse(req.body)
+		const actor = requireActor(req.actor)
+		res.json(
+			await d.v2.updateAsset.execute(actor, hardwareId(req), req.params.assetId, {
+				...(change.enabled !== undefined && { enabled: change.enabled }),
+				...(change.id !== undefined && { id: change.id }),
+			}),
+		)
 	})
 	r.delete('/:deviceId/assets/:assetId', async (req, res) => {
 		await d.v2.deleteAsset.execute(requireActor(req.actor), hardwareId(req), req.params.assetId)
