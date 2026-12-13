@@ -283,7 +283,7 @@ describe('MDP2 alta y REST', () => {
 		let status = 200
 		for (let i = 0; i < 121 && status !== 429; i++) status = (await upload(agent, path, 'icono', icon())).status
 		expect(status).toBe(429)
-	})
+	}, 120_000) // 60 conversiones de imagen: en CI no caben en los 30 s
 
 	it('desactivar, renombrar y guardar sin activar: lo desactivado ni se envía ni ocupa cuota', async () => {
 		const { agent, path } = await setup()
