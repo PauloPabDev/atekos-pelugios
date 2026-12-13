@@ -1,0 +1,288 @@
+{
+	"id": "tablero",
+	"screen": {
+		"rot": 90,
+		"bg": "#0A0F14",
+		"fps": 15
+	},
+	"vars": {
+		"titulo": "Ventas de hoy",
+		"ventas": 1280000,
+		"meta": 2000000,
+		"ultima": 0,
+		"fiesta": 0,
+		"vista": 0
+	},
+	"persist": ["vista"],
+	"lists": {
+		"barras": [30, 42, 25, 55, 48, 70, 62, 85, 58, 74, 90, 66]
+	},
+	"defs": {
+		"pct": "clamp(meta>0 ? ventas/meta : 0, 0, 1)"
+	},
+	"functions": {
+		"vender": [
+			{
+				"set": {
+					"ultima": "=monto>0 ? monto : rand(20,180)*1000"
+				}
+			},
+			{
+				"inc": "ventas",
+				"by": "=ultima"
+			},
+			{
+				"for": "k",
+				"from": 0,
+				"to": 10,
+				"do": [
+					{
+						"put": "barras",
+						"i": "=k",
+						"v": "=at('barras',k+1)"
+					}
+				]
+			},
+			{
+				"put": "barras",
+				"i": 11,
+				"v": "=ultima/2000"
+			},
+			{
+				"set": {
+					"fiesta": 1,
+					"monto": 0
+				}
+			},
+			{
+				"after": 2500,
+				"id": "calma",
+				"do": [
+					{
+						"set": {
+							"fiesta": 0
+						}
+					}
+				]
+			}
+		]
+	},
+	"layers": [
+		{
+			"id": "cabecera",
+			"items": [
+				{
+					"type": "text",
+					"x": 12,
+					"y": 8,
+					"text": "{titulo}",
+					"size": 16,
+					"color": "#7C8A9A",
+					"align": "left",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 12,
+					"y": 28,
+					"text": "${group(ventas,'.')}",
+					"size": 32,
+					"color": "#FFFFFF",
+					"align": "left",
+					"font": "sans"
+				}
+			]
+		},
+		{
+			"id": "grafica",
+			"show": "=vista==0",
+			"items": [
+				{
+					"type": "rect",
+					"x": "=12+$i*25",
+					"y": "=156-clamp(at('barras',$i),3,100)*0.8",
+					"w": 18,
+					"h": "=clamp(at('barras',$i),3,100)*0.8",
+					"fill": "=$i==11 ? '#FACC15' : '#2DD4BF'",
+					"r": 3,
+					"repeat": 12
+				},
+				{
+					"type": "rect",
+					"x": 12,
+					"y": 160,
+					"w": 296,
+					"h": 2,
+					"fill": "#1E2A36"
+				},
+				{
+					"type": "text",
+					"x": 308,
+					"y": 12,
+					"text": "{round(pct*100)}%",
+					"size": 24,
+					"color": "#2DD4BF",
+					"align": "right",
+					"font": "sans"
+				}
+			]
+		},
+		{
+			"id": "objetivo",
+			"show": "=vista==1",
+			"items": [
+				{
+					"type": "rect",
+					"x": 12,
+					"y": 88,
+					"w": 296,
+					"h": 28,
+					"fill": "#1E2A36",
+					"r": 14
+				},
+				{
+					"type": "rect",
+					"x": 12,
+					"y": 88,
+					"w": "=max(28,296*pct)",
+					"h": 28,
+					"fill": "=mix('#F97316','#22C55E',pct)",
+					"r": 14
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 92,
+					"text": "{round(pct*100)} %",
+					"size": 16,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 12,
+					"y": 130,
+					"text": "Meta ${group(meta,'.')}",
+					"size": 16,
+					"color": "#7C8A9A",
+					"align": "left",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 308,
+					"y": 130,
+					"text": "{ventas>=meta ? '¡Cumplida!' : 'Faltan $'+group(meta-ventas,'.')}",
+					"size": 16,
+					"color": "#FACC15",
+					"align": "right",
+					"font": "sans"
+				}
+			]
+		},
+		{
+			"id": "confeti",
+			"show": "=fiesta",
+			"items": [
+				{
+					"type": "rect",
+					"x": "=noise($i,1)*312",
+					"y": "=(noise($i,2)*172+$t*(0.06+noise($i,3)*0.12))%172",
+					"w": 6,
+					"h": 6,
+					"fill": "=hsv(noise($i,4)*360,0.8,1)",
+					"repeat": 36
+				},
+				{
+					"type": "rect",
+					"x": 60,
+					"y": 62,
+					"w": 200,
+					"h": 52,
+					"fill": "#14532DEE",
+					"r": 12
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 70,
+					"text": "+ ${group(ultima,'.')}",
+					"size": 32,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "sans"
+				}
+			]
+		}
+	],
+	"rules": [
+		{
+			"on": "event",
+			"name": "venta",
+			"do": [
+				{
+					"call": "vender"
+				}
+			]
+		},
+		{
+			"on": "btn0.short",
+			"do": [
+				{
+					"set": {
+						"vista": "=(vista+1)%2"
+					}
+				}
+			]
+		},
+		{
+			"on": "btn0.long",
+			"do": [
+				{
+					"call": "vender"
+				},
+				{
+					"send": "venta_manual",
+					"data": {
+						"monto": "=ultima",
+						"total": "=ventas"
+					}
+				}
+			]
+		}
+	],
+	"ui": {
+		"title": "Tablero de ventas",
+		"inputs": {
+			"titulo": {
+				"label": "Título",
+				"type": "text"
+			},
+			"ventas": {
+				"label": "Ventas",
+				"type": "number",
+				"min": 0
+			},
+			"meta": {
+				"label": "Meta",
+				"type": "number",
+				"min": 0
+			},
+			"barras": {
+				"label": "Últimas 12 barras (0 a 100)",
+				"type": "list"
+			}
+		},
+		"presets": [
+			{
+				"name": "Simular una venta",
+				"event": "venta"
+			}
+		],
+		"buttons": {
+			"btn0.short": "Gráfica / meta",
+			"btn0.long": "Registrar venta de prueba"
+		}
+	}
+}

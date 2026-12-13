@@ -1,0 +1,157 @@
+{
+	"id": "reloj",
+	"screen": {
+		"rot": 90,
+		"bg": "#0B1020",
+		"fps": 10
+	},
+	"vars": {
+		"tema": 0
+	},
+	"persist": ["tema"],
+	"defs": {
+		"acento": "pick(tema,'#4CC9F0','#F9C74F','#80ED99','#FF6B9A')",
+		"ms": "$ss/60",
+		"dia": "($hh*60+$mm)/1440"
+	},
+	"layers": [
+		{
+			"id": "anillo",
+			"items": [
+				{
+					"type": "circle",
+					"x": 72,
+					"y": 80,
+					"r": 58,
+					"fill": "none",
+					"color": "#1F2A48",
+					"lw": 9
+				},
+				{
+					"type": "arc",
+					"x": 72,
+					"y": 80,
+					"r": 58,
+					"start": -90,
+					"end": "=-90+ms*360",
+					"lw": 9,
+					"color": "=acento",
+					"show": "=$ss>0"
+				},
+				{
+					"type": "circle",
+					"x": "=72+53.5*cos(-90+ms*360)",
+					"y": "=80+53.5*sin(-90+ms*360)",
+					"r": 4,
+					"fill": "#FFFFFF"
+				},
+				{
+					"type": "text",
+					"x": 72,
+					"y": 58,
+					"text": "{pad($ss,2,'0')}",
+					"size": 33,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "pixel"
+				},
+				{
+					"type": "text",
+					"x": 72,
+					"y": 96,
+					"text": "segundos",
+					"size": 12,
+					"color": "#8A93B2",
+					"align": "center",
+					"font": "sans"
+				}
+			]
+		},
+		{
+			"id": "hora",
+			"items": [
+				{
+					"type": "text",
+					"x": 228,
+					"y": 30,
+					"text": "{$year>0 ? pad($hh,2,'0')+':'+pad($mm,2,'0') : '--:--'}",
+					"size": 55,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "pixel"
+				},
+				{
+					"type": "text",
+					"x": 228,
+					"y": 96,
+					"text": "{$year>0 ? pick($dow,'domingo','lunes','martes','miércoles','jueves','viernes','sábado') : 'Sincronizando…'}",
+					"size": 24,
+					"color": "=acento",
+					"align": "center",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 228,
+					"y": 124,
+					"text": "{$day} de {pick($mon-1,'enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre')}",
+					"size": 16,
+					"color": "#8A93B2",
+					"align": "center",
+					"font": "sans",
+					"show": "=$year>0"
+				}
+			]
+		},
+		{
+			"id": "avance",
+			"items": [
+				{
+					"type": "rect",
+					"x": 12,
+					"y": 156,
+					"w": 296,
+					"h": 6,
+					"fill": "#1F2A48",
+					"r": 3
+				},
+				{
+					"type": "rect",
+					"x": 12,
+					"y": 156,
+					"w": "=max(6,296*dia)",
+					"h": 6,
+					"fill": "=acento",
+					"r": 3
+				}
+			]
+		}
+	],
+	"rules": [
+		{
+			"on": "btn0.short",
+			"do": [
+				{
+					"set": {
+						"tema": "=(tema+1)%4"
+					}
+				}
+			]
+		}
+	],
+	"ui": {
+		"title": "Reloj de escritorio",
+		"inputs": {
+			"tema": {
+				"label": "Color (0 a 3)",
+				"type": "number",
+				"min": 0,
+				"max": 3,
+				"step": 1
+			}
+		},
+		"buttons": {
+			"btn0.short": "Cambiar de color"
+		}
+	}
+}

@@ -1,0 +1,305 @@
+{
+	"id": "mascota",
+	"screen": {
+		"rot": 90,
+		"bg": "#FDF6E3",
+		"fps": 15
+	},
+	"vars": {
+		"comida": 80,
+		"animo": 70,
+		"comidas": 0,
+		"duerme": 0,
+		"come": 0
+	},
+	"persist": ["comidas", "comida", "animo"],
+	"defs": {
+		"triste": "comida<30 || animo<30",
+		"alto": "wave(duerme ? 3200 : 1400)*(duerme ? 3 : 7)",
+		"cy": "104-alto",
+		"cuerpo": "duerme ? '#A5B4FC' : triste ? '#F4A261' : '#5EC9A8'"
+	},
+	"layers": [
+		{
+			"id": "suelo",
+			"items": [
+				{
+					"type": "ellipse",
+					"x": 160,
+					"y": 158,
+					"rx": "=52-alto",
+					"ry": 7,
+					"fill": "#00000022"
+				}
+			]
+		},
+		{
+			"id": "toxi",
+			"items": [
+				{
+					"type": "ellipse",
+					"x": 160,
+					"y": "=cy",
+					"rx": 56,
+					"ry": 48,
+					"fill": "=cuerpo"
+				},
+				{
+					"type": "circle",
+					"x": "=138+$i*44",
+					"y": "=cy-10",
+					"r": 9,
+					"fill": "#FFFFFF",
+					"repeat": 2,
+					"show": "=!duerme"
+				},
+				{
+					"type": "circle",
+					"x": "=139+$i*44",
+					"y": "=cy-9",
+					"r": 4,
+					"fill": "#2B2B2B",
+					"repeat": 2,
+					"show": "=!duerme"
+				},
+				{
+					"type": "line",
+					"x1": "=130+$i*44",
+					"y1": "=cy-10",
+					"x2": "=146+$i*44",
+					"y2": "=cy-10",
+					"lw": 3,
+					"color": "#2B2B2B",
+					"repeat": 2,
+					"show": "=duerme"
+				},
+				{
+					"type": "path",
+					"d": "M 140 {int(cy)+12} Q 160 {int(cy)+(triste ? 2 : 30)} 180 {int(cy)+12}",
+					"color": "#2B2B2B",
+					"lw": 4,
+					"show": "=!come && !duerme"
+				},
+				{
+					"type": "circle",
+					"x": 160,
+					"y": "=cy+18",
+					"r": "=4+7*wave(350)",
+					"fill": "#2B2B2B",
+					"show": "=come"
+				},
+				{
+					"type": "circle",
+					"x": "=118+$i*84",
+					"y": "=cy+8",
+					"r": 7,
+					"fill": "#FF8FA3",
+					"repeat": 2,
+					"alpha": 0.7,
+					"show": "=!triste"
+				}
+			]
+		},
+		{
+			"id": "efectos",
+			"items": [
+				{
+					"type": "sprite",
+					"x": "=222+$i*18",
+					"y": "=70-loop(1600)*40-$i*12",
+					"scale": 2,
+					"pal": {
+						"#": "#EF476F"
+					},
+					"rows": [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."],
+					"repeat": 3,
+					"show": "=come"
+				},
+				{
+					"type": "text",
+					"x": "=222+$i*18",
+					"y": "=64-$i*20",
+					"text": "z",
+					"size": 24,
+					"color": "#6366F1",
+					"align": "left",
+					"font": "sans",
+					"repeat": 3,
+					"show": "=duerme",
+					"alpha": "=wave(1800)"
+				}
+			]
+		},
+		{
+			"id": "barras",
+			"items": [
+				{
+					"type": "text",
+					"x": 10,
+					"y": 6,
+					"text": "Comida",
+					"size": 12,
+					"color": "#7A6A55",
+					"align": "left",
+					"font": "sans"
+				},
+				{
+					"type": "rect",
+					"x": 64,
+					"y": 9,
+					"w": 90,
+					"h": 8,
+					"fill": "#EADFC8",
+					"r": 4
+				},
+				{
+					"type": "rect",
+					"x": 64,
+					"y": 9,
+					"w": "=max(8,comida*0.9)",
+					"h": 8,
+					"fill": "=comida<30 ? '#E76F51' : '#2A9D8F'",
+					"r": 4
+				},
+				{
+					"type": "text",
+					"x": 166,
+					"y": 6,
+					"text": "Ánimo",
+					"size": 12,
+					"color": "#7A6A55",
+					"align": "left",
+					"font": "sans"
+				},
+				{
+					"type": "rect",
+					"x": 218,
+					"y": 9,
+					"w": 90,
+					"h": 8,
+					"fill": "#EADFC8",
+					"r": 4
+				},
+				{
+					"type": "rect",
+					"x": 218,
+					"y": 9,
+					"w": "=max(8,animo*0.9)",
+					"h": 8,
+					"fill": "=animo<30 ? '#E76F51' : '#E9C46A'",
+					"r": 4
+				},
+				{
+					"type": "text",
+					"x": 10,
+					"y": 152,
+					"text": "Toxi · {comidas} comidas",
+					"size": 12,
+					"color": "#7A6A55",
+					"align": "left",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 310,
+					"y": 152,
+					"text": "{duerme ? 'zzz' : triste ? '¡Tengo hambre!' : 'Pulsa: comer'}",
+					"size": 12,
+					"color": "#7A6A55",
+					"align": "right",
+					"font": "sans"
+				}
+			]
+		}
+	],
+	"functions": {
+		"comer": [
+			{
+				"set": {
+					"comida": "=min(100,comida+18)",
+					"animo": "=min(100,animo+8)",
+					"come": 1,
+					"duerme": 0
+				}
+			},
+			{
+				"inc": "comidas"
+			},
+			{
+				"after": 1800,
+				"id": "traga",
+				"do": [
+					{
+						"set": {
+							"come": 0
+						}
+					}
+				]
+			}
+		]
+	},
+	"rules": [
+		{
+			"on": "btn0.short",
+			"do": [
+				{
+					"call": "comer"
+				}
+			]
+		},
+		{
+			"on": "btn0.long",
+			"do": [
+				{
+					"toggle": "duerme"
+				}
+			]
+		},
+		{
+			"on": "event",
+			"name": "comer",
+			"do": [
+				{
+					"call": "comer"
+				}
+			]
+		},
+		{
+			"on": "every",
+			"ms": 10000,
+			"do": [
+				{
+					"set": {
+						"comida": "=max(0,comida-(duerme ? 1 : 3))",
+						"animo": "=clamp(animo+(duerme ? 4 : -2),0,100)"
+					}
+				}
+			]
+		},
+		{
+			"on": "when",
+			"cond": "comida<20",
+			"do": [
+				{
+					"send": "hambre",
+					"data": {
+						"comida": "=comida"
+					}
+				}
+			]
+		}
+	],
+	"ui": {
+		"title": "Mascota Toxi",
+		"presets": [
+			{
+				"name": "Dar de comer",
+				"event": "comer"
+			}
+		],
+		"buttons": {
+			"btn0.short": "Dar de comer",
+			"btn0.long": "Dormir / despertar"
+		}
+	}
+}

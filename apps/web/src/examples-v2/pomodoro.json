@@ -1,0 +1,351 @@
+{
+	"id": "pomodoro",
+	"screen": {
+		"rot": 90,
+		"bg": "#1A1110",
+		"fps": 10
+	},
+	"vars": {
+		"foco": 25,
+		"descanso": 5,
+		"fase": 0,
+		"corre": 0,
+		"resta": 1500,
+		"total": 1500,
+		"hechos": 0,
+		"aviso": 0
+	},
+	"persist": ["hechos", "foco", "descanso"],
+	"defs": {
+		"acento": "fase==0 ? '#FF5A4E' : '#4ADE80'"
+	},
+	"functions": {
+		"preparar": [
+			{
+				"set": {
+					"total": "=(fase==0 ? foco : descanso)*60",
+					"corre": 0
+				}
+			},
+			{
+				"set": {
+					"resta": "=total"
+				}
+			}
+		],
+		"reiniciar": [
+			{
+				"set": {
+					"fase": 0,
+					"aviso": 0
+				}
+			},
+			{
+				"call": "preparar"
+			}
+		],
+		"terminar": [
+			{
+				"set": {
+					"aviso": 1
+				}
+			},
+			{
+				"after": 6000,
+				"id": "fin",
+				"do": [
+					{
+						"set": {
+							"aviso": 0
+						}
+					}
+				]
+			},
+			{
+				"if": "fase==0",
+				"then": [
+					{
+						"inc": "hechos"
+					},
+					{
+						"send": "pomodoro",
+						"data": {
+							"hechos": "=hechos",
+							"minutos": "=foco"
+						}
+					},
+					{
+						"set": {
+							"fase": 1
+						}
+					},
+					{
+						"call": "preparar"
+					},
+					{
+						"set": {
+							"corre": 1
+						}
+					}
+				],
+				"else": [
+					{
+						"set": {
+							"fase": 0
+						}
+					},
+					{
+						"call": "preparar"
+					}
+				]
+			}
+		]
+	},
+	"layers": [
+		{
+			"id": "anillo",
+			"items": [
+				{
+					"type": "circle",
+					"x": 86,
+					"y": 86,
+					"r": 70,
+					"fill": "none",
+					"color": "#3A2624",
+					"lw": 12
+				},
+				{
+					"type": "arc",
+					"x": 86,
+					"y": 86,
+					"r": 70,
+					"start": -90,
+					"end": "=-90+360*resta/total",
+					"lw": 12,
+					"color": "=acento",
+					"show": "=resta>0"
+				},
+				{
+					"type": "text",
+					"x": 86,
+					"y": 70,
+					"text": "{pad(floor(resta/60),2,'0')}:{pad(resta%60,2,'0')}",
+					"size": 33,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "pixel"
+				}
+			]
+		},
+		{
+			"id": "info",
+			"items": [
+				{
+					"type": "text",
+					"x": 240,
+					"y": 20,
+					"text": "{fase==0 ? 'Enfoque' : 'Descanso'}",
+					"size": 24,
+					"color": "=acento",
+					"align": "center",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 240,
+					"y": 62,
+					"text": "{corre ? 'Pulsa: pausa' : 'Pulsa: empezar'}",
+					"size": 16,
+					"color": "#D9C7C4",
+					"align": "center",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 240,
+					"y": 84,
+					"text": "Mantén: reiniciar",
+					"size": 12,
+					"color": "#8C7370",
+					"align": "center",
+					"font": "sans"
+				},
+				{
+					"type": "circle",
+					"x": "=186+($i%4)*36",
+					"y": "=118+floor($i/4)*26",
+					"r": 9,
+					"fill": "=$i < (hechos>0 && hechos%8==0 ? 8 : hechos%8) ? '#FF5A4E' : '#3A2624'",
+					"repeat": 8
+				},
+				{
+					"type": "text",
+					"x": 240,
+					"y": 156,
+					"text": "{hechos} completados",
+					"size": 12,
+					"color": "#8C7370",
+					"align": "center",
+					"font": "sans"
+				}
+			]
+		},
+		{
+			"id": "fin",
+			"show": "=aviso",
+			"items": [
+				{
+					"type": "rect",
+					"x": 0,
+					"y": 0,
+					"w": "=$w",
+					"h": "=$h",
+					"fill": "=mix('#14532D','#7F1D1D',wave(900))"
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 58,
+					"text": "{fase==1 ? '¡Bien hecho!' : '¡A trabajar!'}",
+					"size": 32,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 104,
+					"text": "{fase==1 ? 'Toca descansar' : 'Pulsa para empezar'}",
+					"size": 16,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "sans"
+				}
+			]
+		}
+	],
+	"rules": [
+		{
+			"on": "start",
+			"do": [
+				{
+					"call": "preparar"
+				}
+			]
+		},
+		{
+			"on": "btn0.short",
+			"do": [
+				{
+					"if": "aviso",
+					"then": [
+						{
+							"set": {
+								"aviso": 0
+							}
+						}
+					],
+					"else": [
+						{
+							"toggle": "corre"
+						}
+					]
+				}
+			]
+		},
+		{
+			"on": "btn0.long",
+			"do": [
+				{
+					"call": "reiniciar"
+				}
+			]
+		},
+		{
+			"on": "event",
+			"name": "reiniciar",
+			"do": [
+				{
+					"call": "reiniciar"
+				}
+			]
+		},
+		{
+			"on": "change",
+			"var": "foco",
+			"do": [
+				{
+					"if": "!corre",
+					"then": [
+						{
+							"call": "preparar"
+						}
+					]
+				}
+			]
+		},
+		{
+			"on": "every",
+			"ms": 1000,
+			"if": "corre",
+			"do": [
+				{
+					"inc": "resta",
+					"by": -1
+				},
+				{
+					"if": "resta<=0",
+					"then": [
+						{
+							"call": "terminar"
+						}
+					]
+				}
+			]
+		}
+	],
+	"ui": {
+		"title": "Pomodoro",
+		"inputs": {
+			"foco": {
+				"label": "Minutos de concentración",
+				"type": "number",
+				"min": 1,
+				"max": 90,
+				"step": 1
+			},
+			"descanso": {
+				"label": "Minutos de descanso",
+				"type": "number",
+				"min": 1,
+				"max": 30,
+				"step": 1
+			}
+		},
+		"presets": [
+			{
+				"name": "Reiniciar",
+				"event": "reiniciar"
+			},
+			{
+				"name": "Clásico 25/5",
+				"vars": {
+					"foco": 25,
+					"descanso": 5
+				}
+			},
+			{
+				"name": "Prueba de 1 minuto",
+				"vars": {
+					"foco": 1,
+					"descanso": 1
+				}
+			}
+		],
+		"buttons": {
+			"btn0.short": "Empezar / pausa",
+			"btn0.long": "Reiniciar"
+		}
+	}
+}

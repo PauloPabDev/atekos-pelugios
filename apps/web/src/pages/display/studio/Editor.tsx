@@ -7,6 +7,12 @@ import { Problems } from '../../../components/Problems'
 import { Status } from '../../../components/Status'
 import { Loading } from '../../../components/ui'
 import bici from '../../../examples-v2/bici.json'
+import cartel from '../../../examples-v2/cartel.json'
+import mascota from '../../../examples-v2/mascota.json'
+import orbita from '../../../examples-v2/orbita.json'
+import pomodoro from '../../../examples-v2/pomodoro.json'
+import reloj from '../../../examples-v2/reloj.json'
+import tablero from '../../../examples-v2/tablero.json'
 import capas from '../../../examples-v2/capas.json'
 import flappy from '../../../examples-v2/flappy.json'
 import mensaje from '../../../examples-v2/mensaje.json'
@@ -18,7 +24,19 @@ import { Canvas, type Brush, type Tool } from './Canvas'
 import { BLANK, isDoc } from './model'
 import { Elements, Inspector, Layers, TemplateProps, type Selection } from './Panels'
 
-const EXAMPLES: Record<string, unknown> = { ventas, mensaje, bici, flappy, capas }
+const EXAMPLES: Record<string, unknown> = {
+	ventas,
+	mensaje,
+	bici,
+	flappy,
+	capas,
+	reloj,
+	pomodoro,
+	cartel,
+	tablero,
+	orbita,
+	mascota,
+}
 const HISTORY = 100
 
 const TOOLS: [Tool, string][] = [

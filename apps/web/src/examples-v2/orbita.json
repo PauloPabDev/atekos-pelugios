@@ -1,0 +1,365 @@
+{
+	"id": "orbita",
+	"screen": {
+		"rot": 90,
+		"bg": "#070A1A",
+		"fps": 20
+	},
+	"vars": {
+		"estado": 0,
+		"ang": 90,
+		"o": 1,
+		"puntos": 0,
+		"record": 0,
+		"nuevo": 0,
+		"ea": 180,
+		"eo": 0
+	},
+	"persist": ["record"],
+	"lists": {
+		"ra": [340, 250, 30],
+		"ro": [1, 0, 1]
+	},
+	"defs": {
+		"nx": "160+pick(o,68,124)*cos(ang)",
+		"ny": "86+pick(o,38,70)*sin(ang)",
+		"vel": "min(3+puntos*0.2,7)"
+	},
+	"functions": {
+		"reiniciar": [
+			{
+				"set": {
+					"estado": 0,
+					"ang": 90,
+					"o": 1,
+					"puntos": 0,
+					"nuevo": 0,
+					"ea": 180,
+					"eo": 0
+				}
+			},
+			{
+				"for": "p",
+				"from": 0,
+				"to": 2,
+				"do": [
+					{
+						"put": "ra",
+						"i": "=p",
+						"v": "=pick(p,340,250,30)"
+					},
+					{
+						"put": "ro",
+						"i": "=p",
+						"v": "=pick(p,1,0,1)"
+					}
+				]
+			}
+		],
+		"roca": [
+			{
+				"put": "ra",
+				"i": "=p",
+				"v": "=(at('ra',p)+359)%360"
+			},
+			{
+				"set": {
+					"estado": 2
+				},
+				"if": "dist(nx,ny,160+pick(at('ro',p),68,124)*cos(at('ra',p)),86+pick(at('ro',p),38,70)*sin(at('ra',p))) < 11"
+			}
+		],
+		"estrella": [
+			{
+				"inc": "puntos"
+			},
+			{
+				"if": "puntos>record",
+				"then": [
+					{
+						"set": {
+							"record": "=puntos",
+							"nuevo": 1
+						}
+					}
+				]
+			},
+			{
+				"set": {
+					"ea": "=(ang+rand(100,260))%360",
+					"eo": "=rand(0,1)",
+					"q": "=puntos%3"
+				}
+			},
+			{
+				"put": "ra",
+				"i": "=q",
+				"v": "=(ang+rand(150,210))%360"
+			},
+			{
+				"put": "ro",
+				"i": "=q",
+				"v": "=rand(0,1)"
+			}
+		]
+	},
+	"layers": [
+		{
+			"id": "cielo",
+			"items": [
+				{
+					"type": "circle",
+					"x": "=noise($i,7)*320",
+					"y": "=noise($i,8)*172",
+					"r": 1,
+					"fill": "#FFFFFF",
+					"repeat": 24,
+					"alpha": "=0.3+noise($i,9)*0.6"
+				},
+				{
+					"type": "ellipse",
+					"x": 160,
+					"y": 86,
+					"rx": 124,
+					"ry": 70,
+					"color": "#26305C"
+				},
+				{
+					"type": "ellipse",
+					"x": 160,
+					"y": 86,
+					"rx": 68,
+					"ry": 38,
+					"color": "#26305C"
+				},
+				{
+					"type": "circle",
+					"x": 160,
+					"y": 86,
+					"r": 22,
+					"fill": "#6D5BD0"
+				},
+				{
+					"type": "circle",
+					"x": 153,
+					"y": 79,
+					"r": 7,
+					"fill": "#8F7FF0"
+				},
+				{
+					"type": "circle",
+					"x": 168,
+					"y": 94,
+					"r": 4,
+					"fill": "#5443B0"
+				}
+			]
+		},
+		{
+			"id": "juego",
+			"items": [
+				{
+					"type": "circle",
+					"x": "=160+pick(at('ro',$i),68,124)*cos(at('ra',$i))",
+					"y": "=86+pick(at('ro',$i),38,70)*sin(at('ra',$i))",
+					"r": 7,
+					"fill": "#C2703D",
+					"color": "#7A3E1D",
+					"lw": 2,
+					"repeat": 3
+				},
+				{
+					"type": "sprite",
+					"x": "=160+pick(eo,68,124)*cos(ea)-5",
+					"y": "=86+pick(eo,38,70)*sin(ea)-5",
+					"pal": {
+						"#": "#FDE047"
+					},
+					"rows": [
+						"....##....",
+						"....##....",
+						"...####...",
+						"##########",
+						".########.",
+						"..######..",
+						"..######..",
+						".###..###.",
+						".##....##.",
+						".........."
+					]
+				},
+				{
+					"type": "circle",
+					"x": "=nx",
+					"y": "=ny",
+					"r": 6,
+					"fill": "#E2F3FF",
+					"color": "#38BDF8",
+					"lw": 2
+				},
+				{
+					"type": "circle",
+					"x": "=160+pick(o,68,124)*cos(ang-10)",
+					"y": "=86+pick(o,38,70)*sin(ang-10)",
+					"r": 3,
+					"fill": "#F97316",
+					"show": "=estado==1"
+				}
+			]
+		},
+		{
+			"id": "texto",
+			"items": [
+				{
+					"type": "text",
+					"x": 8,
+					"y": 4,
+					"text": "{puntos}",
+					"size": 22,
+					"color": "#FFFFFF",
+					"align": "left",
+					"font": "pixel"
+				},
+				{
+					"type": "text",
+					"x": 312,
+					"y": 6,
+					"text": "Récord {record}",
+					"size": 12,
+					"color": "#A5B4FC",
+					"align": "right",
+					"font": "sans"
+				},
+				{
+					"type": "rect",
+					"x": 70,
+					"y": 66,
+					"w": 180,
+					"h": 40,
+					"fill": "#000000B0",
+					"r": 8,
+					"show": "=estado!=1"
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 68,
+					"text": "{estado==0 ? 'ÓRBITA' : 'Choque'}",
+					"size": 22,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "pixel",
+					"show": "=estado!=1"
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 90,
+					"text": "{estado==0 ? 'Pulsa: cambia de órbita' : 'Pulsa para repetir'}",
+					"size": 12,
+					"color": "#C7D2FE",
+					"align": "center",
+					"font": "sans",
+					"show": "=estado!=1"
+				}
+			]
+		}
+	],
+	"rules": [
+		{
+			"on": "btn0.down",
+			"do": [
+				{
+					"if": "estado==2",
+					"then": [
+						{
+							"call": "reiniciar"
+						}
+					],
+					"else": [
+						{
+							"if": "estado==1",
+							"then": [
+								{
+									"set": {
+										"o": "=1-o"
+									}
+								}
+							],
+							"else": [
+								{
+									"set": {
+										"estado": 1
+									}
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"on": "event",
+			"name": "reiniciar",
+			"do": [
+				{
+					"call": "reiniciar"
+				}
+			]
+		},
+		{
+			"on": "frame",
+			"if": "estado==1",
+			"do": [
+				{
+					"set": {
+						"ang": "=(ang+vel)%360"
+					}
+				},
+				{
+					"for": "p",
+					"from": 0,
+					"to": 2,
+					"do": [
+						{
+							"call": "roca"
+						}
+					]
+				},
+				{
+					"if": "estado==1 && dist(nx,ny,160+pick(eo,68,124)*cos(ea),86+pick(eo,38,70)*sin(ea)) < 13",
+					"then": [
+						{
+							"call": "estrella"
+						}
+					]
+				}
+			]
+		},
+		{
+			"on": "when",
+			"cond": "estado==2 && nuevo",
+			"do": [
+				{
+					"send": "record",
+					"data": {
+						"juego": "orbita",
+						"record": "=record"
+					}
+				}
+			]
+		}
+	],
+	"ui": {
+		"title": "Órbita",
+		"presets": [
+			{
+				"name": "Reiniciar",
+				"event": "reiniciar"
+			}
+		],
+		"buttons": {
+			"btn0.down": "Empezar / cambiar de órbita"
+		}
+	}
+}

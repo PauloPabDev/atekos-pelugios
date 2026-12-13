@@ -1,0 +1,200 @@
+{
+	"id": "cartel",
+	"screen": {
+		"rot": 90,
+		"bg": "#0F172A",
+		"fps": 10
+	},
+	"vars": {
+		"e": 0,
+		"mins": 0,
+		"nombre": ""
+	},
+	"persist": ["e", "nombre"],
+	"defs": {
+		"color": "pick(e,'#16A34A','#D97706','#DC2626','#2563EB')",
+		"estado": "pick(e,'Disponible','Concentrado','En reunión','Vuelvo ya')",
+		"nota": "pick(e,'Puedes hablarme','Escríbeme mejor','No interrumpir','Salí un momento')"
+	},
+	"functions": {
+		"avisar": [
+			{
+				"set": {
+					"mins": 0
+				}
+			},
+			{
+				"send": "estado",
+				"data": {
+					"estado": "=estado",
+					"codigo": "=e"
+				}
+			}
+		]
+	},
+	"layers": [
+		{
+			"id": "fondo",
+			"items": [
+				{
+					"type": "rect",
+					"x": 0,
+					"y": 0,
+					"w": "=$w",
+					"h": "=$h",
+					"fill": "=color"
+				},
+				{
+					"type": "circle",
+					"x": 296,
+					"y": 24,
+					"r": "=7+3*wave(2000)",
+					"fill": "#FFFFFF",
+					"alpha": 0.85
+				},
+				{
+					"type": "text",
+					"x": 16,
+					"y": 14,
+					"text": "{nombre}",
+					"size": 16,
+					"color": "#FFFFFF",
+					"align": "left",
+					"font": "sans",
+					"show": "=len(nombre)>0",
+					"alpha": 0.85
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 50,
+					"text": "{estado}",
+					"size": 32,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "sans"
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 96,
+					"text": "{nota}",
+					"size": 16,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "sans",
+					"alpha": 0.9
+				},
+				{
+					"type": "text",
+					"x": 160,
+					"y": 130,
+					"text": "{mins==0 ? 'desde ahora' : mins<60 ? 'desde hace '+mins+' min' : 'desde hace '+floor(mins/60)+' h '+(mins%60)+' min'}",
+					"size": 12,
+					"color": "#FFFFFF",
+					"align": "center",
+					"font": "sans",
+					"alpha": 0.75
+				},
+				{
+					"type": "rect",
+					"x": "=121+$i*22",
+					"y": 154,
+					"w": "=$i==e ? 12 : 8",
+					"h": 8,
+					"fill": "#FFFFFF",
+					"r": 4,
+					"repeat": 4,
+					"alpha": "=$i==e ? 1 : 0.45"
+				}
+			]
+		}
+	],
+	"rules": [
+		{
+			"on": "btn0.short",
+			"do": [
+				{
+					"set": {
+						"e": "=(e+1)%4"
+					}
+				},
+				{
+					"call": "avisar"
+				}
+			]
+		},
+		{
+			"on": "btn0.long",
+			"do": [
+				{
+					"set": {
+						"e": 0
+					}
+				},
+				{
+					"call": "avisar"
+				}
+			]
+		},
+		{
+			"on": "change",
+			"var": "e",
+			"do": [
+				{
+					"set": {
+						"mins": 0
+					}
+				}
+			]
+		},
+		{
+			"on": "every",
+			"ms": 60000,
+			"do": [
+				{
+					"inc": "mins"
+				}
+			]
+		}
+	],
+	"ui": {
+		"title": "Cartel de escritorio",
+		"inputs": {
+			"nombre": {
+				"label": "Tu nombre",
+				"type": "text"
+			}
+		},
+		"presets": [
+			{
+				"name": "Disponible",
+				"vars": {
+					"e": 0
+				}
+			},
+			{
+				"name": "Concentrado",
+				"vars": {
+					"e": 1
+				}
+			},
+			{
+				"name": "En reunión",
+				"vars": {
+					"e": 2
+				}
+			},
+			{
+				"name": "Vuelvo ya",
+				"vars": {
+					"e": 3
+				}
+			}
+		],
+		"buttons": {
+			"btn0.short": "Siguiente estado",
+			"btn0.long": "Disponible"
+		}
+	}
+}
