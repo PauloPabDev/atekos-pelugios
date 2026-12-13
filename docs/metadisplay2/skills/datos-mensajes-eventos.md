@@ -6,6 +6,7 @@
 - `send_event { deviceId, name, v? }`: dispara las reglas `{ "on": "event", "name": … }`; `v` se aplica antes. No se encola: sin conexión → `device_offline`.
 - **Constantes** (`set_display_constants`): datos propios de cada placa; llegan como variables y mandan sobre ellas.
 - `$id` es el `deviceId` y `$uid` un número propio de la placa.
+- Las variables de `persist` (un récord) las lleva la placa sola: no las mandes salvo para cambiarlas a propósito.
 
 ## De la pantalla al servidor
 
@@ -18,15 +19,15 @@ La acción `{ "send": "nombre", "data": { "k": "=a" } }` crea un evento (≤16 c
 ## Plantilla de ejemplo
 
 ```json plantilla
-{ "id": "turnos", "vars": { "turno": 1, "msg": "", "ver": false, "color": "#66F3BF", "sitio": "Recepción" },
+{ "id": "turnos", "screen": { "rot": 90 }, "vars": { "turno": 1, "msg": "", "ver": false, "color": "#66F3BF", "sitio": "Recepción" },
   "layers": [
     { "id": "base", "items": [
-      { "type": "text", "x": 86, "y": 30, "text": "{sitio}", "size": 24, "align": "center" },
-      { "type": "text", "x": 86, "y": 120, "text": "{turno}", "font": "pixel", "size": 44, "align": "center", "color": "=color" }
+      { "type": "text", "x": 160, "y": 12, "text": "{sitio}", "size": 24, "align": "center" },
+      { "type": "text", "x": 160, "y": 48, "text": "{turno}", "font": "pixel", "size": 44, "align": "center", "color": "=color" }
     ] },
     { "id": "aviso", "show": "=ver", "items": [
-      { "type": "rect", "x": 8, "y": 200, "w": 156, "h": 90, "r": 10, "fill": "#2E1A3A" },
-      { "type": "text", "x": 18, "y": 212, "w": 136, "wrap": true, "lines": 3, "text": "{msg}", "size": 16 }
+      { "type": "rect", "x": 8, "y": 102, "w": 304, "h": 66, "r": 10, "fill": "#2E1A3A" },
+      { "type": "text", "x": 18, "y": 108, "w": 284, "wrap": true, "lines": 3, "text": "{msg}", "size": 16 }
     ] }
   ],
   "rules": [

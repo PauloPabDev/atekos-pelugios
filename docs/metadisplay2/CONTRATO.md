@@ -1,6 +1,6 @@
 # MetaDisplay Protocol 2 (MDP2)
 
-**Versión del contrato:** 2.1.0 (añadidos en §18) · **Estado:** candidato a implementar · **Sustituye a:** 1.x (queda como histórico, §17)
+**Versión del contrato:** 2.2.0 (añadidos en §18 y §19) · **Estado:** candidato a implementar · **Sustituye a:** 1.x (queda como histórico, §17)
 
 Contrato para pantallas pequeñas (referencia: ESP32-C6 + LCD 172×320). Un humano, un script o una IA describen **qué se ve** y **cómo reacciona**; la pantalla lo ejecuta sola, en local, y el servidor solo le manda datos y eventos.
 
@@ -282,7 +282,7 @@ El servidor **no** manda `vars` hasta recibir el `ack` de la plantilla. Si falla
 
 | `type` | Campos | Cuándo |
 |---|---|---|
-| `hello` | `protocol:2`, `deviceId` (`md-`+12 hex), `boot` (entero aleatorio de 32 bits por arranque), `fw`, `display` `{w,h,rot,fps,buttons,touch}`, `caps` `{items:[tipos], fonts:[…], fmts:[…]}`, `limits` `{tpl,msg,assets,vars,nodes,keys}`, `have` `{tpl:{id,rev}\|null, assets:{id:hash}}`, `board?` | Primer mensaje de cada conexión. |
+| `hello` | `protocol:2`, `deviceId` (`md-`+12 hex), `boot` (entero aleatorio de 32 bits por arranque), `fw`, `display` `{w,h,rot,fps,buttons,touch}`, `caps` `{items:[tipos], fonts:[…], fmts:[…]}`, `limits` `{tpl,msg,assets,vars,nodes,keys}`, `have` `{tpl:{id,rev}\|null, assets:{id:hash}}`, `board?`, `mem?` `{heap,block,fs,arena,state}` (2.2, §19) | Primer mensaje de cada conexión. |
 | `ack` | `of` (`template`\|`asset`), `ok`, `rev?`, `id?`, `reason?` (un código de §14) | Tras cargar o rechazar. |
 | `event` | `id` (entero que **solo crece** durante el arranque), `name`, `data` (escalares, ≤16 claves), `uptime` | Regla `send`. Se reintenta cada 5 s hasta su `ack` (cola de 16; se descarta la más antigua). |
 | `need` | `what:"asset"\|"template"`, `id?` | La pantalla detecta un fichero corrupto o ausente. |
@@ -309,7 +309,12 @@ Reservados (sin implementar): `ota.install`, `trust.stage`, `trust.activate`.
 
 - La pantalla **debe** rechazar con `ack ok:false` (conservando la plantilla anterior) lo que no pueda cumplir, con `reason` ∈ códigos de §14: `limit`, `bad_value`, `unsupported_by_device`, `budget_exceeded`, `asset_mismatch`, `frag_invalid`, `storage_failed`.
 - Los `vars` que lleguen antes que la plantilla se guardan y se aplican al cargarla.
-- Solo las variables de `persist` se guardan en flash (como mucho cada 5 min y solo si cambiaron; nunca las que escribe una línea de tiempo) y solo se restauran con el mismo `rev`.
+- Solo las variables de `persist` se guardan en flash (nunca las que escribe una línea de tiempo), **por `id` de plantilla** (2.2):
+  - **Cuándo:** si cambiaron, enseguida, con **al menos 10 s** entre escrituras (desgaste de la flash). Además, sin esperar, antes de un reinicio pedido (`cmd reboot`, consola, portal) y antes de cargar otra plantilla. Un corte de corriente puede perder los últimos 10 s.
+  - **Restauración:** en **cada** carga (arranque o mensaje `template`), aunque cambie el `rev`: por nombre, si la variable sigue declarada en `persist` y el tipo del valor guardado es el de su valor inicial (un inicial `null` admite cualquiera).
+  - Al cargar una plantilla con **otro `id`**, sus variables de `persist` no heredan por nombre lo local de la anterior: valen lo guardado para ese `id` o su valor inicial (lo que haya enviado el servidor sí se conserva).
+  - Un valor restaurado cuenta como **local**: un `vars replace` que no lo traiga no lo toca; si lo trae, manda el servidor. Por eso el servidor **no debería** enviar variables de `persist` que la pantalla lleva sola (un récord), salvo para cambiarlas a propósito.
+  - La pantalla guarda al menos 16 plantillas; pasadas esas, se olvida la que lleva más tiempo sin guardar. `cmd clear` borra la plantilla y **todas** las variables guardadas.
 - **Dedupe de eventos:** el servidor guarda por pantalla `(boot, último id)`; un `id` ≤ último con el mismo `boot` es un reintento (se re-confirma sin reprocesar); un `boot` distinto abre una época nueva.
 - El servidor **debería** comprobar `caps` y `limits` antes de enviar y devolver al autor un error legible.
 
@@ -468,6 +473,14 @@ Servidor → `{"type":"cmd","op":"state"}`. Pantalla → `{"type":"state","tpl":
 ### 18.11 Límites 2.1
 
 Acciones por lista (`do`, `then`, `else`, función) ≤ **32** · acciones escritas en toda la plantilla ≤ **512** · acciones ejecutadas por tick ≤ **1024** (cada acción cuenta 1, cada iteración de `for` otra; el exceso se descarta y suma a `errors`; sustituye a los 512 de §13) · anidamiento ≤ 4 · funciones ≤ 16 · `defs` ≤ 32 · listas ≤ 8 × 128 · `for` ≤ 256.
+
+## 19. Novedades 2.2 (aditivas)
+
+Firmware ≥ 2.3.0. Nada de 2.0/2.1 deja de valer y `hello.caps.ext` sigue en 1.
+
+- **Persistencia** (§10.5): por `id` de plantilla, pronto y antes de reiniciar o de cambiar de plantilla; restaurada en cada carga.
+- **Memoria disponible:** `hello` e `info` traen `"mem":{"heap":123456,"block":65536,"fs":1500000,"arena":40960,"state":8192}`, todo en bytes. `heap` (RAM libre), `block` (mayor bloque libre contiguo) y `fs` (almacenamiento libre) se **miden** al mandar el mensaje; `arena` (memoria de la plantilla compilada) y `state` (tope de la respuesta de `cmd state`) son los de la pantalla. Sirve para saber cuánto se le puede mandar; los topes de `limits` siguen mandando. Una pantalla anterior no lo trae.
+- **Sin internet:** con una plantilla guardada, al arrancar la pantalla no la dibuja ni la avanza hasta conectar con el servidor, o hasta que sin conexión (a los 15 s se avisa) alguien pulse el botón; esa pulsación no llega a la plantilla.
 
 ---
 

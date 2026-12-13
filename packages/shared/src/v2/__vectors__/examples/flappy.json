@@ -1,42 +1,43 @@
 {
   "id": "flappy",
-  "screen": { "bg": "#4EC0CA", "fps": 20 },
-  "vars": { "estado": 0, "y": 150, "vy": 0, "puntos": 0, "record": 0, "vel": 3 },
+  "screen": { "rot": 90, "bg": "#4EC0CA", "fps": 20 },
+  "vars": { "estado": 0, "y": 70, "vy": 0, "puntos": 0, "record": 0, "nuevo": 0, "vel": 3 },
   "persist": ["record"],
-  "lists": { "tx": [200, 290, 380], "th": [80, 120, 60], "ok": [0, 0, 0] },
+  "lists": { "tx": [180, 310, 440], "th": [45, 70, 30], "ok": [0, 0, 0] },
   "defs": {
-    "hueco": "90",
-    "choca": "hit(40,y,14,14, at('tx',p),0,26,at('th',p)) || hit(40,y,14,14, at('tx',p),at('th',p)+hueco,26,$h)"
+    "hueco": "62",
+    "choca": "hit(40,y,14,14, at('tx',p),0,30,at('th',p)) || hit(40,y,14,14, at('tx',p),at('th',p)+hueco,30,$h)"
   },
   "functions": {
     "reiniciar": [
-      { "set": { "estado": 0, "y": 150, "vy": 0, "puntos": 0 } },
+      { "set": { "estado": 0, "y": 70, "vy": 0, "puntos": 0, "nuevo": 0 } },
       { "for": "p", "from": 0, "to": 2, "do": [
-        { "put": "tx", "i": "=p", "v": "=200+p*90" },
-        { "put": "th", "i": "=p", "v": "=rand(30,170)" },
+        { "put": "tx", "i": "=p", "v": "=180+p*130" },
+        { "put": "th", "i": "=p", "v": "=rand(16,82)" },
         { "put": "ok", "i": "=p", "v": 0 }
       ] }
     ],
     "tubo": [
       { "put": "tx", "i": "=p", "v": "=at('tx',p)-vel" },
-      { "if": "at('tx',p) < -26", "then": [
-        { "put": "tx", "i": "=p", "v": "=at('tx',p)+270" },
-        { "put": "th", "i": "=p", "v": "=rand(30,170)" },
+      { "if": "at('tx',p) < -30", "then": [
+        { "put": "tx", "i": "=p", "v": "=at('tx',p)+390" },
+        { "put": "th", "i": "=p", "v": "=rand(16,82)" },
         { "put": "ok", "i": "=p", "v": 0 }
       ] },
-      { "if": "!at('ok',p) && at('tx',p)+26 < 40", "then": [
+      { "if": "!at('ok',p) && at('tx',p)+30 < 40", "then": [
         { "put": "ok", "i": "=p", "v": 1 },
         { "inc": "puntos" },
-        { "set": { "record": "=max(record,puntos)" } }
+        { "if": "puntos>record", "then": [{ "set": { "record": "=puntos", "nuevo": 1 } }] }
       ] },
       { "set": { "estado": 2 }, "if": "choca" }
     ]
   },
   "layers": [
     { "id": "tubos", "items": [
-      { "type": "rect", "repeat": 3, "x": "=at('tx',$i)", "y": 0, "w": 26, "h": "=at('th',$i)", "fill": "#73BF2E", "color": "#2F5E12" },
-      { "type": "rect", "repeat": 3, "x": "=at('tx',$i)", "y": "=at('th',$i)+hueco", "w": 26, "h": "=$h-at('th',$i)-hueco", "fill": "#73BF2E", "color": "#2F5E12" },
-      { "type": "rect", "x": 0, "y": "=$h-16", "w": "=$w", "h": 16, "fill": "#DED895" }
+      { "type": "rect", "repeat": 3, "x": "=at('tx',$i)", "y": 0, "w": 30, "h": "=at('th',$i)", "fill": "#73BF2E", "color": "#2F5E12" },
+      { "type": "rect", "repeat": 3, "x": "=at('tx',$i)", "y": "=at('th',$i)+hueco", "w": 30, "h": "=$h-at('th',$i)-hueco", "fill": "#73BF2E", "color": "#2F5E12" },
+      { "type": "rect", "x": 0, "y": "=$h-12", "w": "=$w", "h": 12, "fill": "#DED895" },
+      { "type": "rect", "x": 0, "y": "=$h-12", "w": "=$w", "h": 2, "fill": "#2F5E12" }
     ] },
     { "id": "pajaro", "x": 40, "y": "=y", "items": [
       { "type": "circle", "x": 7, "y": 7, "r": 7, "fill": "#F7D51D" },
@@ -44,21 +45,26 @@
       { "type": "rect", "x": 11, "y": 8, "w": 6, "h": 3, "fill": "#F75A1D" }
     ] },
     { "id": "marcador", "items": [
-      { "type": "text", "x": 86, "y": 16, "text": "{puntos}", "font": "pixel", "size": 33, "align": "center" },
-      { "type": "text", "x": 86, "y": 110, "text": "Pulsa para volar", "size": 16, "align": "center", "show": "=estado==0" },
-      { "type": "text", "x": 86, "y": 110, "text": "Fin · récord {record}", "size": 16, "align": "center", "show": "=estado==2" }
+      { "type": "text", "x": 160, "y": 8, "text": "{puntos}", "font": "pixel", "size": 33, "align": "center" },
+      { "type": "rect", "x": 222, "y": 4, "w": 94, "h": 20, "r": 4, "fill": "#14141499" },
+      { "type": "text", "x": 269, "y": 6, "text": "Récord {record}", "size": 16, "align": "center" },
+      { "type": "text", "x": 160, "y": 100, "text": "Pulsa para volar", "size": 24, "align": "center", "show": "=estado==0" },
+      { "type": "text", "x": 160, "y": 100, "text": "Fin · récord {record}", "size": 24, "align": "center", "show": "=estado==2" }
     ] }
   ],
   "rules": [
     { "on": "btn0.down", "do": [
-      { "if": "estado == 2", "then": [{ "call": "reiniciar" }], "else": [{ "set": { "estado": 1, "vy": -7 } }] }
+      { "if": "estado == 2", "then": [{ "call": "reiniciar" }], "else": [{ "set": { "estado": 1, "vy": -5 } }] }
     ] },
     { "on": "event", "name": "reiniciar", "do": [{ "call": "reiniciar" }] },
     { "on": "frame", "if": "estado == 1", "do": [
-      { "set": { "vy": "=min(vy+1,8)" } },
+      { "set": { "vy": "=min(vy+0.7,6)" } },
       { "set": { "y": "=max(y+vy,0)" } },
       { "for": "p", "from": 0, "to": 2, "do": [{ "call": "tubo" }] },
-      { "set": { "estado": 2 }, "if": "y > $h-30" }
+      { "set": { "estado": 2 }, "if": "y > $h-26" }
+    ] },
+    { "on": "when", "cond": "estado == 2 && nuevo", "do": [
+      { "send": "record", "data": { "puntos": "=puntos", "record": "=record" } }
     ] }
   ],
   "ui": {

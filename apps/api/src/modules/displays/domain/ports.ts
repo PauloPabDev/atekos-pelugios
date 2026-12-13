@@ -22,7 +22,7 @@ type Hello = Extract<ClientMessage, { type: 'hello' }>
 export type SyncProblem = { code: string; message: string }
 
 /** Ficha de una pantalla MDP2: su último `hello`, ampliado con `info`. */
-export type Mdp2Info = Pick<Hello, 'fw' | 'boot' | 'display' | 'caps' | 'limits' | 'board'> & {
+export type Mdp2Info = Pick<Hello, 'fw' | 'boot' | 'display' | 'caps' | 'limits' | 'board' | 'mem'> & {
 	protocol: 2
 	receivedAt: string
 	problems?: SyncProblem[]

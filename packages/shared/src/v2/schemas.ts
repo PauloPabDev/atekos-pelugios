@@ -687,6 +687,8 @@ const helloFields = {
 		assets: z.record(z.string().regex(ID), hex16),
 	}),
 	board: z.string().max(64).optional(),
+	// 2.2 (§19), en bytes. `catch`: una medida rara no deja a la pantalla sin conectar
+	mem: z.object({ heap: int, block: int, fs: int, arena: int, state: int }).optional().catch(undefined),
 }
 
 export const HelloMessage = z.object({ type: z.literal('hello'), ...helloFields })

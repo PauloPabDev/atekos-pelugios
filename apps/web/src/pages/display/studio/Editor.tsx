@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMatch, useNavigate } from 'react-router'
-import { validateTemplate, type TemplateV2 } from '@atekos/shared/v2'
+import { canonicalJson, stripUi, validateTemplate, type TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../../api'
 import { Problems } from '../../../components/Problems'
 import { Status } from '../../../components/Status'
@@ -114,6 +114,13 @@ function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: Tem
 	// Con errores se sigue viendo lo último que valía
 	const [shown, setShown] = useState<TemplateV2>(() => parsed.template ?? d.template)
 	if (parsed.template && parsed.template !== shown) setShown(parsed.template)
+
+	// Los bytes que viajan a la placa (sin `ui`), medidos como los mide el servidor
+	const size = useMemo(
+		() => parsed.doc && new TextEncoder().encode(canonicalJson(stripUi(parsed.doc))).length,
+		[parsed.doc],
+	)
+	const maxSize = d.info?.limits?.tpl
 
 	const [view, setView] = useState<'visual' | 'code'>('visual')
 	const [testing, setTesting] = useState(false)
@@ -382,6 +389,18 @@ function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: Tem
 				</div>
 			)}
 
+			{size !== undefined &&
+				(maxSize !== undefined && size > maxSize ? (
+					<p className="alert alert-warning">
+						La plantilla ocupa {size.toLocaleString('es')} B y la placa admite {maxSize.toLocaleString('es')} B:
+						redúcela.
+					</p>
+				) : (
+					<p className="text-right text-xs text-fg-muted">
+						Tamaño de la plantilla: {size.toLocaleString('es')} B
+						{maxSize !== undefined && ` de ${maxSize.toLocaleString('es')} B que admite la placa`}
+					</p>
+				))}
 			<Problems lines={parsed.errors} />
 			<Problems lines={[...api.errorLines(save.error, EXPLAIN), ...api.errorLines(upload.error)]} />
 			<Problems lines={assetError ? ['No se pudieron cargar las imágenes de la pantalla.'] : []} />

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -158,7 +158,11 @@ describe.skipIf(!existsSync(BIN))('MDP2 con el firmware (mdp2dev)', () => {
 		await eventually(async () =>
 			expect(await detail()).toMatchObject({
 				online: true,
-				info: { fw: expect.stringMatching(/^2\./), limits: { tpl: 40960 } },
+				info: {
+					fw: expect.stringMatching(/^2\./),
+					limits: { tpl: 40960 },
+					mem: { heap: expect.any(Number), fs: expect.any(Number), arena: 40960, state: 8192 },
+				},
 			}),
 		)
 		expect(dev.sent[0]).toMatchObject({ type: 'hello', have: { tpl: null, assets: {} } })
@@ -269,10 +273,37 @@ describe.skipIf(!existsSync(BIN))('MDP2 con el firmware (mdp2dev)', () => {
 			}),
 		)
 
+		// --- el récord es de la placa: llega como evento y el servidor ni lo guarda ni lo pisa
+		const flappy = JSON.parse(
+			readFileSync(new URL('../../web/src/examples-v2/flappy.json', import.meta.url), 'utf8'),
+		) as TemplateV2
+		await agent.put(`${path}/template`).send(flappy).expect(200)
+		await eventually(async () => expect((await dev!.state()).tpl).toBe('flappy'))
+		// un tubo a punto de quedar atrás: puntúa en el primer fotograma y luego el pájaro cae
+		await agent
+			.patch(`${path}/vars`)
+			.send({ tx: [12, 310, 440], estado: 1 })
+			.expect(200)
+		await eventually(async () => {
+			await dev!.cmd('!advance 500')
+			expect(await events()).toEqual(
+				expect.arrayContaining([expect.objectContaining({ name: 'record', data: { puntos: 1, record: 1 } })]),
+			)
+		})
+		expect((await detail()).vars).not.toHaveProperty('record')
+		await agent
+			.put(`${path}/constants`)
+			.send({ constants: { mesa: 8 } }) // provoca un `vars replace`
+			.expect(200)
+		await eventually(async () => expect(await dev!.cmd('!var mesa')).toBe('8'))
+		expect(await dev.cmd('!var record')).toBe('1')
+		expect(dev.received.findLast((m) => m.type === 'vars')).toMatchObject({ mode: 'replace' })
+		expect(dev.received.findLast((m) => m.type === 'vars')!.v).not.toHaveProperty('record')
+
 		// --- revocación: el servidor cierra, la pantalla sigue enseñando lo suyo y no vuelve a entrar
 		await agent.delete(`/api/v1/tokens/${token.id}`).expect(204)
 		expect(await closed).toEqual({ code: 1008, reason: 'token revocado' })
-		expect((await dev.state()).tpl).toBe('ext')
+		expect((await dev.state()).tpl).toBe('flappy')
 		await expect(dev.connect(s.url, token.token)).rejects.toThrow('401')
 	}, 90_000)
 })

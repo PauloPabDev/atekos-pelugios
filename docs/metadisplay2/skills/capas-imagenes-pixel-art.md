@@ -11,16 +11,16 @@ Hasta 16, dibujadas de abajo arriba: primero la de menor `z` (si no hay `z`, su 
 - `"erase": true` en un elemento abre un hueco en **su** capa y deja ver las de abajo.
 
 ```json plantilla
-{ "id": "transparencias", "screen": { "bg": "#0B1020" },
+{ "id": "transparencias", "screen": { "rot": 90, "bg": "#0B1020" },
   "layers": [
     { "id": "fondo", "items": [ { "type": "rect", "x": 0, "y": 0, "w": "=$w", "h": "=$h", "fill": "#1E3A8A" } ] },
     { "id": "velo", "opacity": 0.8, "items": [
       { "type": "rect", "x": 0, "y": 0, "w": "=$w", "h": "=$h", "fill": "#000000" },
-      { "type": "circle", "x": 86, "y": 110, "r": 50, "fill": "#FFFFFF", "erase": true }
+      { "type": "circle", "x": 160, "y": 86, "r": 50, "fill": "#FFFFFF", "erase": true }
     ] },
-    { "id": "brillo", "clip": { "type": "circle", "x": 86, "y": 110, "r": 50 }, "items": [
-      { "type": "rect", "x": 36, "y": 60, "w": 100, "h": 40, "fill": "#FFFFFF40" },
-      { "type": "text", "x": 86, "y": 104, "text": "ventana", "size": 16, "align": "center", "alpha": 0.9 }
+    { "id": "brillo", "clip": { "type": "circle", "x": 160, "y": 86, "r": 50 }, "items": [
+      { "type": "rect", "x": 110, "y": 36, "w": 100, "h": 40, "fill": "#FFFFFF40" },
+      { "type": "text", "x": 160, "y": 80, "text": "ventana", "size": 16, "align": "center", "alpha": 0.9 }
     ] }
   ] }
 ```
@@ -32,12 +32,12 @@ Hasta 16, dibujadas de abajo arriba: primero la de menor `z` (si no hay `z`, su 
 Para dibujar en detalle: piensa en una rejilla pequeña (16×16), escribe todas las filas con la misma longitud, míralo con `preview_display` y corrige fila a fila con `edit_template` (`/layers/mascota/items/cuerpo/rows/3`).
 
 ```json plantilla
-{ "id": "mascota", "screen": { "bg": "#14213D" }, "vars": { "ojos": "#111111" },
+{ "id": "mascota", "screen": { "rot": 90, "bg": "#14213D" }, "vars": { "ojos": "#111111" },
   "layers": [ { "id": "mascota", "items": [
-    { "type": "sprite", "id": "cuerpo", "x": 38, "y": 100, "scale": 8,
+    { "type": "sprite", "id": "cuerpo", "x": 112, "y": 54, "scale": 8,
       "pal": { "#": "#FFD93D", "o": "=ojos", "b": "#C1121F" },
       "rows": [ "...######...", "..########..", ".##########.", ".##o####o##.", ".##########.", ".###bbbb###.", "..########..", "...######..." ] },
-    { "type": "pixels", "color": "#FFFFFF", "pts": [ [20, 30], [150, 50], [40, 260], [130, 280] ] }
+    { "type": "pixels", "color": "#FFFFFF", "pts": [ [20, 30], [290, 40], [40, 140], [270, 150] ] }
   ] } ] }
 ```
 

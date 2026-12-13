@@ -340,6 +340,43 @@
 						"board": {
 							"type": "string",
 							"maxLength": 64
+						},
+						"mem": {
+							"type": "object",
+							"properties": {
+								"heap": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"block": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"fs": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"arena": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"state": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								}
+							},
+							"required": [
+								"heap",
+								"block",
+								"fs",
+								"arena",
+								"state"
+							]
 						}
 					},
 					"required": [
@@ -695,6 +732,43 @@
 						"board": {
 							"type": "string",
 							"maxLength": 64
+						},
+						"mem": {
+							"type": "object",
+							"properties": {
+								"heap": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"block": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"fs": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"arena": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"state": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								}
+							},
+							"required": [
+								"heap",
+								"block",
+								"fs",
+								"arena",
+								"state"
+							]
 						},
 						"heap": {
 							"type": "integer",

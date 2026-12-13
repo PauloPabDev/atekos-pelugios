@@ -582,8 +582,13 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 			scope.errors++
 		}
 	}
-	for (const name of template.persist ?? [])
-		if (options.persisted && Object.hasOwn(options.persisted, name)) assign(name, options.persisted[name]!)
+	for (const name of template.persist ?? []) {
+		if (!options.persisted || !Object.hasOwn(options.persisted, name)) continue
+		const saved = options.persisted[name]!
+		const initial = template.vars?.[name]
+		// §10.5: solo si es del tipo del valor inicial (un inicial null admite cualquiera)
+		if (initial === null || typeof saved === typeof initial) assign(name, saved)
+	}
 	for (const tl of timelines.values()) if (tl.playing) writeTimeline(tl)
 	rules.forEach((rule, r) => {
 		if (rule.on === 'every') everyNext.set(r, rule.ms!)

@@ -54,33 +54,33 @@ const ERRORS: Record<IssueCode, string> = {
 // El ejemplo completo y las recetas, como datos: se validan en los tests.
 export const EXAMPLE: TemplateV2 = {
 	id: 'ventas',
-	screen: { bg: '#0B1020', fps: 20 },
+	screen: { rot: 90, bg: '#0B1020', fps: 20 },
 	vars: { ventas: 0, meta: 100 },
 	layers: [
 		{
 			id: 'cifras',
 			items: [
-				{ type: 'text', x: 86, y: 24, text: 'VENTAS DE HOY', size: 16, color: '#9AA6D0', align: 'center' },
-				{ type: 'circle', x: 86, y: 150, r: 60, color: '#1D2547', lw: 12 },
+				{ type: 'text', x: 160, y: 8, text: 'VENTAS DE HOY', size: 16, color: '#9AA6D0', align: 'center' },
+				{ type: 'circle', x: 86, y: 100, r: 56, color: '#1D2547', lw: 12 },
 				{
 					type: 'arc',
 					x: 86,
-					y: 150,
-					r: 60,
+					y: 100,
+					r: 56,
 					start: -90,
 					end: '=-90+clamp(ventas/meta,0,1)*360',
 					color: '#66F3BF',
 					lw: 12,
 				},
-				{ type: 'text', x: 86, y: 134, text: '{ventas}', size: 32, align: 'center' },
-				{ type: 'text', x: 86, y: 230, text: 'de {meta}', size: 16, color: '#9AA6D0', align: 'center' },
+				{ type: 'text', x: 86, y: 84, text: '{ventas}', size: 32, align: 'center' },
+				{ type: 'text', x: 236, y: 68, text: 'de {meta}', size: 16, color: '#9AA6D0', align: 'center' },
 			],
 		},
 		{
 			id: 'fiesta',
 			show: '=ventas>=meta',
 			opacity: '=0.6+wave(700)*0.4',
-			items: [{ type: 'text', x: 86, y: 270, text: '¡META!', size: 32, color: '#66F3BF', align: 'center' }],
+			items: [{ type: 'text', x: 236, y: 106, text: '¡META!', size: 32, color: '#66F3BF', align: 'center' }],
 		},
 	],
 	rules: [{ on: 'btn0.short', do: [{ send: 'refrescar', data: { ventas: '=ventas' } }] }],
@@ -114,14 +114,15 @@ export const RECIPES: { title: string; template: TemplateV2 }[] = [
 		title: 'Mensaje que aparece con send_event {"name":"aviso","v":{"msg":"Hola"}} y se va solo',
 		template: {
 			id: 'mensaje',
+			screen: { rot: 90 },
 			vars: { msg: '', visible: false },
 			layers: [
 				{
 					id: 'nota',
 					show: '=visible',
 					items: [
-						{ type: 'rect', x: 8, y: 100, w: 156, h: 120, r: 10, fill: '#2E1A3A' },
-						{ type: 'text', x: 18, y: 112, w: 136, wrap: true, lines: 4, text: '{msg}', size: 24 },
+						{ type: 'rect', x: 16, y: 20, w: 288, h: 132, r: 10, fill: '#2E1A3A' },
+						{ type: 'text', x: 28, y: 30, w: 264, wrap: true, lines: 4, text: '{msg}', size: 24 },
 					],
 				},
 			],
@@ -138,6 +139,7 @@ export const RECIPES: { title: string; template: TemplateV2 }[] = [
 		title: 'Animación sin servidor: repeat ($i), loop y wave',
 		template: {
 			id: 'olas',
+			screen: { rot: 90 },
 			layers: [
 				{
 					id: 'puntos',
@@ -145,8 +147,8 @@ export const RECIPES: { title: string; template: TemplateV2 }[] = [
 						{
 							type: 'circle',
 							repeat: 7,
-							x: '=14+$i*24',
-							y: '=160+sin(loop(1500)*360+$i*45)*40',
+							x: '=40+$i*40',
+							y: '=86+sin(loop(1500)*360+$i*45)*40',
 							r: 8,
 							fill: '=hsv($i*50,1,1)',
 						},
@@ -187,7 +189,7 @@ Esta es la referencia corta. Para aprender cada tema con ejemplos, list_skills y
 4. set_vars para los datos; send_event para disparar reglas. No re-subas la plantilla para cambiar un dato.
 
 ## Formato
-Lienzo de 172×320 (screen.rot 90/270 → 320×172), origen arriba a la izquierda, enteros; lo que sobra se recorta.
+La placa va en una base, en horizontal: diseña con screen.rot 90 (lienzo 320×172) salvo que el usuario pida otra cosa. Sin rot es 172×320 en vertical. Origen arriba a la izquierda, enteros; lo que sobra se recorta.
 
 \`{ id, screen?: {rot?, bg?, fps?}, vars?: {nombre: valor inicial}, persist?: [nombres], layers: [{id, z?, show?, opacity?, x?, y?, clip?, items: [elemento]}], timelines?: {nombre: {dur, loop?, play?, tracks: [{var, keys: [[ms, valor]], ease?, loop?}]}}, rules?: [{on, if?, do: [acción], …}] }\`
 
@@ -229,6 +231,8 @@ ${RECIPES.map((r) => `### ${r.title}\n${json(r.template)}`).join('\n\n')}
 
 ## Límites
 Plantilla ${LIMITS.templateBytes / 1024} KB · ${LIMITS.layers} capas · ${LIMITS.elements} elementos (con repeat) · ${LIMITS.rules} reglas de ${LIMITS.actionsPerRule} acciones · ${LIMITS.vars} variables (texto ≤ ${LIMITS.varTextBytes} B) · ${LIMITS.assets} assets, ${LIMITS.assetBytes / 1024 / 1024} MB en total y w·h·n ≤ ${LIMITS.assetPixels} cada uno · área pintada ≤ ${LIMITS.areaFactor}× el lienzo.
+
+Cada placa admite menos que eso. Antes de mandar una plantilla grande mira get_display.info: limits.tpl (bytes de plantilla sin ui), limits.vars, limits.assets, y mem {heap, block, fs, arena, state} en bytes (firmware 2.3: RAM y almacenamiento libres y memoria para la plantilla compilada).
 
 ## Errores comunes
 ${Object.entries(ERRORS)

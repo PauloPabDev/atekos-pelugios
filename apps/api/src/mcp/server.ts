@@ -43,7 +43,8 @@ const H = DISPLAY_HEIGHT
 
 const INSTRUCTIONS = `Servidor de domótica atekos-pelugios: dispositivos (estado on/off y data libre) y pantallas MetaDisplay del usuario que autorizó la conexión.
 
-set_display_template, get_display_template, update_display_data y upload_display_image sirven para TODAS las pantallas: en una 2 aceptan el formato 2 (horizontal con screen.rot 90).
+set_display_template, get_display_template, update_display_data y upload_display_image sirven para TODAS las pantallas: en una 2 aceptan el formato 2.
+La placa va en una base, en horizontal: diseña las plantillas 2 con screen.rot 90 (320×172) salvo que el usuario pida otra cosa. Antes de mandar una plantilla grande o muchas imágenes, consulta get_display.info: limits (lo que admite la placa) y mem (firmware 2.3: RAM y almacenamiento libres, en bytes).
 
 Antes de diseñar algo, lee las skills (list_skills y get_skill; también son prompts y recursos): enseñan capas, pixel-art, animaciones con botones, lógica, juegos, datos y el flujo de trabajo.
 
@@ -191,7 +192,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 			title: 'Ver pantalla',
 			description: [
 				'Estado completo de una pantalla. Léela antes de cambiar nada.',
-				'MetaDisplay 2 (protocol 2): template (la activa), rev, version, templates, vars, assets, info (último hello de la placa) y online.',
+				'MetaDisplay 2 (protocol 2): template (la activa), rev, version, templates, vars, assets, info (último hello o info de la placa: fw, caps, limits = topes { tpl, msg, assets, vars, nodes, keys } y, con firmware 2.3, mem = { heap: RAM libre, block: mayor bloque libre, fs: almacenamiento libre, arena, state } en bytes; consúltalo antes de mandar plantillas grandes) y online.',
 				'En una 1.x devuelve: template (la plantilla activa, con cada imagen como data "ref:…"), variables (las que nombra la plantilla activa), templates (las guardadas: [{ id, version }], para saber qué version subir), values (los datos actuales: las variables), online, lastSeenAt (último contacto) e info (ficha de la placa o null: info.buttons = botones físicos { button, name, gpio }, info.display = { width, height, touch, buttons, driver }, firmware, board, capabilities).',
 			].join(' '),
 			inputSchema: { deviceId: HardwareId },
@@ -235,7 +236,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		{
 			title: 'Crear pantalla',
 			description:
-				'Da de alta una pantalla MetaDisplay con su deviceId físico, en protocolo 2. Empieza con la plantilla «inicio», que muestra el nombre y la variable «mensaje». protocol 1 solo para una placa con firmware 1.x.',
+				'Da de alta una pantalla MetaDisplay con su deviceId físico, en protocolo 2. Empieza con la plantilla «inicio», en horizontal, que muestra el nombre y la variable «mensaje». protocol 1 solo para una placa con firmware 1.x.',
 			inputSchema: { ...CreateDisplayInput.shape, protocol: z.literal([1, 2]).default(2) },
 			annotations: write,
 		},
@@ -260,7 +261,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 			title: 'Guardar plantilla',
 			description: [
 				'Guarda y activa una plantilla en la pantalla; si está conectada la recibe al momento. Vale para cualquier pantalla.',
-				'MetaDisplay 2 (las de hoy): { "id", "screen": { "rot": 0|90|180|270, "bg", "fps" }, "vars", "layers", "timelines", "rules" }. Horizontal = rot 90 o 270 (320×172). Formato completo: get_display_guide. No mandes version ni rev.',
+				'MetaDisplay 2 (las de hoy): { "id", "screen": { "rot": 0|90|180|270, "bg", "fps" }, "vars", "layers", "timelines", "rules" }. Usa horizontal (rot 90, 320×172) salvo que el usuario pida otra cosa; antes de una plantilla grande mira get_display.info (limits, mem). Formato completo: get_display_guide. No mandes version ni rev.',
 				`MetaDisplay 1.x (protocol 1, histórico): { "id", "version", "rotation", "background", "elements", "actions" } sobre ${W}×${H}; detalle en get_display_guide con protocol 1.`,
 				'Si no es válida devuelve invalid_template con issues (ruta y motivo).',
 				'Ej.: { "deviceId": "md-34B7DA01ABCD", "template": { "id": "hola", "screen": { "rot": 90 }, "layers": [ { "id": "base", "items": [ { "type": "text", "x": 160, "y": 70, "text": "Hola", "size": 32, "align": "center" } ] } ] } }',
@@ -349,7 +350,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		{
 			title: 'Brillo y comandos de la pantalla',
 			description:
-				'BRILLO y otros comandos a la placa conectada. 1.x y 2: { "type": "display.brightness", "percent": 0–50 } fija el brillo; { "type": "display.refresh" } redibuja (en una 2, la vuelve a sincronizar); { "type": "display.info" } pide la ficha de la placa (llega a get_display.info en unos segundos). Solo 2: { "op": "rotate", "rot": 0|90|180|270 }, { "op": "tz", "offset": segundos respecto a UTC }, { "op": "reboot" } y { "op": "clear" } (la placa olvida su plantilla hasta un refresh; el servidor no borra nada). Sin conexión → 409 device_offline. Queda auditado.',
+				'BRILLO y otros comandos a la placa conectada. 1.x y 2: { "type": "display.brightness", "percent": 0–50 } fija el brillo; { "type": "display.refresh" } redibuja (en una 2, la vuelve a sincronizar); { "type": "display.info" } pide la ficha de la placa (llega a get_display.info en unos segundos). Solo 2: { "op": "rotate", "rot": 0|90|180|270 }, { "op": "tz", "offset": segundos respecto a UTC }, { "op": "reboot" } y { "op": "clear" } (la placa olvida su plantilla hasta un refresh y borra sus variables `persist`, récords incluidos; el servidor no borra nada). Sin conexión → 409 device_offline. Queda auditado.',
 			inputSchema: {
 				deviceId: HardwareId,
 				command: z.union([
@@ -479,7 +480,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		{
 			title: 'Guardar plantilla (MetaDisplay 2)',
 			description:
-				'Valida, guarda y activa una plantilla; la pantalla conectada la recibe al momento. Los assets que use deben estar subidos antes (upload_asset_v2). No mandes version ni rev. Si no es válida devuelve invalid_template con issues. Formato y ejemplo: get_display_guide.',
+				'Valida, guarda y activa una plantilla; la pantalla conectada la recibe al momento. En horizontal (screen.rot 90) salvo que el usuario pida otra cosa; si es grande, mira antes get_display.info (limits.tpl, mem). Los assets que use deben estar subidos antes (upload_asset_v2). No mandes version ni rev. Si no es válida devuelve invalid_template con issues. Formato y ejemplo: get_display_guide.',
 			inputSchema: { deviceId: HardwareId, template: Json },
 			annotations: { ...write, idempotentHint: true },
 		},

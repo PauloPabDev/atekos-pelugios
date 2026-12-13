@@ -5,6 +5,7 @@ Cómo manejar tus pantallas desde la web y desde una IA conectada por MCP. El de
 ## Lo básico
 
 - Una pantalla tiene una **plantilla activa** (lo que dibuja y cómo reacciona), **imágenes**, **variables** (datos en vivo) y **constantes** (datos propios de esa placa).
+- La placa va en una base, en horizontal: las plantillas nuevas nacen con `screen.rot` 90 (320×172) y así se le pide a la IA, salvo que digas otra cosa.
 - La placa guarda una sola plantilla. El servidor conserva hasta 16 por pantalla como historial.
 - Lo de 2.1 (rotar capas, listas, bucles, funciones, juegos, estado en vivo) pide **firmware 2.1**. A una placa anterior no se le manda: verás `unsupported_by_device`.
 
@@ -14,7 +15,7 @@ En *Pantallas*, abre la tuya. Las pestañas:
 
 | Pestaña | Para qué |
 |---|---|
-| En vivo | Lo que se ve ahora. |
+| En vivo | Lo que se ve ahora y la memoria de la placa (topes y, con firmware 2.3, RAM y almacenamiento libres). |
 | Control | Los controles que declara la plantilla (variables, atajos, eventos) y las constantes de la placa. |
 | Editor | Dibujar por capas o editar el código, con vista previa. |
 | Historial | Plantillas guardadas: verlas y volver a enviarlas. |

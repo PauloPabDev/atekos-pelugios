@@ -19,7 +19,7 @@ export const initialTemplate = (name: string): DisplayTemplate => ({
 // La de MDP2. El nombre va como texto literal: las llaves se doblan para que no sean huecos `{expr}`.
 export const initialTemplateV2 = (name: string): TemplateV2 => ({
 	id: 'inicio',
-	screen: { bg: '#090D18' },
+	screen: { rot: 90, bg: '#090D18' }, // la placa va en una base, en horizontal (320×172)
 	vars: { mensaje: '' },
 	layers: [
 		{
@@ -30,12 +30,12 @@ export const initialTemplateV2 = (name: string): TemplateV2 => ({
 					x: 8,
 					y: 14,
 					size: 24,
-					w: 156,
+					w: 304,
 					wrap: true,
 					lines: 3,
 					text: name.replace(/[{}]/g, '$&$&'),
 				},
-				{ type: 'text', x: 8, y: 110, size: 16, color: '#B2B9D2', w: 156, wrap: true, lines: 6, text: '{mensaje}' },
+				{ type: 'text', x: 8, y: 108, size: 16, color: '#B2B9D2', w: 304, wrap: true, lines: 3, text: '{mensaje}' },
 			],
 		},
 	],

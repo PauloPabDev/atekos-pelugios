@@ -353,6 +353,11 @@ function Screen({ d }: Props) {
 						Nombre y webhooks
 					</Link>
 				</div>
+				{confirming === 'clear' && (
+					<p role="alert" className="text-sm text-danger-fg">
+						La placa también olvidará sus variables guardadas, récords incluidos. No se puede deshacer.
+					</p>
+				)}
 				<div>
 					<Status m={command} text="Comando enviado." />
 					<Status m={cmd} text="Orden enviada." />

@@ -105,9 +105,47 @@ export function LiveV2({ d }: Props) {
 						{!state && <p className="text-sm text-fg-muted">Sin estado todavía.</p>}
 					</div>
 				</section>
+				<Memory info={d.info} />
 				<NextSchedules target={{ kind: 'display', id: d.deviceId }} />
 			</div>
 		</div>
+	)
+}
+
+const kb = (bytes: number) => `${(bytes / 1024).toLocaleString('es', { maximumFractionDigits: 1 })} KB`
+
+// Lo que admite la placa (hello.limits) y lo que tenía libre al informar (mem, firmware 2.3)
+function Memory({ info }: { info: api.DisplayDetailV2['info'] }) {
+	const { limits, mem } = info ?? {}
+	if (!limits) return null
+	const rows: [string, string | undefined][] = [
+		['Plantilla máxima', limits.tpl === undefined ? undefined : kb(limits.tpl)],
+		['Plantilla compilada', mem && kb(mem.arena)],
+		['Variables', limits.vars === undefined ? undefined : `${limits.vars} como máximo`],
+		['Imágenes', limits.assets === undefined ? undefined : `${kb(limits.assets)} como máximo`],
+		['RAM libre', mem && `${kb(mem.heap)} (bloque mayor: ${kb(mem.block)})`],
+		['Almacenamiento libre', mem && kb(mem.fs)],
+	]
+	return (
+		<section className="card" aria-labelledby="memoria">
+			<h2 id="memoria" className="border-b border-line px-4 py-3 sm:px-5">
+				Memoria de la placa
+			</h2>
+			<div className="space-y-3 p-4 text-sm sm:p-5">
+				<dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+					{rows.map(
+						([k, v]) =>
+							v && (
+								<div key={k}>
+									<dt className="text-fg-muted">{k}</dt>
+									<dd className="font-medium">{v}</dd>
+								</div>
+							),
+					)}
+				</dl>
+				{!mem && <p className="text-fg-muted">La RAM y el almacenamiento libres los informa el firmware 2.3.</p>}
+			</div>
+		</section>
 	)
 }
 

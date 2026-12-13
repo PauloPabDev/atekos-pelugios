@@ -117,7 +117,7 @@ export function EnginePreview({
 					role="img"
 					aria-label={label}
 					className="h-auto max-w-full [image-rendering:pixelated]"
-					style={{ width: `${(rot === 90 || rot === 270 ? 320 : 172) * zoom}px` }}
+					style={{ width: `${([90, 270].includes(Number(rot ?? template.screen?.rot)) ? 320 : 172) * zoom}px` }}
 				/>
 			</div>
 			{caps && (

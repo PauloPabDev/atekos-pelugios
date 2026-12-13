@@ -183,3 +183,19 @@ test('el historial desactiva una plantilla y sube varios archivos sin activarlos
 	expect(await screen.findByText(/Guardadas: flappy-2, nueva\./)).toBeInTheDocument()
 	expect(screen.getByText(/rota\.json/)).toBeInTheDocument()
 })
+
+test('memoria de la placa en «En vivo» y tamaño de la plantilla en el editor', async () => {
+	const info = {
+		limits: { tpl: 40, msg: 1000, assets: 1_048_576, vars: 128, nodes: 4096, keys: 512 },
+		mem: { heap: 102_400, block: 65_536, fs: 1_536_000, arena: 40_960, state: 8192 },
+	}
+	mock({ [`GET ${base}`]: () => ({ body: { ...v2, info } }) })
+	renderApp(page)
+
+	const card = await screen.findByRole('region', { name: 'Memoria de la placa' })
+	expect(within(card).getByText('100 KB (bloque mayor: 64 KB)')).toBeInTheDocument()
+	expect(within(card).getByText('1500 KB')).toBeInTheDocument()
+
+	await userEvent.click(screen.getByRole('link', { name: 'Editor' }))
+	expect(await screen.findByText(/y la placa admite 40 B/)).toBeInTheDocument()
+})

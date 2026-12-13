@@ -60,6 +60,8 @@ describe('motor', () => {
 		})
 		const e = createEngine(t, { persisted: { n: 7, otra: 9 } })
 		expect([e.vars(), e.persisted()]).toEqual([{ n: 7, x: 0, otra: 1 }, { n: 7 }])
+		// §10.5: un guardado de otro tipo no se restaura
+		expect(createEngine(t, { persisted: { n: 'siete' } }).vars().n).toBe(0)
 	})
 
 	it('topes: 128 variables y 1024 acciones por tick', () => {

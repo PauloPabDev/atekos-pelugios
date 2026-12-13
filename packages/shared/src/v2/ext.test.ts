@@ -371,25 +371,26 @@ describe('ejemplos 2.1', () => {
 			e.button(0, 'up')
 		}
 		e.advance(50)
-		expect(e.vars()).toMatchObject({ estado: 0, y: 150 })
+		expect(e.vars()).toMatchObject({ estado: 0, y: 70 })
 		press()
 		// piloto automático: salta cuando cae por debajo del centro del hueco del siguiente tubo
 		for (let i = 0; i < 400 && (e.vars().puntos as number) < 3; i++) {
 			const { tx, th } = e.lists()
-			const next = [0, 1, 2].filter((p) => tx![p]! + 26 >= 40).sort((a, b) => tx![a]! - tx![b]!)[0]!
-			if ((e.vars().y as number) > th![next]! + 55 && (e.vars().vy as number) > 0) press()
+			const next = [0, 1, 2].filter((p) => tx![p]! + 30 >= 40).sort((a, b) => tx![a]! - tx![b]!)[0]!
+			if ((e.vars().y as number) > th![next]! + 40 && (e.vars().vy as number) > 0) press()
 			e.advance(50)
 		}
 		expect(e.vars()).toMatchObject({ estado: 1, puntos: 3, record: 3 })
 		for (let i = 0; i < 100; i++) e.advance(50) // sin tocar, se cae
 		expect(e.vars().estado).toBe(2)
 		expect(e.persisted()).toEqual({ record: 3 })
+		expect(e.takeSends()).toEqual([{ name: 'record', data: { puntos: 3, record: 3 } }])
 		press()
-		expect(e.vars()).toMatchObject({ estado: 0, puntos: 0, record: 3, y: 150 })
-		expect(e.lists().tx).toEqual([200, 290, 380])
+		expect(e.vars()).toMatchObject({ estado: 0, puntos: 0, record: 3, y: 70 })
+		expect(e.lists().tx).toEqual([180, 310, 440])
 		expect(e.errors).toBe(0)
 		e.render()
-		expect(renderPreview(t, { t: 100 }).w).toBe(172)
+		expect(renderPreview(t, { t: 100 }).w).toBe(320)
 	})
 
 	it('capas: cada pulsación deja ver la anterior y la larga deshace', () => {

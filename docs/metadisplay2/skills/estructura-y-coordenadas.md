@@ -2,7 +2,7 @@
 
 ## El lienzo
 
-172×320 en vertical; con `screen.rot` 90 o 270 es 320×172. El origen (0,0) está arriba a la izquierda, x crece a la derecha e y hacia abajo. Las coordenadas son enteras y lo que sobra se recorta. `$w` y `$h` valen el ancho y el alto actuales: úsalos para centrar (`"x": "=$w/2"`).
+La placa va en una base, **en horizontal**: diseña con `"screen": { "rot": 90 }` (320×172) salvo que el usuario pida otra cosa. Sin `rot` es 172×320 en vertical; 270 es el otro horizontal. El origen (0,0) está arriba a la izquierda, x crece a la derecha e y hacia abajo. Las coordenadas son enteras y lo que sobra se recorta. `$w` y `$h` valen el ancho y el alto actuales: úsalos para centrar (`"x": "=$w/2"`).
 
 ## Las partes
 
@@ -11,7 +11,7 @@
 | `id` | obligatorio: minúsculas, números, `-` y `_` |
 | `screen` | `{ rot?, bg?, fps? }` (fps 1–30) |
 | `vars` | valores iniciales; toda variable que uses va aquí |
-| `persist` | variables que sobreviven a un reinicio (≤16) |
+| `persist` | variables que la placa guarda (≤16): sobreviven a reinicios y a cambiar de plantilla (firmware 2.3). No las mandes desde el servidor salvo para cambiarlas a propósito: lo que mandes pisa lo guardado |
 | `layers` | obligatorio: capas de abajo arriba, cada una con `items` |
 | `timelines`, `rules` | animaciones y reacciones |
 | `lists`, `defs`, `functions` | 2.1 (skill «logica») |
@@ -44,9 +44,9 @@ Una propiedad numérica, de color o booleana puede ser `"=expresión"`. En `text
 Fuentes: `sans` (por defecto), `mono` y `pixel`. `w` recorta el texto; `wrap` + `lines` lo parte; `scroll` lo desplaza (px/s).
 
 ```json plantilla
-{ "id": "aviso-largo", "vars": { "aviso": "Un mensaje largo que se reparte en varias líneas" },
+{ "id": "aviso-largo", "screen": { "rot": 90 }, "vars": { "aviso": "Un mensaje largo que se reparte en varias líneas" },
   "layers": [ { "id": "base", "items": [
-    { "type": "text", "x": 10, "y": 20, "w": 152, "wrap": true, "lines": 5, "gap": 2, "text": "{aviso}", "size": 24 },
-    { "type": "text", "x": 10, "y": 280, "w": 152, "scroll": 40, "text": "desplazamiento: {aviso}", "size": 16, "color": "#94A3B8" }
+    { "type": "text", "x": 10, "y": 14, "w": 300, "wrap": true, "lines": 4, "gap": 2, "text": "{aviso}", "size": 24 },
+    { "type": "text", "x": 10, "y": 146, "w": 300, "scroll": 40, "text": "desplazamiento: {aviso}", "size": 16, "color": "#94A3B8" }
   ] } ] }
 ```

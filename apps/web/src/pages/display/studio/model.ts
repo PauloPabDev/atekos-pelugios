@@ -20,7 +20,7 @@ type Assets = Record<string, AssetInput>
 
 export const BLANK: TemplateV2 = {
 	id: 'nueva-plantilla',
-	screen: { rot: 0, bg: '#000000' },
+	screen: { rot: 90, bg: '#000000' },
 	vars: {},
 	layers: [{ id: 'capa1', items: [] }],
 }

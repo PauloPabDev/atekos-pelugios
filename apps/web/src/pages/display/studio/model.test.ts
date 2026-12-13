@@ -54,7 +54,7 @@ test('mover deja quietos los ejes que son expresiones', () => {
 	})
 	expect(translate({ type: 'line', x1: 0, y1: 0, x2: 4, y2: 4 }, 1, 1).el).toMatchObject({ x1: 1, y1: 1, x2: 5, y2: 5 })
 	expect(translate({ type: 'pixels', pts: [[1, 1]] }, 1, 0).el.pts).toEqual([[2, 1]])
-	expect(layerOffset(flappy as unknown as TemplateV2, 'pajaro')).toEqual([40, 150])
+	expect(layerOffset(flappy as unknown as TemplateV2, 'pajaro')).toEqual([40, 70])
 })
 
 test('el lápiz crea un sprite, lo agranda hacia cualquier lado y el borrador lo vacía', () => {

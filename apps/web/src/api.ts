@@ -187,6 +187,8 @@ export type DisplayDetailV2 = Display & {
 		| (Pick<ValidateOptions, 'caps' | 'limits' | 'display'> & {
 				fw?: string
 				fps?: number
+				// firmware 2.3: bytes libres al mandar el hello o el info
+				mem?: { heap: number; block: number; fs: number; arena: number; state: number }
 				problems?: { code: string; message: string }[]
 		  })
 		| null

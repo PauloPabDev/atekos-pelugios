@@ -23,7 +23,7 @@ test('el formulario sale de ui.inputs o, si no hay, de las variables y listas', 
 		),
 	).toEqual({ value: [1, 2, 3] })
 	expect(currentValue(game, { vel: 6 }, 'vel')).toBe(6)
-	expect(currentValue(game, {}, 'th')).toEqual([80, 120, 60])
+	expect(currentValue(game, {}, 'th')).toEqual([45, 70, 30])
 })
 
 test('deduce lo que la pantalla recibe y manda', () => {

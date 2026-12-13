@@ -264,7 +264,7 @@ export function makeV2Connection(o: {
 		if (!sameDevice(m.deviceId)) return ws.close(1008, 'deviceId no coincide')
 		// antes de la generación: un bucle de reconexión no echa a la conexión que ya está sincronizada
 		if (!(await hit(c.redis, 'mdp2-hello', d.id, 60, HELLOS_PER_MIN))) return ws.close(1013, 'demasiadas reconexiones')
-		const { fw, display, caps, limits, board, have } = m
+		const { fw, display, caps, limits, board, mem, have } = m
 		boot = m.boot
 		info = {
 			protocol: 2,
@@ -274,6 +274,7 @@ export function makeV2Connection(o: {
 			caps,
 			limits,
 			...(board !== undefined && { board }),
+			...(mem && { mem }),
 			receivedAt: new Date().toISOString(),
 		}
 		link = { info, tpl: have.tpl, assets: { ...have.assets }, send, request }

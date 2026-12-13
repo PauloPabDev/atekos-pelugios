@@ -22,13 +22,13 @@ Todo esto es 2.1: la placa necesita firmware 2.1 (si no, `unsupported_by_device`
 `rand(a,b)` da un entero entre `a` y `b` incluidos; `{ "seed": 7 }` hace la secuencia repetible; `noise(x)` es fijo para cada x (no cambia entre fotogramas: ideal para estrellas o terreno).
 
 ```json plantilla
-{ "id": "barras", "vars": { "n": 6, "i": 0, "v": 0, "max": 0 },
+{ "id": "barras", "screen": { "rot": 90 }, "vars": { "n": 6, "i": 0, "v": 0, "max": 0 },
   "lists": { "alto": { "size": 6, "fill": 10 } },
   "defs": { "ancho": "floor($w/n)" },
   "functions": {
     "sortear": [
       { "set": { "max": 0 } },
-      { "for": "i", "from": 0, "to": "=n-1", "do": [ { "call": "una", "args": { "v": "=rand(20,200)" } } ] }
+      { "for": "i", "from": 0, "to": "=n-1", "do": [ { "call": "una", "args": { "v": "=rand(20,130)" } } ] }
     ],
     "una": [
       { "put": "alto", "i": "=i", "v": "=v" },
@@ -37,8 +37,8 @@ Todo esto es 2.1: la placa necesita firmware 2.1 (si no, `unsupported_by_device`
   },
   "layers": [
     { "id": "barras", "items": [
-      { "type": "rect", "repeat": 6, "x": "=$i*ancho+2", "y": "=280-at('alto',$i)", "w": "=ancho-4", "h": "=at('alto',$i)", "fill": "=at('alto',$i)==max?'#FFD93D':'#66F3BF'" },
-      { "type": "circle", "repeat": 20, "x": "=noise($i)*$w", "y": "=noise($i,1)*60", "r": 1, "fill": "#FFFFFF" }
+      { "type": "rect", "repeat": 6, "x": "=$i*ancho+2", "y": "=160-at('alto',$i)", "w": "=ancho-4", "h": "=at('alto',$i)", "fill": "=at('alto',$i)==max?'#FFD93D':'#66F3BF'" },
+      { "type": "circle", "repeat": 20, "x": "=noise($i)*$w", "y": "=noise($i,1)*30", "r": 1, "fill": "#FFFFFF" }
     ] }
   ],
   "rules": [
@@ -48,7 +48,7 @@ Todo esto es 2.1: la placa necesita firmware 2.1 (si no, `unsupported_by_device`
 ```
 
 ```json vars
-{ "alto": [30, 60, 90, 120, 150, 180], "max": 180 }
+{ "alto": [20, 40, 60, 80, 100, 120], "max": 120 }
 ```
 
 Límites: 32 acciones por lista, 512 escritas y 1024 ejecutadas por tick (cada vuelta de `for` cuenta).
