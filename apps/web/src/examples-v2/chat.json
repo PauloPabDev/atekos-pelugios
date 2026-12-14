@@ -1,0 +1,141 @@
+{
+	"id": "chat",
+	"screen": {
+		"rot": 90,
+		"bg": "#08131C",
+		"fps": 15
+	},
+	"vars": {
+		"chat1": "",
+		"chat2": "",
+		"chat3": "Invita a alguien a una sala",
+		"chat4": "y escribe el primer mensaje",
+		"nuevo": false
+	},
+	"layers": [
+		{
+			"id": "cabecera",
+			"items": [
+				{
+					"type": "rect",
+					"x": 0,
+					"y": 0,
+					"w": 320,
+					"h": 22,
+					"fill": "#14324A"
+				},
+				{
+					"type": "text",
+					"x": 10,
+					"y": 4,
+					"text": "CHAT",
+					"font": "sans",
+					"size": 14,
+					"color": "#7FD1FF"
+				},
+				{
+					"type": "text",
+					"x": 262,
+					"y": 4,
+					"text": "{pad($hh,2,'0')}:{pad($mm,2,'0')}",
+					"font": "mono",
+					"size": 14,
+					"color": "#7FD1FF"
+				}
+			]
+		},
+		{
+			"id": "mensajes",
+			"items": [
+				{
+					"type": "text",
+					"x": 10,
+					"y": 26,
+					"w": 300,
+					"wrap": true,
+					"lines": 2,
+					"text": "{chat1}",
+					"font": "sans",
+					"size": 14,
+					"color": "#9FB4C4"
+				},
+				{
+					"type": "text",
+					"x": 10,
+					"y": 62,
+					"w": 300,
+					"wrap": true,
+					"lines": 2,
+					"text": "{chat2}",
+					"font": "sans",
+					"size": 14,
+					"color": "#9FB4C4"
+				},
+				{
+					"type": "text",
+					"x": 10,
+					"y": 98,
+					"w": 300,
+					"wrap": true,
+					"lines": 2,
+					"text": "{chat3}",
+					"font": "sans",
+					"size": 14,
+					"color": "#9FB4C4"
+				},
+				{
+					"type": "text",
+					"x": 10,
+					"y": 134,
+					"w": 300,
+					"wrap": true,
+					"lines": 2,
+					"text": "{chat4}",
+					"font": "sans",
+					"size": 14,
+					"color": "#FFFFFF"
+				}
+			]
+		},
+		{
+			"id": "aviso",
+			"z": 5,
+			"show": "=nuevo",
+			"items": [
+				{
+					"type": "rect",
+					"x": 1,
+					"y": 1,
+					"w": 318,
+					"h": 170,
+					"color": "#7FD1FF",
+					"lw": 2
+				}
+			]
+		}
+	],
+	"rules": [
+		{
+			"on": "event",
+			"name": "mensaje",
+			"do": [
+				{
+					"set": {
+						"nuevo": true
+					}
+				},
+				{
+					"after": 2000,
+					"id": "aviso",
+					"do": [
+						{
+							"set": {
+								"nuevo": false
+							}
+						}
+					]
+				}
+			]
+		}
+	]
+}

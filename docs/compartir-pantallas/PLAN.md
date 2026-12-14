@@ -1,6 +1,18 @@
 # Pantallas compartidas — plan
 
-Estado: **plan, sin implementar**. Falta validar las [decisiones](#decisiones-pendientes).
+Estado: **implementado** (fases 1 a 4). Sin probar todavía con dos placas reales.
+
+Dónde está: `apps/api/src/modules/sharing/`, `apps/web/src/pages/sharing/`, plantilla `examples-v2/chat.json`.
+
+Cambios respecto al plan:
+
+- En lugar de `findShared` en los casos de uso hay un solo servicio (`sharing.ts`) con rutas propias `/shared/…`,
+  que comprueba el permiso y actúa en nombre del dueño. Las rutas del dueño no se tocaron.
+- No hay `accepted_at`: la aceptación queda en la actividad.
+- La actividad anota lo que el dueño hace por la web y la API, **no lo que hace por MCP**.
+- Se puede bloquear; **reportar a una persona** no está hecho.
+- `$visita` (opcional) no está hecho: la plantilla de chat muestra el autor en cada línea.
+- Del chat: 4 líneas en `chat1`…`chat4` (200 bytes cada una) y el evento `mensaje`; 10 salas propias como máximo.
 
 ## Objetivo
 
@@ -89,9 +101,8 @@ placa (animaciones, récords) puede diferir; el estado real se pide a la placa c
 - Acoso por invitaciones o mensajes: límites, bloquear y reportar.
 - Dos personas cambiando variables a la vez: gana la última; el registro muestra quién.
 
-## Decisiones pendientes
+## Decisiones (validadas)
 
-1. ¿Un invitado con `plantillas` puede **guardar** plantillas nuevas en tu pantalla, o solo elegir entre las tuyas y
-   enviar de su biblioteca? (El plan asume que puede enviar de su biblioteca.)
-2. ¿Máximo de invitados por pantalla? Propongo 5.
-3. ¿Los mensajes de una sala se guardan? ¿Cuánto tiempo? Propongo 30 días.
+1. Un invitado con `plantillas` elige entre las de la pantalla y envía de su biblioteca, sin pisar las del dueño.
+2. Máximo 5 invitados por pantalla.
+3. Los mensajes de sala y la actividad se guardan 30 días.

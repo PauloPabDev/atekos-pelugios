@@ -19,7 +19,7 @@ import { sql } from 'drizzle-orm'
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { DisplayInfo, DisplayTemplate, ScheduleAction, ScheduleResult, ScheduleWhen } from '@atekos/shared'
 import type { TemplateV2, Vars } from '@atekos/shared/v2'
-import type { LibraryAsset } from '@atekos/shared'
+import type { LibraryAsset, Permission } from '@atekos/shared'
 import type { Constants, Mdp2Info } from '../modules/displays/domain/ports'
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
@@ -73,6 +73,7 @@ export const displays = pgTable('displays', {
 	constants: jsonb('constants').$type<Constants>().notNull().default({}), // MDP2: propias de la pantalla (§18.8)
 	info: jsonb('info').$type<DisplayInfo | Mdp2Info>(), // la última ficha de la placa (hello o device.info)
 	lastSeenAt: timestamp('last_seen_at', { withTimezone: true }), // último contacto de la placa
+	sharingPaused: boolean('sharing_paused').notNull().default(false), // los invitados no entran
 	createdAt: createdAt(),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
@@ -318,3 +319,77 @@ export const collections = pgTable('collections', {
 	publicationIds: uuid('publication_ids').array().notNull(),
 	createdAt: createdAt(),
 })
+
+// Pantallas compartidas (docs/compartir-pantallas/). El dueño no está en display_members: es displays.owner_id.
+export const memberStatus = pgEnum('member_status', ['invited', 'active'])
+const displayRef = () =>
+	uuid('display_id')
+		.notNull()
+		.references(() => displays.id, { onDelete: 'cascade' })
+
+export const displayMembers = pgTable(
+	'display_members',
+	{
+		displayId: displayRef(),
+		userId: userRef('user_id'),
+		status: memberStatus('status').notNull().default('invited'),
+		permissions: text('permissions').array().$type<Permission[]>().notNull().default([]),
+		link: boolean('link').notNull().default(false), // pide corresponder con una pantalla del invitado
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.displayId, t.userId] }), index('display_members_user').on(t.userId)],
+)
+
+export const userBlocks = pgTable(
+	'user_blocks',
+	{ userId: userRef('user_id'), blockedId: userRef('blocked_id') },
+	(t) => [primaryKey({ columns: [t.userId, t.blockedId] })],
+)
+
+export const displayActivity = pgTable(
+	'display_activity',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		displayId: displayRef(),
+		userId: userRef('user_id'),
+		action: text('action').notNull(),
+		detail: text('detail').notNull().default(''),
+		createdAt: createdAt(),
+	},
+	(t) => [index('display_activity_display').on(t.displayId, t.createdAt)],
+)
+
+export const rooms = pgTable('rooms', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	ownerId: userRef('owner_id'),
+	name: text('name').notNull(),
+	createdAt: createdAt(),
+})
+
+const roomRef = () =>
+	uuid('room_id')
+		.notNull()
+		.references(() => rooms.id, { onDelete: 'cascade' })
+
+export const roomMembers = pgTable(
+	'room_members',
+	{
+		roomId: roomRef(),
+		userId: userRef('user_id'),
+		displayId: uuid('display_id').references(() => displays.id, { onDelete: 'set null' }),
+		status: memberStatus('status').notNull().default('invited'),
+	},
+	(t) => [primaryKey({ columns: [t.roomId, t.userId] })],
+)
+
+export const roomMessages = pgTable(
+	'room_messages',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		roomId: roomRef(),
+		userId: userRef('user_id'),
+		body: text('body').notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [index('room_messages_room').on(t.roomId, t.createdAt)],
+)

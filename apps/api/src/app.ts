@@ -14,6 +14,7 @@ import { telemetryRoutes } from './modules/telemetry/infrastructure/http-routes'
 import { displayRoutes } from './modules/displays/infrastructure/http-routes'
 import { scheduleRoutes } from './modules/schedules/infrastructure/http-routes'
 import { communityRoutes } from './modules/community/http-routes'
+import { sharingRoutes } from './modules/sharing/http-routes'
 import { oauthConsentRoutes, oauthServerRoutes } from './modules/oauth/infrastructure/http-routes'
 import { MCP_PATH } from './modules/oauth/application/provider'
 import { mcpRoutes } from './mcp/http-routes'
@@ -104,6 +105,7 @@ export function buildApp(c: Container) {
 	api.use(deviceRoutes(c))
 	api.use(telemetryRoutes(c))
 	api.use(scheduleRoutes(c))
+	api.use(sharingRoutes(c)) // antes: anota en la actividad lo que el dueño cambia en una pantalla compartida
 	api.use('/displays', displayRoutes(c))
 	api.use(communityRoutes(c))
 	if (c.oauth) api.use('/oauth', oauthConsentRoutes(c.oauth.consent))

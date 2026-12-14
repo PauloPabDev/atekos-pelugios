@@ -8,6 +8,7 @@ import { Status } from '../../../components/Status'
 import { Loading } from '../../../components/ui'
 import bici from '../../../examples-v2/bici.json'
 import cartel from '../../../examples-v2/cartel.json'
+import chat from '../../../examples-v2/chat.json'
 import mascota from '../../../examples-v2/mascota.json'
 import orbita from '../../../examples-v2/orbita.json'
 import pomodoro from '../../../examples-v2/pomodoro.json'
@@ -36,6 +37,7 @@ export const EXAMPLES: Record<string, unknown> = {
 	tablero,
 	orbita,
 	mascota,
+	chat,
 }
 const HISTORY = 100
 

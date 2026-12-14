@@ -767,3 +767,4 @@ export * from './render'
 export * from './schedule'
 
 export * from './community'
+export * from './sharing'

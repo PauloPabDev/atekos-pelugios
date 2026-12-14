@@ -30,6 +30,8 @@ import { useMeQuery } from './pages/community/common'
 import { Gallery, PublicationPage } from './pages/community/Gallery'
 import { Library, LibraryItemPage } from './pages/community/Library'
 import { PlazaPage } from './pages/community/Plaza'
+import { RoomPage, Rooms } from './pages/sharing/Rooms'
+import { SharedPage, SharedWithMe } from './pages/sharing/Shared'
 import { PublicDevice } from './pages/PublicDevice'
 
 export function App() {
@@ -72,10 +74,14 @@ export function App() {
 					<Route path="actividad" element={<DisplayActivity />} />
 					<Route path="ajustes" element={<DisplaySettings />} />
 					{/* Solo de MetaDisplay 2 (las pinta DisplayLayout); en una 1.x vuelven al índice */}
-					{['control', 'historial', 'ayuda'].map((path) => (
+					{['control', 'historial', 'ayuda', 'personas'].map((path) => (
 						<Route key={path} path={path} element={<Navigate to=".." relative="path" replace />} />
 					))}
 				</Route>
+				<Route path="/compartidas" element={<SharedWithMe />} />
+				<Route path="/compartidas/:id" element={<SharedPage />} />
+				<Route path="/salas" element={<Rooms />} />
+				<Route path="/salas/:id" element={<RoomPage />} />
 				<Route path="/plantillas" element={<Library />} />
 				<Route path="/plantillas/:itemId" element={<LibraryItemPage />} />
 				<Route path="/plaza" element={<PlazaPage />} />
@@ -145,6 +151,7 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 									`flex h-12 flex-col max-lg:data-desktop:hidden items-center justify-center gap-0.5 rounded-md text-[11px] font-medium transition-colors lg:h-9 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:text-sm ${
 										isActive ||
 										(to === '/' && pathname.startsWith('/devices/')) ||
+										(to === '/displays' && /^\/(compartidas|salas)/.test(pathname)) ||
 										(to === '/plantillas' && /^\/(galeria|plaza)/.test(pathname))
 											? 'text-fg lg:bg-subtle'
 											: 'text-fg-subtle hover:text-fg lg:text-fg-muted lg:hover:bg-subtle'

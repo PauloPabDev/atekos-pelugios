@@ -69,7 +69,9 @@ export function communityRoutes(c: Container) {
 	r.post('/library/:id/apply', async (req, res) => {
 		const actor = requireUser(req.actor)
 		const { deviceId, activate } = LibraryApplyInput.parse(req.body)
-		res.json(await k.library.apply(actor, lib(req.params.id), deviceId, activate))
+		const sent = await k.library.apply(actor, lib(req.params.id), deviceId, activate)
+		await c.sharing.logOwner(actor.userId, sent.deviceId, 'cambió la plantilla', sent.templateId)
+		res.json(sent)
 	})
 
 	// ---------- Galería: leer es público ----------

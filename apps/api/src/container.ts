@@ -92,6 +92,8 @@ import { CreateSchedule, DeleteSchedule, ListSchedules, PatchSchedule } from './
 import { makeGallery } from './modules/community/gallery'
 import { makeLibrary } from './modules/community/library'
 import { makePlaza } from './modules/community/plaza'
+import { makeRooms } from './modules/sharing/rooms'
+import { makeSharing } from './modules/sharing/sharing'
 import { RunDueSchedules } from './modules/schedules/application/run-due-schedules'
 import { makePgScheduleRepository } from './modules/schedules/infrastructure/pg-schedule-repository'
 import { makeOAuthProvider } from './modules/oauth/application/provider'
@@ -168,6 +170,17 @@ export async function createContainer(env: Env, logger: Logger) {
 	const sd = { repo: makePgScheduleRepository(db), devices: deviceRepo, displays: dd.repo }
 
 	const library = makeLibrary({ db, ...d2 })
+
+	// Compartir: los invitados actúan por estos mismos casos de uso, en nombre del dueño y tras comprobar su permiso
+	const sharing = makeSharing({
+		db,
+		...d2,
+		library,
+		patch: new PatchDisplay(dd),
+		setVars,
+		sendEvent: new SendEvent(d2),
+	})
+	const rooms = makeRooms({ db, repo: dd.repo, setVars, sendEvent: new SendEvent(d2), logger })
 
 	return {
 		env,
@@ -269,6 +282,8 @@ export async function createContainer(env: Env, logger: Logger) {
 			ingest: new IngestTelemetry({ get: getDevice, repo: telemetryRepo }),
 			query: new QueryTelemetry({ get: getDevice, repo: telemetryRepo }),
 		},
+		sharing,
+		rooms,
 		community: { library, gallery: makeGallery({ db, library, env }), plaza: makePlaza({ db }) },
 		close: async () => {
 			await Promise.allSettled([pool.end(), mongoClient.close(), redis.close(), sub.close()])

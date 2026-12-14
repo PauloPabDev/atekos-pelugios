@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon'
 import { Problems } from '../components/Problems'
 import { EmptyState, IconTile, Loading, PageHeader } from '../components/ui'
 import { ago, fullDate } from '../labels'
+import { ScreenTabs } from './sharing/common'
 
 export function Online({ online }: { online: boolean }) {
 	return (
@@ -47,6 +48,7 @@ export function Displays() {
 
 	return (
 		<>
+			<ScreenTabs />
 			<PageHeader
 				title="Mis pantallas"
 				description={count > 0 && `${online} de ${count} en línea`}

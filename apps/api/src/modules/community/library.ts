@@ -150,8 +150,15 @@ export function makeLibrary({ db, repo, assets, outbox }: Deps) {
 		},
 
 		// Copia la plantilla y sus imágenes a la pantalla sin pisar nada: lo que esté ocupado por otra cosa se renombra.
-		async apply(actor: Actor & { kind: 'user' }, id: string, deviceId: string, activate: boolean) {
-			const item = await own(actor.userId, id)
+		// `itemOwner`: un invitado envía de SU biblioteca a la pantalla de `actor` (su dueño)
+		async apply(
+			actor: Actor & { kind: 'user' },
+			id: string,
+			deviceId: string,
+			activate: boolean,
+			itemOwner: string = actor.userId,
+		) {
+			const item = await own(itemOwner, id)
 			const hardwareId = DisplayHardwareId.safeParse(deviceId)
 			if (!hardwareId.success) throw NotFound('Pantalla')
 			const d = await findV2(repo, actor, hardwareId.data)

@@ -8,6 +8,7 @@ import { SectionTabs } from '../../components/SectionTabs'
 import { Loading } from '../../components/ui'
 import { hasDraft } from '../../hooks/useDraft'
 import { useTitle } from '../../hooks/useTitle'
+import { People, SharedBadge } from '../sharing/People'
 import { lastSeen, Online } from '../Displays'
 import { ControlV2 } from './studio/Control'
 import { EditorPage } from './studio/Editor'
@@ -35,6 +36,7 @@ const TABS_V2 = [
 	['historial', 'Historial'],
 	['datos', 'Datos'],
 	['programas', 'Programas'],
+	['personas', 'Personas'],
 	['actividad', 'Actividad'],
 	['ajustes', 'Ajustes'],
 	['ayuda', 'Ayuda'],
@@ -47,6 +49,7 @@ const V2 = {
 	datos: DataV2,
 	actividad: ActivityV2,
 	ayuda: HelpV2,
+	personas: People,
 }
 
 export function DisplayLayout() {
@@ -102,6 +105,7 @@ export function DisplayLayout() {
 								1.x<span className="max-sm:sr-only">&nbsp;(histórico)</span>
 							</span>
 						)}
+						{v2 && <SharedBadge deviceId={deviceId} />}
 						<Online online={d.online} />
 					</>
 				}

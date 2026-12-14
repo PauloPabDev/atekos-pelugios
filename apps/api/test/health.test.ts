@@ -21,7 +21,9 @@ it('al arrancar migra PG y crea las colecciones time-series de Mongo', async () 
 		'challenges',
 		'collections',
 		'devices',
+		'display_activity',
 		'display_assets',
+		'display_members',
 		'display_templates',
 		'display_webhooks',
 		'displays',
@@ -34,7 +36,11 @@ it('al arrancar migra PG y crea las colecciones time-series de Mongo', async () 
 		'publication_likes',
 		'publication_reports',
 		'publications',
+		'room_members',
+		'room_messages',
+		'rooms',
 		'schedules',
+		'user_blocks',
 		'users',
 	])
 	const cols = await s.c.mongo.listCollections({ type: 'timeseries' }, { nameOnly: true }).toArray()

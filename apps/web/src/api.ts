@@ -32,6 +32,13 @@ import type {
 	PatchScheduleInput,
 	RegisterInput,
 	Schedule,
+	Members,
+	Permission,
+	Room,
+	RoomDetail,
+	SharedAssets,
+	SharedList,
+	SharedView,
 	TelemetryReading,
 	User,
 } from '@atekos/shared'
@@ -310,3 +317,41 @@ export const createCollection = (input: { title: string; description: string; pu
 export const deleteCollection = (id: string) => request<unknown>('DELETE', `/plaza/collections/${id}`)
 export const follow = (authorId: string, on: boolean) =>
 	request<unknown>(on ? 'PUT' : 'DELETE', `/plaza/follow/${authorId}`)
+
+// ---------- Pantallas compartidas ----------
+const members = (deviceId: string) => `${disp(deviceId)}/members`
+const shared = (id: string) => `/shared/${encodeURIComponent(id)}`
+const room = (id: string) => `/rooms/${encodeURIComponent(id)}`
+
+export const getMembers = (deviceId: string) => request<Members>('GET', members(deviceId))
+export const inviteMember = (deviceId: string, input: { username: string; permissions: Permission[]; link: boolean }) =>
+	request<void>('POST', members(deviceId), input)
+export const setMemberPermissions = (deviceId: string, userId: string, permissions: Permission[]) =>
+	request<void>('PATCH', `${members(deviceId)}/${userId}`, { permissions })
+export const removeMember = (deviceId: string, userId: string) =>
+	request<void>('DELETE', `${members(deviceId)}/${userId}`)
+export const pauseSharing = (deviceId: string, paused: boolean) =>
+	request<void>('PATCH', `${disp(deviceId)}/sharing`, { paused })
+
+export const listShared = () => request<SharedList>('GET', '/shared')
+export const getShared = (id: string) => request<SharedView>('GET', shared(id))
+export const getSharedAssets = (id: string) => request<SharedAssets>('GET', `${shared(id)}/assets`)
+export const acceptShared = (id: string, link?: { deviceId: string; permissions: Permission[] }) =>
+	request<void>('POST', `${shared(id)}/accept`, { link })
+export const leaveShared = (id: string) => request<void>('DELETE', shared(id))
+export const sharedEvent = (id: string, name: string) => request<void>('POST', `${shared(id)}/events`, { name })
+export const sharedVars = (id: string, vars: Record<string, Scalar>) =>
+	request<void>('PATCH', `${shared(id)}/vars`, vars)
+export const sharedTemplate = (id: string, body: { templateId: string } | { libraryId: string }) =>
+	request<void>('PUT', `${shared(id)}/template`, body)
+export const blockUser = (username: string) => request<void>('POST', '/blocks', { username })
+export const unblockUser = (userId: string) => request<void>('DELETE', `/blocks/${userId}`)
+
+export const listRooms = () => request<Room[]>('GET', '/rooms')
+export const createRoom = (name: string) => request<{ id: string }>('POST', '/rooms', { name })
+export const getRoom = (id: string) => request<RoomDetail>('GET', room(id))
+export const inviteToRoom = (id: string, username: string) => request<void>('POST', `${room(id)}/members`, { username })
+export const joinRoom = (id: string, deviceId?: string) => request<void>('PUT', `${room(id)}/me`, { deviceId })
+export const leaveRoom = (id: string) => request<void>('DELETE', `${room(id)}/me`)
+export const removeFromRoom = (id: string, userId: string) => request<void>('DELETE', `${room(id)}/members/${userId}`)
+export const postRoom = (id: string, text: string) => request<void>('POST', `${room(id)}/messages`, { text })
