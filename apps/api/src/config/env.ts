@@ -19,6 +19,19 @@ const Env = z.object({
 			.transform((u) => u.replace(/\/+$/, ''))
 			.optional(),
 	),
+	// Ids de usuario (de /auth/me), separados por comas: moderan la galería y ven la Plaza.
+	ADMIN_USER_IDS: z
+		.string()
+		.default('')
+		.transform(
+			(s) =>
+				new Set(
+					s
+						.split(',')
+						.map((id) => id.trim().toLowerCase())
+						.filter(Boolean),
+				),
+		),
 	// Tope en bytes de una plantilla (cuerpo REST y mensaje a la pantalla, que viaja troceado en frag). '' = por defecto.
 	DISPLAY_MAX_TEMPLATE_BYTES: z.preprocess(
 		(v) => (v === '' ? undefined : v),

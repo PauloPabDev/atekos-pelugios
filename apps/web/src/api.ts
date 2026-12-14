@@ -9,6 +9,13 @@ import type {
 	Device,
 	DeviceEvent,
 	Display,
+	LibraryDetail,
+	LibraryItem,
+	Plaza,
+	Publication,
+	PublicationDetail,
+	PublishInput,
+	Review,
 	DisplayCommand,
 	DisplayDetail,
 	DisplayEvent,
@@ -257,3 +264,49 @@ export const createSchedule = (t: ScheduleTarget, input: CreateScheduleInput) =>
 	request<Schedule>('POST', schedulesOf(t), input)
 export const patchSchedule = (id: string, patch: PatchScheduleInput) => request<Schedule>('PATCH', sched(id), patch)
 export const deleteSchedule = (id: string) => request<unknown>('DELETE', sched(id))
+
+// ---------- Biblioteca, galería y Plaza (docs/comunidad/) ----------
+const lib = (id: string) => `/library/${encodeURIComponent(id)}`
+export const listLibrary = () => request<LibraryItem[]>('GET', '/library')
+export const getLibraryItem = (id: string) => request<LibraryDetail>('GET', lib(id))
+// `deviceId`: de qué pantalla copiar las imágenes que use
+export const addToLibrary = (input: { title?: string; template: unknown; deviceId?: string }) =>
+	request<LibraryDetail>('POST', '/library', input)
+export const patchLibraryItem = (id: string, input: { title?: string; template?: unknown }) =>
+	request<LibraryDetail>('PATCH', lib(id), input)
+export const deleteLibraryItem = (id: string) => request<unknown>('DELETE', lib(id))
+export const applyLibraryItem = (id: string, deviceId: string) =>
+	request<{ deviceId: string; templateId: string }>('POST', `${lib(id)}/apply`, { deviceId })
+
+const pub = (id: string) => `/community/${encodeURIComponent(id)}`
+export const listGallery = (q: { q?: string; tag?: string; sort?: string; mine?: string; offset?: number }) =>
+	request<Publication[]>('GET', `/community${qs(q)}`)
+export const getPublication = (id: string) => request<PublicationDetail>('GET', pub(id))
+export const publish = (input: PublishInput) => request<PublicationDetail>('POST', '/community', input)
+export const hidePublication = (id: string, hidden: boolean) => request<unknown>('PATCH', pub(id), { hidden })
+export const deletePublication = (id: string) => request<unknown>('DELETE', pub(id))
+export const installPublication = (id: string) => request<LibraryDetail>('POST', `${pub(id)}/install`)
+export const likePublication = (id: string, on: boolean) => request<unknown>(on ? 'PUT' : 'DELETE', `${pub(id)}/like`)
+export const addComment = (id: string, body: string) => request<unknown>('POST', `${pub(id)}/comments`, { body })
+export const deleteComment = (id: string, commentId: string) =>
+	request<unknown>('DELETE', `${pub(id)}/comments/${encodeURIComponent(commentId)}`)
+export const reportPublication = (id: string, reason: string) =>
+	request<unknown>('POST', `${pub(id)}/report`, { reason })
+
+export type Skill = { name: string; title: string; description: string }
+export const listSkills = () => request<Skill[]>('GET', '/skills')
+
+export const getPlaza = () => request<Plaza>('GET', '/plaza')
+export const getReview = () => request<Review>('GET', '/plaza/review')
+export const reviewPublication = (id: string, status: 'published' | 'hidden') =>
+	request<unknown>('POST', `/plaza/review/${encodeURIComponent(id)}`, { status })
+export const resolveReport = (id: string) =>
+	request<unknown>('POST', `/plaza/reports/${encodeURIComponent(id)}/resolve`)
+export const createChallenge = (input: { title: string; description: string; tag: string; endsAt: string }) =>
+	request<unknown>('POST', '/plaza/challenges', input)
+export const deleteChallenge = (id: string) => request<unknown>('DELETE', `/plaza/challenges/${id}`)
+export const createCollection = (input: { title: string; description: string; publicationIds: string[] }) =>
+	request<unknown>('POST', '/plaza/collections', input)
+export const deleteCollection = (id: string) => request<unknown>('DELETE', `/plaza/collections/${id}`)
+export const follow = (authorId: string, on: boolean) =>
+	request<unknown>(on ? 'PUT' : 'DELETE', `/plaza/follow/${authorId}`)

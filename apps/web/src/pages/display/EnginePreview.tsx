@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { createEngine, toRGBA, type Engine, type Rot, type ServerVars, type TemplateV2 } from '@atekos/shared/v2'
+import {
+	createEngine,
+	toRGBA,
+	type AssetInput,
+	type Engine,
+	type Rot,
+	type ServerVars,
+	type TemplateV2,
+} from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
 import { capabilities } from './studio/control'
@@ -36,6 +44,7 @@ export function EnginePreview({
 	template,
 	vars,
 	assets,
+	data,
 	rot,
 	zoom = 1,
 	controls = false,
@@ -45,6 +54,8 @@ export function EnginePreview({
 	template: TemplateV2
 	vars: ServerVars
 	assets: api.AssetMeta[]
+	/** Píxeles ya cargados (biblioteca y galería: sin pantalla de la que bajarlos) */
+	data?: Record<string, AssetInput> | undefined
 	rot?: Rot | undefined
 	zoom?: number
 	controls?: boolean
@@ -56,7 +67,9 @@ export function EnginePreview({
 	const [held, setHeld] = useState<number>()
 	const [testVars, setTestVars] = useState('')
 	const [problem, setProblem] = useState('')
-	const { loaded, error } = useAssetData(deviceId, assets)
+	const fetched = useAssetData(deviceId, assets)
+	const loaded = data ?? fetched.loaded
+	const { error } = fetched
 
 	const paint = () => {
 		const e = engine.current

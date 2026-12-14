@@ -26,6 +26,10 @@ import { TemplateEditor } from './pages/display/TemplateEditor'
 import { Schedules } from './pages/Schedules'
 import { Connect } from './pages/Connect'
 import { Tokens } from './pages/Tokens'
+import { useMeQuery } from './pages/community/common'
+import { Gallery, PublicationPage } from './pages/community/Gallery'
+import { Library, LibraryItemPage } from './pages/community/Library'
+import { PlazaPage } from './pages/community/Plaza'
 import { PublicDevice } from './pages/PublicDevice'
 
 export function App() {
@@ -33,6 +37,11 @@ export function App() {
 		<Routes>
 			<Route path="/login" element={<Login />} />
 			<Route path="/register" element={<Register />} />
+			{/* La galería se ve sin cuenta, pero con sesión se puede participar */}
+			<Route element={<Visitor />}>
+				<Route path="/galeria" element={<Gallery />} />
+				<Route path="/galeria/:id" element={<PublicationPage />} />
+			</Route>
 			<Route element={<Open />}>
 				<Route path="/p/:id" element={<PublicDevice />} />
 				<Route path="/contrato" element={<Contract />} />
@@ -67,6 +76,9 @@ export function App() {
 						<Route key={path} path={path} element={<Navigate to=".." relative="path" replace />} />
 					))}
 				</Route>
+				<Route path="/plantillas" element={<Library />} />
+				<Route path="/plantillas/:itemId" element={<LibraryItemPage />} />
+				<Route path="/plaza" element={<PlazaPage />} />
 				<Route path="/programas" element={<Schedules />} />
 				<Route path="/conectar" element={<Connect />} />
 				<Route path="/tokens" element={<Tokens />} />
@@ -79,6 +91,7 @@ export function App() {
 const TABS: [to: string, label: string, icon: IconName][] = [
 	['/', 'Dispositivos', 'bulb'],
 	['/displays', 'Pantallas', 'screen'],
+	['/plantillas', 'Plantillas', 'cube'],
 	['/programas', 'Programas', 'clock'],
 	['/conectar', 'IA', 'bot'],
 	['/tokens', 'Tokens', 'key'],
@@ -99,9 +112,11 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 	const tabs = !!user && nav
 	const { pathname } = useLocation()
 	// El editor de plantillas es una tarea enfocada: en el móvil sin pestañas abajo, y su barra de guardar ocupa su sitio
-	const editor = !!useMatch('/displays/:deviceId/plantillas/:templateId')
+	const onDisplay = !!useMatch('/displays/:deviceId/plantillas/:templateId')
+	const onLibrary = !!useMatch('/plantillas/:itemId')
+	const editor = onDisplay
 	// El editor visual de capas necesita más ancho que el resto
-	const wide = !!useMatch('/displays/:deviceId/plantillas/*')
+	const wide = !!useMatch('/displays/:deviceId/plantillas/*') || onLibrary
 
 	return (
 		<div className={tabs ? 'min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]' : 'min-h-dvh'}>
@@ -121,12 +136,16 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 						{TABS.map(([to, label, icon]) => (
 							<NavLink
 								key={to}
+								// en el móvil no caben siete: el contrato es de consulta, queda en escritorio
+								data-desktop={to === '/contrato' || undefined}
 								to={to}
 								end={to === '/'}
 								// El detalle de un dispositivo cuelga de «/», que necesita end para no casar con todo
 								className={({ isActive }) =>
-									`flex h-12 flex-col items-center justify-center gap-0.5 rounded-md text-[11px] font-medium transition-colors lg:h-9 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:text-sm ${
-										isActive || (to === '/' && pathname.startsWith('/devices/'))
+									`flex h-12 flex-col max-lg:data-desktop:hidden items-center justify-center gap-0.5 rounded-md text-[11px] font-medium transition-colors lg:h-9 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:text-sm ${
+										isActive ||
+										(to === '/' && pathname.startsWith('/devices/')) ||
+										(to === '/plantillas' && /^\/(galeria|plaza)/.test(pathname))
 											? 'text-fg lg:bg-subtle'
 											: 'text-fg-subtle hover:text-fg lg:text-fg-muted lg:hover:bg-subtle'
 									}`
@@ -222,6 +241,18 @@ function Session() {
 // sin ella se ven con «Entrar», que va a / y de ahí al login solo si de verdad no hay sesión
 function Open() {
 	const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: false })
+	return <Shell user={me.data} />
+}
+
+function Visitor() {
+	const me = useMeQuery()
+	// un reintento tras el 401 no desmonta la página
+	if (me.isPending && !me.errorUpdateCount)
+		return (
+			<main className="grid min-h-dvh place-items-center">
+				<Loading />
+			</main>
+		)
 	return <Shell user={me.data} />
 }
 

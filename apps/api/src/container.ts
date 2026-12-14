@@ -89,6 +89,9 @@ import { QueryTelemetry } from './modules/telemetry/application/query-telemetry'
 import { makeMongoTelemetryRepository } from './modules/telemetry/infrastructure/mongo-telemetry-repository'
 import { OAuthConsent } from './modules/oauth/application/consent'
 import { CreateSchedule, DeleteSchedule, ListSchedules, PatchSchedule } from './modules/schedules/application/schedules'
+import { makeGallery } from './modules/community/gallery'
+import { makeLibrary } from './modules/community/library'
+import { makePlaza } from './modules/community/plaza'
 import { RunDueSchedules } from './modules/schedules/application/run-due-schedules'
 import { makePgScheduleRepository } from './modules/schedules/infrastructure/pg-schedule-repository'
 import { makeOAuthProvider } from './modules/oauth/application/provider'
@@ -163,6 +166,8 @@ export async function createContainer(env: Env, logger: Logger) {
 	const toggle = new ToggleState({ repo: deviceRepo, onChanged })
 	const sendCommand = new SendCommand(dd)
 	const sd = { repo: makePgScheduleRepository(db), devices: deviceRepo, displays: dd.repo }
+
+	const library = makeLibrary({ db, ...d2 })
 
 	return {
 		env,
@@ -264,6 +269,7 @@ export async function createContainer(env: Env, logger: Logger) {
 			ingest: new IngestTelemetry({ get: getDevice, repo: telemetryRepo }),
 			query: new QueryTelemetry({ get: getDevice, repo: telemetryRepo }),
 		},
+		community: { library, gallery: makeGallery({ db, library, env }), plaza: makePlaza({ db }) },
 		close: async () => {
 			await Promise.allSettled([pool.end(), mongoClient.close(), redis.close(), sub.close()])
 		},

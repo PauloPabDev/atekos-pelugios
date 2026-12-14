@@ -139,7 +139,12 @@ export const LoginInput = z.object({ email: Email, password: z.string().min(1).m
 export type LoginInput = z.infer<typeof LoginInput>
 
 // GET /auth/me
-export const User = z.object({ id: z.uuid(), email: z.string(), username: z.string() })
+export const User = z.object({
+	id: z.uuid(),
+	email: z.string(),
+	username: z.string(),
+	admin: z.boolean().optional(), // ADMIN_USER_IDS: ve la Plaza y modera la galería
+})
 export type User = z.infer<typeof User>
 
 // ---------- Tokens de API ----------
@@ -760,3 +765,5 @@ export type DisplayServerMessage = z.infer<typeof DisplayServerMessage>
 export * from './image'
 export * from './render'
 export * from './schedule'
+
+export * from './community'

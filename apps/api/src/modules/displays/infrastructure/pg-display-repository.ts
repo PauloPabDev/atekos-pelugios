@@ -188,13 +188,14 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 				version: displayTemplates.version,
 				rev: displayTemplates.rev,
 				enabled: displayTemplates.enabled,
+				libraryId: displayTemplates.libraryId,
 			})
 			.from(displayTemplates)
 			.where(eq(displayTemplates.displayId, displayId))
 			.orderBy(asc(displayTemplates.templateId))
-		return rows.map((r) => ({ template: r.body as TemplateV2, version: r.version, rev: r.rev!, enabled: r.enabled }))
+		return rows.map(({ body, rev, ...r }) => ({ ...r, template: body as TemplateV2, rev: rev! }))
 	},
-	saveTemplateV2(displayId, template, max, ifVersion, activate = ifVersion === undefined) {
+	saveTemplateV2(displayId, template, max, ifVersion, activate = ifVersion === undefined, libraryId) {
 		return db.transaction(async (tx) => {
 			await lockDisplay(tx, displayId)
 			if (ifVersion !== undefined) {
@@ -214,13 +215,14 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 			const rev = templateRev(stripUi(template)) // la de lo que recibe la pantalla, como en su `state`
 			await tx
 				.insert(displayTemplates)
-				.values({ displayId, templateId: template.id, version: 1, rev, body: template })
+				.values({ displayId, templateId: template.id, version: 1, rev, body: template, libraryId: libraryId ?? null })
 				.onConflictDoUpdate({
 					target: [displayTemplates.displayId, displayTemplates.templateId],
 					set: {
 						version: sql`${displayTemplates.version} + 1`,
 						rev,
 						body: template,
+						libraryId: libraryId ?? null,
 						updatedAt: now,
 						...(activate && { enabled: true }),
 					},

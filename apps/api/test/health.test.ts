@@ -18,13 +18,22 @@ it('al arrancar migra PG y crea las colecciones time-series de Mongo', async () 
 	)
 	expect(rows.map((r) => r.tablename)).toEqual([
 		'api_tokens',
+		'challenges',
+		'collections',
 		'devices',
 		'display_assets',
 		'display_templates',
 		'display_webhooks',
 		'displays',
+		'follows',
+		'library_templates',
 		'oauth_clients',
 		'oauth_grants',
+		'publication_comments',
+		'publication_installs',
+		'publication_likes',
+		'publication_reports',
+		'publications',
 		'schedules',
 		'users',
 	])

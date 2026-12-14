@@ -55,7 +55,13 @@ export type DisplayRecord = {
 	updatedAt: string
 }
 
-export type TemplateV2Record = { template: TemplateV2; version: number; rev: string; enabled: boolean }
+export type TemplateV2Record = {
+	template: TemplateV2
+	version: number
+	rev: string
+	enabled: boolean
+	libraryId?: string | null
+}
 
 export interface DisplayRepository {
 	/**
@@ -105,6 +111,7 @@ export interface DisplayRepository {
 		max: number,
 		ifVersion?: number,
 		activate?: boolean,
+		libraryId?: string,
 	): Promise<DisplayRecord>
 	/** 409 al desactivar la activa; 404 si no existe. */
 	setTemplateEnabled(displayId: string, templateId: string, enabled: boolean): Promise<void>

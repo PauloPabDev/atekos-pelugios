@@ -13,11 +13,13 @@ import {
 	primaryKey,
 	index,
 	check,
+	type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { DisplayInfo, DisplayTemplate, ScheduleAction, ScheduleResult, ScheduleWhen } from '@atekos/shared'
 import type { TemplateV2, Vars } from '@atekos/shared/v2'
+import type { LibraryAsset } from '@atekos/shared'
 import type { Constants, Mdp2Info } from '../modules/displays/domain/ports'
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
@@ -87,6 +89,8 @@ export const displayTemplates = pgTable(
 		body: jsonb('body').$type<DisplayTemplate | TemplateV2>().notNull(),
 		enabled: boolean('enabled').notNull().default(true), // desactivada: se guarda, pero no se puede enviar
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+		// MDP2: de qué plantilla de la biblioteca salió; se pierde al editarla en la pantalla
+		libraryId: uuid('library_id').references((): AnyPgColumn => libraryTemplates.id, { onDelete: 'set null' }),
 	},
 	(t) => [primaryKey({ columns: [t.displayId, t.templateId] })],
 )
@@ -203,3 +207,114 @@ export const schedules = pgTable(
 		index('schedules_display').on(t.displayId),
 	],
 )
+
+// Biblioteca y galería (docs/comunidad/). Una plantilla es del usuario, con su copia de las imágenes: no necesita pantalla.
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+const userRef = (name: string) =>
+	uuid(name)
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' })
+const publicationRef = () =>
+	uuid('publication_id')
+		.notNull()
+		.references(() => publications.id, { onDelete: 'cascade' })
+
+export const publicationStatus = pgEnum('publication_status', ['pending', 'published', 'hidden'])
+
+export const publications = pgTable(
+	'publications',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		ownerId: userRef('owner_id'),
+		title: text('title').notNull(),
+		description: text('description').notNull().default(''),
+		howto: text('howto').notNull().default(''),
+		tags: text('tags').array().notNull().default([]),
+		githubUrl: text('github_url'),
+		skill: text('skill'),
+		template: jsonb('template').$type<TemplateV2>().notNull(),
+		assets: jsonb('assets').$type<Record<string, LibraryAsset>>().notNull().default({}),
+		version: integer('version').notNull().default(1),
+		status: publicationStatus('status').notNull().default('pending'), // lo decide la moderación
+		hidden: boolean('hidden').notNull().default(false), // lo decide el autor
+		remixOf: uuid('remix_of').references((): AnyPgColumn => publications.id, { onDelete: 'set null' }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [index('publications_owner').on(t.ownerId)],
+)
+
+export const libraryTemplates = pgTable(
+	'library_templates',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		ownerId: userRef('owner_id'),
+		title: text('title').notNull(),
+		body: jsonb('body').$type<TemplateV2>().notNull(),
+		assets: jsonb('assets').$type<Record<string, LibraryAsset>>().notNull().default({}),
+		bytes: integer('bytes').notNull(),
+		publicationId: uuid('publication_id').references(() => publications.id, { onDelete: 'set null' }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [index('library_templates_owner').on(t.ownerId), index('library_templates_publication').on(t.publicationId)],
+)
+
+export const publicationLikes = pgTable(
+	'publication_likes',
+	{ publicationId: publicationRef(), userId: userRef('user_id') },
+	(t) => [primaryKey({ columns: [t.publicationId, t.userId] })],
+)
+
+export const publicationInstalls = pgTable(
+	'publication_installs',
+	{ publicationId: publicationRef(), userId: userRef('user_id'), createdAt: createdAt() },
+	(t) => [primaryKey({ columns: [t.publicationId, t.userId] })],
+)
+
+export const publicationComments = pgTable(
+	'publication_comments',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		publicationId: publicationRef(),
+		userId: userRef('user_id'),
+		body: text('body').notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [index('publication_comments_publication').on(t.publicationId)],
+)
+
+export const publicationReports = pgTable(
+	'publication_reports',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		publicationId: publicationRef(),
+		userId: userRef('user_id'),
+		reason: text('reason').notNull(),
+		resolved: boolean('resolved').notNull().default(false),
+		createdAt: createdAt(),
+	},
+	(t) => [uniqueIndex('publication_reports_once').on(t.publicationId, t.userId)],
+)
+
+// Plaza (solo administradores, docs/comunidad/PLAZA.md)
+export const follows = pgTable('follows', { userId: userRef('user_id'), authorId: userRef('author_id') }, (t) => [
+	primaryKey({ columns: [t.userId, t.authorId] }),
+])
+
+export const challenges = pgTable('challenges', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	title: text('title').notNull(),
+	description: text('description').notNull().default(''),
+	tag: text('tag').notNull(),
+	endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+	createdAt: createdAt(),
+})
+
+export const collections = pgTable('collections', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	title: text('title').notNull(),
+	description: text('description').notNull().default(''),
+	publicationIds: uuid('publication_ids').array().notNull(),
+	createdAt: createdAt(),
+})

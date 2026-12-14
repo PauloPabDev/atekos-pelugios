@@ -13,6 +13,7 @@ import { deviceRoutes } from './modules/devices/infrastructure/http-routes'
 import { telemetryRoutes } from './modules/telemetry/infrastructure/http-routes'
 import { displayRoutes } from './modules/displays/infrastructure/http-routes'
 import { scheduleRoutes } from './modules/schedules/infrastructure/http-routes'
+import { communityRoutes } from './modules/community/http-routes'
 import { oauthConsentRoutes, oauthServerRoutes } from './modules/oauth/infrastructure/http-routes'
 import { MCP_PATH } from './modules/oauth/application/provider'
 import { mcpRoutes } from './mcp/http-routes'
@@ -50,7 +51,7 @@ export function buildApp(c: Container) {
 	if (c.oauth) app.use(MCP_PATH, mcpRoutes(c, c.oauth))
 	// Las plantillas pueden llevar imágenes: /displays acepta hasta el tope configurable; el resto, 32kb.
 	// Va antes del general: express.json no vuelve a leer un cuerpo ya leído.
-	app.use('/api/v1/displays', express.json({ limit: c.env.DISPLAY_MAX_TEMPLATE_BYTES }))
+	app.use(['/api/v1/displays', '/api/v1/library'], express.json({ limit: c.env.DISPLAY_MAX_TEMPLATE_BYTES }))
 	app.use(express.json({ limit: '32kb' }))
 
 	const api = express.Router()
@@ -104,6 +105,7 @@ export function buildApp(c: Container) {
 	api.use(telemetryRoutes(c))
 	api.use(scheduleRoutes(c))
 	api.use('/displays', displayRoutes(c))
+	api.use(communityRoutes(c))
 	if (c.oauth) api.use('/oauth', oauthConsentRoutes(c.oauth.consent))
 
 	app.use('/api/v1', api)

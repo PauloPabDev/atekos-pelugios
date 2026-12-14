@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMatch, useNavigate } from 'react-router'
-import { canonicalJson, stripUi, validateTemplate, type TemplateV2 } from '@atekos/shared/v2'
+import { canonicalJson, stripUi, validateTemplate, type AssetInput, type TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../../api'
 import { Problems } from '../../../components/Problems'
 import { Status } from '../../../components/Status'
@@ -24,7 +24,7 @@ import { Canvas, type Brush, type Tool } from './Canvas'
 import { BLANK, isDoc } from './model'
 import { Elements, Inspector, Layers, TemplateProps, type Selection } from './Panels'
 
-const EXAMPLES: Record<string, unknown> = {
+export const EXAMPLES: Record<string, unknown> = {
 	ventas,
 	mensaje,
 	bici,
@@ -77,7 +77,20 @@ export function EditorPage({ d }: { d: api.DisplayDetailV2 }) {
 	return <Editor key={path} d={d} initial={initial} draftKey={path} />
 }
 
-function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: TemplateV2; draftKey: string }) {
+/** Cuando se edita una plantilla de la biblioteca: no hay pantalla, se guarda en otro sitio. */
+type Standalone = { data: Record<string, AssetInput>; save: (t: TemplateV2) => Promise<unknown> }
+
+export function Editor({
+	d,
+	initial,
+	draftKey,
+	library,
+}: {
+	d: api.DisplayDetailV2
+	initial: TemplateV2
+	draftKey: string
+	library?: Standalone
+}) {
 	const qc = useQueryClient()
 	const navigate = useNavigate()
 	const initialText = useMemo(() => fmt(initial), [initial])
@@ -147,13 +160,20 @@ function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: Tem
 	const [zoom, setZoom] = useState(2)
 	const [picked, setSelection] = useState<Selection>({ layer: null, element: null })
 	const selection = { ...picked, layer: picked.layer ?? parsed.doc?.layers.at(-1)?.id ?? null }
-	const { loaded, error: assetError } = useAssetData(d.deviceId, d.assets)
+	const fetched = useAssetData(d.deviceId, library ? [] : d.assets)
+	const loaded = library?.data ?? fetched.loaded
+	const assetError = fetched.error
 	// lo que tendría la placa: los datos guardados y sus constantes
 	const vars = useMemo(() => ({ ...d.vars, ...d.constants }), [d.vars, d.constants])
 
-	const save = useMutation({
-		mutationFn: () => api.putTemplateV2(d.deviceId, parsed.template),
+	const keep = useMutation({
+		mutationFn: () => api.addToLibrary({ template: parsed.template, deviceId: d.deviceId }),
+		onSuccess: () => qc.invalidateQueries({ queryKey: ['library'] }),
+	})
+	const save = useMutation<unknown>({
+		mutationFn: () => (library ? library.save(parsed.template!) : api.putTemplateV2(d.deviceId, parsed.template)),
 		onSuccess: (detail) => {
+			if (library) return draft.reset()
 			qc.setQueryData(['display', d.deviceId], detail)
 			void qc.invalidateQueries({ queryKey: ['display-template', d.deviceId] })
 			draft.reset()
@@ -258,7 +278,7 @@ function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: Tem
 							aria-invalid={!parsed.template}
 						/>
 					</label>
-					<EnginePreview deviceId={d.deviceId} template={shown} vars={vars} assets={d.assets} />
+					<EnginePreview deviceId={d.deviceId} template={shown} vars={vars} assets={d.assets} data={library?.data} />
 				</div>
 			) : !panel ? (
 				<p className="alert alert-warning">El JSON está roto o le faltan las capas: arréglalo en «Código».</p>
@@ -299,6 +319,7 @@ function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: Tem
 								template={shown}
 								vars={vars}
 								assets={d.assets}
+								data={library?.data}
 								zoom={zoom}
 								controls
 							/>
@@ -363,7 +384,7 @@ function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: Tem
 												))}
 											</select>
 										</label>
-										<label className="field">
+										<label className="field" hidden={!!library}>
 											Subir PNG o JPEG
 											<input
 												type="file"
@@ -420,14 +441,33 @@ function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: Tem
 					</p>
 				))}
 			<Problems lines={parsed.errors} />
-			<Problems lines={[...api.errorLines(save.error, EXPLAIN), ...api.errorLines(upload.error)]} />
+			<Problems
+				lines={[...api.errorLines(save.error, EXPLAIN), ...api.errorLines(upload.error), ...api.errorLines(keep.error)]}
+			/>
 			<Problems lines={assetError ? ['No se pudieron cargar las imágenes de la pantalla.'] : []} />
 			<div className="card flex flex-wrap items-center justify-end gap-3 px-4 py-3">
 				<p className="mr-auto text-sm text-fg-muted">
-					Se guarda con el id «{parsed.doc?.id ?? '?'}» (si ya existe, lo sustituye) y queda en la pantalla.
-					{!d.online && ' Está sin conexión: la recibirá al conectarse.'}
+					{library ? (
+						'Se guarda en tu biblioteca.'
+					) : (
+						<>
+							Se guarda con el id «{parsed.doc?.id ?? '?'}» (si ya existe, lo sustituye) y queda en la pantalla.
+							{!d.online && ' Está sin conexión: la recibirá al conectarse.'}
+						</>
+					)}
 				</p>
 				<Status m={save} text="Guardada." />
+				<Status m={keep} text="Copiada a tu biblioteca." />
+				{!library && (
+					<button
+						type="button"
+						className="btn btn-secondary"
+						disabled={!parsed.template || keep.isPending}
+						onClick={() => keep.mutate()}
+					>
+						Guardar en mi biblioteca
+					</button>
+				)}
 				{draft.dirty && (
 					<button type="button" className="btn btn-ghost" onClick={() => write(initialText)}>
 						Descartar cambios
@@ -439,7 +479,7 @@ function Editor({ d, initial, draftKey }: { d: api.DisplayDetailV2; initial: Tem
 					disabled={!parsed.template || save.isPending}
 					onClick={() => save.mutate()}
 				>
-					Guardar y enviar a la pantalla
+					{library ? 'Guardar' : 'Guardar y enviar a la pantalla'}
 				</button>
 			</div>
 		</div>

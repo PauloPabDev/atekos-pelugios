@@ -44,7 +44,8 @@ export function authRoutes(c: Container) {
 	})
 
 	r.get('/me', async (req, res) => {
-		res.json(await c.auth.me.execute(requireActor(req.actor).userId))
+		const user = await c.auth.me.execute(requireActor(req.actor).userId)
+		res.json(c.env.ADMIN_USER_IDS.has(user.id) ? { ...user, admin: true } : user)
 	})
 
 	return r
