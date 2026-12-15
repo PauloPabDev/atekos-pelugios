@@ -7,11 +7,19 @@ import type {
 	DisplayValues,
 } from '@atekos/shared'
 import type {
+	ACTION_METHODS,
+	ActionBody,
+	ActionDelivery,
+	AlertAckMessage,
+	AlertMessage,
 	ClientMessage,
 	EncodedAsset,
+	PressCmd,
+	ResetCmd,
 	Scalar,
 	ServerMessage,
 	StateMessage,
+	StreamEvent,
 	TemplateV2,
 	Vars,
 } from '@atekos/shared/v2'
@@ -55,6 +63,9 @@ export type DisplayRecord = {
 	updatedAt: string
 }
 
+/** Una pantalla recién guardada con la plantilla activa: `prunedVars` = variables que la nueva ya no declara (§8.4). */
+export type SavedDisplay = DisplayRecord & { prunedVars: string[] }
+
 export type TemplateV2Record = {
 	template: TemplateV2
 	version: number
@@ -86,7 +97,7 @@ export interface DisplayRepository {
 	/** 409 si es la activa; 404 si no existe. */
 	deleteTemplate(displayId: string, templateId: string): Promise<void>
 	/** Activa una plantilla guardada y la devuelve. 422 `template_not_found` si no existe. */
-	setActive(displayId: string, templateId: string): Promise<{ display: DisplayRecord; template: DisplayTemplate }>
+	setActive(displayId: string, templateId: string): Promise<{ display: SavedDisplay; template: DisplayTemplate }>
 	// Escrituras atómicas (UPDATE … RETURNING). Lanzan NotFound si la pantalla ya no existe.
 	rename(id: string, name: string): Promise<DisplayRecord>
 	replaceValues(id: string, values: DisplayValues): Promise<DisplayRecord>
@@ -112,12 +123,15 @@ export interface DisplayRepository {
 		ifVersion?: number,
 		activate?: boolean,
 		libraryId?: string,
-	): Promise<DisplayRecord>
+	): Promise<SavedDisplay>
 	/** 409 al desactivar la activa; 404 si no existe. */
 	setTemplateEnabled(displayId: string, templateId: string, enabled: boolean): Promise<void>
 	/** Lee y escribe los valores con la fila bloqueada: dos escrituras a la vez no se pisan. */
 	updateValues(id: string, fn: (current: Vars) => Vars): Promise<DisplayRecord>
 	setConstants(id: string, constants: Constants): Promise<DisplayRecord>
+	/** 2.4 (§1): sha256 del secreto de la placa (enrolment); null si no se vinculó por enrolment. */
+	secretHash(id: string): Promise<string | null>
+	setSecretHash(id: string, hash: string | null): Promise<void>
 }
 
 export type AssetMeta = Omit<EncodedAsset, 'data'> & { id: string; updatedAt: string; enabled?: boolean }
@@ -163,25 +177,64 @@ export interface DisplayDeviceState {
 	lastState(displayId: string): Promise<LastState | null>
 }
 
-/** Se llama al aceptar un evento nuevo y antes de su `ack`: solo encola (nunca espera a la entrega) y no lanza. */
+/** Se llama al aceptar un evento (o una alerta, como `alert:<code>`) nuevo y antes de su `ack`: solo encola (nunca espera a la entrega) y no lanza. */
 export interface DisplayEventHooks {
 	dispatch(display: DisplayRecord, event: DeviceEvent): void
 }
 
-export type Webhook = { id: string; event: string; url: string; secretEnc: string }
-
-export interface DisplayWebhookRepository {
-	list(displayId: string): Promise<Webhook[]>
-	/** Conserva las de `keep` y añade `added`, con la pantalla bloqueada. */
-	replace(displayId: string, keep: string[], added: Webhook[]): Promise<void>
+/** Acción HTTP guardada (§5.3). Los secretos van cifrados y no salen de aquí. */
+export type StoredAction = {
+	id: string
+	position: number
+	on: string
+	name: string
+	enabled: boolean
+	method: (typeof ACTION_METHODS)[number]
+	url: string
+	query?: Record<string, string> | undefined
+	headers?: Record<string, string> | undefined
+	/** Sin `body`, los métodos con cuerpo envían el JSON `{display,name,data,id,ts}` de los webhooks. */
+	body?: ActionBody | undefined
+	authType: 'none' | 'bearer' | 'header'
+	authName?: string | undefined
+	authSecretEnc?: string | undefined
+	sign: boolean
+	signSecretEnc?: string | undefined
+	applyResponseVars: boolean
 }
 
-/** HTTPS saliente a una URL elegida por un usuario, con guardia SSRF. */
+export interface DisplayActionRepository {
+	/** Por posición. */
+	list(displayId: string): Promise<StoredAction[]>
+	/** Sustituye la lista entera, con la pantalla bloqueada. */
+	replace(displayId: string, actions: StoredAction[]): Promise<void>
+}
+
+/** Una petición HTTPS saliente a una URL elegida por un usuario, con guardia SSRF. */
 export interface WebhookSender {
 	/** false si la URL no vale o su nombre no resuelve solo a direcciones públicas. */
 	allows(url: string): Promise<boolean>
-	/** Cuerpo de una respuesta 2xx; lanza en cualquier otro caso. */
+	/** Cuerpo de una respuesta 2xx; lanza en cualquier otro caso (`HttpStatusError` si respondió). */
+	request(method: string, url: string, headers: Record<string, string>, body?: string): Promise<{ status: number; body: Buffer }>
 	post(url: string, headers: Record<string, string>, body: string): Promise<Buffer>
+}
+
+/** Registro de entregas (últimas 20 por pantalla). */
+export interface DeliveryLog {
+	record(displayId: string, delivery: ActionDelivery): Promise<void>
+	list(displayId: string): Promise<ActionDelivery[]>
+}
+
+/** Instrucciones largas de una plantilla (§9), ligadas al id de la plantilla y no a su versión. */
+export interface DisplayDocsRepository {
+	get(displayId: string, templateId: string): Promise<{ instructions: string; updatedAt: string } | null>
+	/** Vacío = borra. */
+	set(displayId: string, templateId: string, instructions: string): Promise<{ updatedAt: string | null }>
+}
+
+/** Tiempo real hacia la web (§7): un canal Redis por dueño. */
+export interface UiPublisher {
+	publish(ownerId: string, event: StreamEvent): Promise<void>
 }
 
 /** Dibuja una plantilla ya validada sin placa (renderizador de referencia) y devuelve un PNG. */
@@ -198,6 +251,10 @@ export interface DisplayPreviewRenderer {
 	}): Promise<Buffer>
 }
 
+/** Una alerta de la placa (§5.1); `data` como pares, igual que los eventos. */
+export type DeviceAlert = Pick<AlertMessage, 'id' | 'code' | 'level' | 'msg'> & { data: [string, Scalar][]; boot: number }
+export type NewDeviceAlert = DeviceAlert & { displayId: string; ownerId: string }
+
 /** `data` como pares: así ninguna clave de la pantalla llega a ser una clave de Mongo. */
 export type DeviceEvent = { name: string; data: [string, Scalar][]; id: number; boot: number }
 export type NewDeviceEvent = DeviceEvent & { displayId: string; ownerId: string }
@@ -209,9 +266,14 @@ export interface DisplayPresence {
 	renew(displayId: string, connId: string): Promise<void>
 	remove(displayId: string, connId: string): Promise<void>
 	isOnline(displayId: string): Promise<boolean>
+	/** Desde cuándo está conectada (la última conexión), o null. */
+	since(displayId: string): Promise<string | null>
 }
 
-export type Mdp2Cmd = Extract<ServerMessage, { type: 'cmd' }>
+/** `press` y `reset` son de 2.4 (caps.ext ≥ 2). */
+export type Mdp2Cmd = Extract<ServerMessage, { type: 'cmd' }> | PressCmd | ResetCmd
+/** Todo lo que el servidor puede mandar a una placa MDP2. */
+export type OutMessage = ServerMessage | PressCmd | ResetCmd | AlertAckMessage
 
 /** Lo que una conexión MDP2 tiene que hacer: carga de la BD lo que toque y lo envía por su propia cola. */
 export type Mdp2Signal =
@@ -246,4 +308,7 @@ export interface DisplayEventLog {
 	appendDeviceEvent(e: NewDeviceEvent): Promise<void>
 	/** Eventos MDP2, más reciente primero. */
 	listDeviceEvents(displayId: string, limit: number): Promise<(DeviceEvent & { ts: string })[]>
+	appendDeviceAlert(e: NewDeviceAlert): Promise<void>
+	/** Alertas MDP2, más reciente primero. */
+	listDeviceAlerts(displayId: string, limit: number): Promise<(DeviceAlert & { ts: string })[]>
 }

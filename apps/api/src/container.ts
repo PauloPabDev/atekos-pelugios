@@ -52,13 +52,14 @@ import { PutTemplateById } from './modules/displays/application/put-template-by-
 import { SendCommand } from './modules/displays/application/send-command'
 import {
 	DeleteAsset,
+	DeleteUnusedAssets,
 	UpdateAsset,
 	GetAsset,
 	ListAssets,
 	PreviewAsset,
 	UploadAsset,
 } from './modules/displays/application/mdp2/assets'
-import { ListDeviceEvents, ReceiveEvent, SendCmd, SendEvent } from './modules/displays/application/mdp2/events'
+import { ListDeviceEvents, ReceiveAlert, ReceiveEvent, SendCmd, SendEvent } from './modules/displays/application/mdp2/events'
 import {
 	GetDisplayV2,
 	PutTemplateV2,
@@ -71,8 +72,23 @@ import { GetDisplayState } from './modules/displays/application/mdp2/state'
 import { EditTemplateV2 } from './modules/displays/application/mdp2/edit'
 import { CreateDisplayToken } from './modules/displays/application/create-display-token'
 import { PreviewDisplay } from './modules/displays/application/mdp2/preview'
-import { ListHooks, makeWebhookDispatcher, PutHooks } from './modules/displays/application/mdp2/webhooks'
-import { makePgDisplayWebhookRepository } from './modules/displays/infrastructure/pg-display-webhook-repository'
+import {
+	ListActions,
+	ListDeliveries,
+	ListHooks,
+	makeActionDispatcher,
+	PutActions,
+	PutHooks,
+	TestAction,
+} from './modules/displays/application/mdp2/actions'
+import { PressButton, ResetDisplay } from './modules/displays/application/mdp2/control'
+import { GetDisplayDocs, GetTemplateDocs, PutTemplateDocs } from './modules/displays/application/mdp2/docs'
+import { makePgDisplayActionRepository } from './modules/displays/infrastructure/pg-display-action-repository'
+import { makePgDisplayDocsRepository } from './modules/displays/infrastructure/pg-display-docs-repository'
+import { makeRedisDeliveryLog } from './modules/displays/infrastructure/redis-delivery-log'
+import { announcing, makeLive } from './modules/live/live'
+import { makeUiBus } from './modules/live/ui-bus'
+import { makeEnrollment } from './modules/enrollment/enrollment'
 import { webhookSender } from './modules/displays/infrastructure/webhook-sender'
 import { makeMongoDisplayEventLog } from './modules/displays/infrastructure/mongo-display-event-log'
 import { makePgDisplayRepository } from './modules/displays/infrastructure/pg-display-repository'
@@ -136,32 +152,55 @@ export async function createContainer(env: Env, logger: Logger) {
 	const getDevice = new GetDevice({ repo: deviceRepo, cache })
 	const telemetryRepo = makeMongoTelemetryRepository(mongo)
 
+	// Tiempo real hacia la web (2.4 §7): un canal Redis por dueño. `outbox` avisa además de los cambios de plantilla y variables.
+	const ui = makeUiBus(redis, sub)
+	const displayRepo = makePgDisplayRepository(db)
+	const presence = makeRedisDisplayPresence(redis)
 	const dd = {
-		repo: makePgDisplayRepository(db),
-		presence: makeRedisDisplayPresence(redis),
-		outbox: makeRedisDisplayOutbox(redis, sub),
+		repo: displayRepo,
+		presence,
+		outbox: announcing(makeRedisDisplayOutbox(redis, sub), { db, repo: displayRepo, ui, logger }),
 		eventLog: makeMongoDisplayEventLog(mongo),
 		maxMessageBytes: env.DISPLAY_MAX_TEMPLATE_BYTES,
+		ui,
 	}
-	// MDP2 (contrato 2.0). La clave que cifra los secretos de webhook se deriva del pepper: sin otra variable de entorno.
+	const live = makeLive({ db, repo: displayRepo, presence, logger })
+	await ui.subscribe((ownerId, event) => live.dispatch(ownerId, event))
+	// MDP2 (contrato 2.0). La clave que cifra los secretos de las acciones se deriva del pepper: sin otra variable de entorno.
 	const setVars = new SetVars(dd)
 	const wd = {
 		repo: dd.repo,
-		webhooks: makePgDisplayWebhookRepository(db),
+		actions: makePgDisplayActionRepository(db),
 		sender: webhookSender,
 		cipher: makeCipher(Buffer.from(hkdfSync('sha256', env.TOKEN_PEPPER, '', 'mdp2-webhooks', 32)).toString('base64')),
 	}
+	const deliveries = makeRedisDeliveryLog(redis)
+	const dispatcher = makeActionDispatcher({ ...wd, setVars, redis, logger, deliveries, ui })
 	const d2 = {
 		...dd,
 		assets: makePgDisplayAssetRepository(db),
+		docs: makePgDisplayDocsRepository(db),
 		state: makeRedisDisplayState(redis),
-		hooks: makeWebhookDispatcher({ ...wd, setVars, redis, logger }),
+		hooks: dispatcher,
 		converter: makeWorkerImageConverter(),
 	}
 
 	const od = { repo: makePgOAuthRepository(db), store: makeRedisOAuthStore(redis), hasher }
 
 	const createToken = new CreateToken({ repo, hasher })
+	const verifyToken = new VerifyToken({ repo, redis, hasher })
+	const deleteDisplay = new DeleteDisplay({ ...dd, redis })
+	const enrollment = makeEnrollment({
+		db,
+		redis,
+		repo: dd.repo,
+		presence,
+		outbox: dd.outbox,
+		ui,
+		tokens: { create: createToken, verify: verifyToken, repo },
+		cipher: wd.cipher,
+		unlink: deleteDisplay,
+	})
 
 	// Compartidos con los programas, que actúan por los mismos casos de uso que la API
 	const setState = new SetState({ repo: deviceRepo, onChanged })
@@ -201,7 +240,7 @@ export async function createContainer(env: Env, logger: Logger) {
 			create: createToken,
 			list: new ListTokens({ repo }),
 			revoke: new RevokeToken({ repo, redis, outbox: dd.outbox }),
-			verify: new VerifyToken({ repo, redis, hasher }),
+			verify: verifyToken,
 		},
 		devices: {
 			bus,
@@ -226,7 +265,7 @@ export async function createContainer(env: Env, logger: Logger) {
 			list: new ListDisplays(dd),
 			get: new GetDisplay(dd),
 			patch: new PatchDisplay(dd),
-			delete: new DeleteDisplay({ ...dd, redis }),
+			delete: deleteDisplay,
 			putTemplate: new PutTemplate(dd),
 			putTemplateById: new PutTemplateById(dd),
 			listTemplates: new ListTemplates(dd),
@@ -240,6 +279,7 @@ export async function createContainer(env: Env, logger: Logger) {
 				assets: d2.assets,
 				state: d2.state,
 				receiveEvent: new ReceiveEvent(d2),
+				receiveAlert: new ReceiveAlert(d2),
 				get: new GetDisplayV2(d2),
 				putTemplate: new PutTemplateV2(d2),
 				validate: new ValidateTemplateV2(d2),
@@ -251,6 +291,16 @@ export async function createContainer(env: Env, logger: Logger) {
 				editTemplate: new EditTemplateV2(d2),
 				listHooks: new ListHooks(wd),
 				putHooks: new PutHooks(wd),
+				listActions: new ListActions(wd),
+				putActions: new PutActions(wd),
+				testAction: new TestAction({ repo: dd.repo, dispatcher }),
+				listDeliveries: new ListDeliveries({ repo: dd.repo, deliveries }),
+				press: new PressButton({ ...dd, redis }),
+				reset: new ResetDisplay({ ...dd, redis, unlink: deleteDisplay, logger }),
+				getDocs: new GetDisplayDocs(d2),
+				getTemplateDocs: new GetTemplateDocs(d2),
+				putTemplateDocs: new PutTemplateDocs(d2),
+				deleteUnusedAssets: new DeleteUnusedAssets(d2),
 				sendEvent: new SendEvent(d2),
 				sendCmd: new SendCmd(d2),
 				listEvents: new ListDeviceEvents(d2),
@@ -282,10 +332,13 @@ export async function createContainer(env: Env, logger: Logger) {
 			ingest: new IngestTelemetry({ get: getDevice, repo: telemetryRepo }),
 			query: new QueryTelemetry({ get: getDevice, repo: telemetryRepo }),
 		},
+		enrollment,
+		live,
 		sharing,
 		rooms,
 		community: { library, gallery: makeGallery({ db, library, env }), plaza: makePlaza({ db }) },
 		close: async () => {
+			live.close()
 			await Promise.allSettled([pool.end(), mongoClient.close(), redis.close(), sub.close()])
 		},
 	}

@@ -16,8 +16,9 @@ type Touch = Extract<DisplayClientMessage, { type: 'touch.tap' }>
 type UiResult = Extract<DisplayServerMessage, { type: 'ui.result' }>
 
 const DEDUP_TTL_SEC = 86_400
-// Una placa que se apaga no cierra el TCP: se da por caída al segundo ping sin pong (≤ 2 latidos).
-const HEARTBEAT_MS = 10_000
+// Una placa que se apaga no cierra el TCP (SPEC 2.4 §7): ping cada 15 s y, sin pong en 10 s, se cierra: caída detectada ≤ 25 s.
+const HEARTBEAT_MS = 15_000
+const PONG_MS = 10_000
 const SEEN_EVERY_MS = 60_000 // el último contacto en PG se apunta como mucho una vez por minuto mientras sigue viva
 
 // La ficha de la placa: lo del hello o device.info que no es del protocolo.
@@ -40,6 +41,13 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 	const devices2 = new Map<string, Set<ReturnType<typeof makeV2Connection>>>() // lo mismo para MDP2
 	// Todos, con o sin hello, para poder cerrarlos (borrado, token revocado, otra conexión).
 	const owners = new WeakMap<WebSocket, { displayId: string; generation: () => number | undefined }>()
+	// Por qué se cierra un socket que cerramos nosotros (para la presencia que ve el panel).
+	const whys = new WeakMap<WebSocket, 'replaced' | 'revoked' | 'unlinked'>()
+	const WHY: Record<string, 'replaced' | 'revoked' | 'unlinked'> = {
+		'otra conexión': 'replaced',
+		'token revocado': 'revoked',
+		unlinked: 'unlinked',
+	}
 
 	const send = (ws: WebSocket, msg: DisplayServerMessage) => {
 		if (ws.readyState !== WebSocket.OPEN) return
@@ -85,6 +93,8 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 		owners.set(ws, { displayId: d.id, generation: () => undefined })
 		const online = () => ready || !!v2?.isReady()
 		let alive = true
+		let timedOut = false
+		let pongTimer: NodeJS.Timeout | undefined
 		let queue = Promise.resolve()
 		let seenAt = 0
 		const seen = (info?: DisplayInfo) => {
@@ -95,15 +105,21 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 		ws.on('error', (err) => log.warn({ err }, 'error en /ws/device')) // p. ej. trama > 8192: ws ya cierra con 1009
 		ws.on('pong', () => {
 			alive = true
+			clearTimeout(pongTimer)
 			if (!online()) return
 			presence.renew(d.id, connId).catch((err) => log.error({ err }, 'no se pudo renovar la presencia'))
 			if (Date.now() - seenAt >= SEEN_EVERY_MS) void seen()
 		})
 		const heartbeat = setInterval(() => {
-			// con un ack pendiente manda su plazo, no el latido
-			if (!alive && !v2?.busy()) return ws.terminate()
+			if (ws.readyState !== WebSocket.OPEN) return
 			alive = false
 			ws.ping()
+			pongTimer = setTimeout(() => {
+				// con un ack pendiente manda su plazo, no el latido
+				if (alive || v2?.busy()) return
+				timedOut = true
+				ws.terminate()
+			}, PONG_MS)
 		}, HEARTBEAT_MS)
 
 		ws.on('message', (raw, isBinary) => {
@@ -142,6 +158,7 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 
 		ws.on('close', () => {
 			clearInterval(heartbeat)
+			clearTimeout(pongTimer)
 			v2?.closed()
 			if (!online()) return
 			const mine = sockets.get(d.id)
@@ -149,7 +166,18 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 			if (!mine?.size) sockets.delete(d.id)
 			if (v2) devices2.get(d.id)?.delete(v2)
 			if (!devices2.get(d.id)?.size) devices2.delete(d.id)
-			presence.remove(d.id, connId).catch((err) => log.error({ err }, 'no se pudo quitar la presencia'))
+			const why = timedOut ? 'timeout' : (whys.get(ws) ?? 'closed')
+			presence
+				.remove(d.id, connId)
+				.then(async () => {
+					// otra conexión viva (p. ej. la que la reemplazó) = sigue en línea; una pantalla desvinculada ya avisó con `deleted`
+					if (why === 'unlinked' || (await presence.isOnline(d.id))) return
+					await c.displays.ui.publish(d.ownerId, {
+						type: 'presence',
+						data: { displayId: d.id, online: false, at: new Date().toISOString(), reason: why },
+					})
+				})
+				.catch((err) => log.error({ err }, 'no se pudo quitar la presencia'))
 			void seen() // «última conexión» = cuando se fue
 		})
 
@@ -184,6 +212,11 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 				if (!sockets.has(d.id)) sockets.set(d.id, new Set())
 				sockets.get(d.id)!.add(ws)
 				await presence.add(d.id, connId)
+				const since = await presence.since(d.id)
+				await c.displays.ui.publish(d.ownerId, {
+					type: 'presence',
+					data: { displayId: d.id, online: true, at: new Date().toISOString(), ...(since && { connectedSince: since }) },
+				})
 			}
 			await seen(toInfo(m))
 			const display = await repo.findById(d.id) // fresca: la plantilla activa puede haber cambiado
@@ -295,6 +328,8 @@ export async function attachDeviceWebSocket(server: Server, c: Container) {
 				const generation = owner.generation()
 				// con `before`, solo las anteriores; las que aún no tienen generación tendrán una mayor
 				if (msg.before !== undefined && !(generation !== undefined && generation < msg.before)) continue
+				const why = WHY[msg.reason ?? '']
+				if (why) whys.set(ws, why)
 				ws.close(1008, msg.reason ?? 'pantalla borrada') // su 'close' limpia la presencia
 			}
 		} else for (const ws of sockets.get(displayId) ?? []) send(ws, msg)

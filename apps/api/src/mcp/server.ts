@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z, ZodError } from 'zod'
+import { ActionRuleInput, EVENT_KINDS, MAX_ACTIONS } from '@atekos/shared/v2'
 import {
 	CreateDeviceInput,
 	CreateDisplayInput,
@@ -51,7 +52,7 @@ Antes de diseñar algo, lee las skills (list_skills y get_skill; también son pr
 Pantallas MetaDisplay 2 (protocolo 2, las de hoy):
 - Una pantalla (deviceId «md-» + 12 hex) tiene una PLANTILLA activa (capas, elementos, expresiones, reglas y animaciones), sus ASSETS (imágenes) y sus VARS (los datos en vivo).
 - Flujo: get_display_guide (léela una vez) → list_displays o create_display → [upload_asset_v2] → validate_template_v2 → preview_display (devuelve la imagen: mírala) → set_template_v2 → set_vars.
-- Para cambiar un número, un texto o un color ligado a una variable usa set_vars, NO vuelvas a subir la plantilla. send_event dispara las reglas on:event; manage_webhooks lleva los eventos de la pantalla a tu URL.
+- Para cambiar un número, un texto o un color ligado a una variable usa set_vars, NO vuelvas a subir la plantilla. send_event dispara las reglas on:event; manage_actions lleva los eventos y alertas de la pantalla a una URL (con auth por token).
 - Para retocar capas, elementos, reglas o variables de una plantilla usa edit_template (por partes): no la reenvíes entera. get_display_asset enseña una imagen subida y get_display_state lo que la placa tiene ahora mismo.
 - 2.1 (cycle, listas, funciones, bucles, on:frame…) necesita firmware 2.1: si no, unsupported_by_device.
 - Configurar la placa: set_display_constants (valores propios de esa pantalla), send_display_command (brillo, giro, hora, reinicio) y create_display_token (el token que se mete en la placa; solo si el usuario marcó ese permiso al conectar).
@@ -252,8 +253,8 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 	}
 	const saveV2 = async (deviceId: string, template: unknown) => {
 		const saved = await s.v2.putTemplate.execute(actor, deviceId, template)
-		const { activeTemplateId, rev, version, online, vars, templates, assets } = saved
-		return { deviceId: saved.deviceId, activeTemplateId, rev, version, online, vars, templates, assets }
+		const { activeTemplateId, rev, version, online, vars, templates, assets, prunedVars } = saved
+		return { deviceId: saved.deviceId, activeTemplateId, rev, version, online, vars, prunedVars, templates, assets }
 	}
 	server.registerTool(
 		'set_display_template',
@@ -350,15 +351,16 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		{
 			title: 'Brillo y comandos de la pantalla',
 			description:
-				'BRILLO y otros comandos a la placa conectada. 1.x y 2: { "type": "display.brightness", "percent": 0–50 } fija el brillo; { "type": "display.refresh" } redibuja (en una 2, la vuelve a sincronizar); { "type": "display.info" } pide la ficha de la placa (llega a get_display.info en unos segundos). Solo 2: { "op": "rotate", "rot": 0|90|180|270 }, { "op": "tz", "offset": segundos respecto a UTC }, { "op": "reboot" } y { "op": "clear" } (la placa olvida su plantilla hasta un refresh y borra sus variables `persist`, récords incluidos; el servidor no borra nada). Sin conexión → 409 device_offline. Queda auditado.',
+				'BRILLO y otros comandos a la placa conectada. 1.x y 2: { "type": "display.brightness", "percent": 0–50 } fija el brillo; { "type": "display.refresh" } redibuja (en una 2, la vuelve a sincronizar); { "type": "display.info" } pide la ficha de la placa (llega a get_display.info en unos segundos). Solo 2: { "op": "rotate", "rot": 0|90|180|270 }, { "op": "tz", "offset": segundos respecto a UTC }, { "op": "reboot" }, { "op": "reset", "mode": "soft" } (formateo suave, firmware 2.4: la placa borra WiFi, plantilla, imágenes y variables guardadas y reabre el portal; conserva su cuenta; el duro no se ofrece aquí) y { "op": "clear" } (la placa olvida su plantilla hasta un refresh y borra sus variables `persist`, récords incluidos; el servidor no borra nada). Sin conexión → 409 device_offline. Queda auditado.',
 			inputSchema: {
 				deviceId: HardwareId,
 				command: z.union([
 					DisplayCommand,
 					z.object({
-						op: z.enum(['rotate', 'tz', 'reboot', 'clear']),
+						op: z.enum(['rotate', 'tz', 'reboot', 'clear', 'reset']),
 						rot: z.number().optional(),
 						offset: z.number().optional(),
+						mode: z.literal('soft').optional(),
 					}),
 				]),
 			},
@@ -366,7 +368,8 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		},
 		({ deviceId, command }) =>
 			run(async () => {
-				if ('op' in command) await s.v2.sendCmd.execute(actor, deviceId, command)
+				if ('op' in command && command.op === 'reset') await s.v2.reset.execute(actor, deviceId, { mode: 'soft' })
+				else if ('op' in command) await s.v2.sendCmd.execute(actor, deviceId, command)
 				else await s.sendCommand.execute(actor, deviceId, command)
 				return { ok: true }
 			}),
@@ -376,14 +379,20 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		{
 			title: 'Ver eventos de la pantalla',
 			description:
-				'Historial de eventos, del más reciente al más antiguo. MetaDisplay 2: los `send` de la plantilla (name, data, id, boot, ts). 1.x: toques y botones físicos con actionId, source (touch | button), button, press (short | long), x, y, templateId, status (ok | rejected | error) y toast. Sirve para comprobar que una acción funciona.',
-			inputSchema: { deviceId: HardwareId, limit: z.number().int().min(1).max(200).default(20) },
+				'Historial, del más reciente al más antiguo. MetaDisplay 2: kind "event" (por defecto) = los `send` de la plantilla (name, data, id, boot, ts); "alert" = las alertas de la placa (code, level info|warn|error, msg, data: WiFi débil, poca memoria…, o las de una acción `alert` de la plantilla); "all" = ambas mezcladas, con kind en cada una. 1.x: toques y botones físicos con actionId, source (touch | button), button, press (short | long), x, y, templateId, status (ok | rejected | error) y toast. Sirve para comprobar que una acción funciona.',
+			inputSchema: {
+				deviceId: HardwareId,
+				limit: z.number().int().min(1).max(200).default(20),
+				kind: z.enum(EVENT_KINDS).default('event').describe('solo MetaDisplay 2'),
+			},
 			annotations: read,
 		},
-		({ deviceId, limit }) =>
+		({ deviceId, limit, kind }) =>
 			run(async (): Promise<unknown> => {
 				const { protocol } = await findAdmin(s.repo, actor, deviceId)
-				return (protocol === 2 ? s.v2.listEvents : s.listEvents).execute(actor, deviceId, limit)
+				return protocol === 2
+					? s.v2.listEvents.execute(actor, deviceId, limit, kind)
+					: s.listEvents.execute(actor, deviceId, limit)
 			}),
 	)
 	const sourceFile = (url: string | undefined, base64: string | undefined) => {
@@ -598,7 +607,7 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		{
 			title: 'Webhooks de la pantalla (MetaDisplay 2)',
 			description:
-				'Sin hooks: lista los webhooks. Con hooks: SUSTITUYE la lista ([] los borra); como mucho 5, https pública en el puerto 443. El secret de uno nuevo solo se ve en esta respuesta. Cuando la pantalla hace `send` con ese nombre, el servidor hace POST firmado (X-MD-Signature); si responde {"vars":{…}} se aplican a la pantalla.',
+				'Alias simple de manage_actions (prefiere esa: admite métodos, cabeceras, autenticación con token y alertas). Sin hooks: lista los webhooks. Con hooks: SUSTITUYE la lista ([] los borra); como mucho 5, https pública en el puerto 443. El secret de uno nuevo solo se ve en esta respuesta. Cuando la pantalla hace `send` con ese nombre, el servidor hace POST firmado (X-MD-Signature); si responde {"vars":{…}} se aplican a la pantalla.',
 			inputSchema: {
 				deviceId: HardwareId,
 				hooks: z.array(z.object({ event: z.string(), url: z.string() })).optional(),
@@ -607,6 +616,83 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 		},
 		({ deviceId, hooks }) =>
 			run(() => (hooks ? s.v2.putHooks.execute(actor, deviceId, hooks) : s.v2.listHooks.execute(actor, deviceId))),
+	)
+
+	server.registerTool(
+		'manage_actions',
+		{
+			title: 'Acciones HTTP de la pantalla (MetaDisplay 2)',
+			description: [
+				`Sin actions: lista las acciones HTTP (y, con test = id de una, envía un evento de muestra y devuelve el resultado). Con actions: SUSTITUYE la lista entera ([] las borra); como mucho ${MAX_ACTIONS}.`,
+				'Una acción lleva un evento de la placa (`on`: el nombre de un `send` de la plantilla, "alert:<code>" o "alert:*") a una petición HTTPS del servidor: { on, name, method GET|POST|PUT|PATCH|DELETE, url, query?, headers?, body?: { type json|form|none, content }, auth: { type none } | { type bearer, secret } | { type header, name, secret }, sign?, applyResponseVars?, enabled? }.',
+				'En url, query, headers y body valen {{data.x}} (los datos del evento), {{name}}, {{display}} y {{ts}}. https pública en el puerto 443, sin redirecciones, 5 s, respuesta ≤ 4 KB.',
+				'El secret de auth se manda solo al guardar y nunca se devuelve (hasSecret); en un PUT posterior, sin secret se conserva el anterior (pasa el id de la acción). Con sign: true el servidor añade X-MD-Signature y el signSecret de una nueva solo se ve en esa respuesta.',
+				'Con applyResponseVars: true, una respuesta {"vars":{…}} se aplica a la pantalla.',
+				'Ej.: { "deviceId": "md-34B7DA01ABCD", "actions": [{ "on": "alert:low_signal", "name": "Avisar", "method": "POST", "url": "https://api.ejemplo.com/avisos/{{data.rssi}}", "auth": { "type": "bearer", "secret": "TOKEN" }, "body": { "type": "json", "content": { "texto": "{{data.msg}}" } } }] }',
+			].join(' '),
+			inputSchema: {
+				deviceId: HardwareId,
+				actions: z.array(ActionRuleInput).max(MAX_ACTIONS).optional(),
+				test: z.string().optional().describe('id de la acción a probar (sin actions)'),
+			},
+			annotations: { ...write, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+		},
+		({ deviceId, actions, test }) =>
+			run((): Promise<unknown> =>
+				actions
+					? s.v2.putActions.execute(actor, deviceId, actions)
+					: test
+						? s.v2.testAction.execute(actor, deviceId, test)
+						: s.v2.listActions.execute(actor, deviceId),
+			),
+	)
+	server.registerTool(
+		'press_button',
+		{
+			title: 'Pulsar un botón (MetaDisplay 2)',
+			description:
+				'Simula una pulsación del botón físico (0 = BOOT) como si la hicieran con el dedo: dispara las reglas btn0.short / btn0.long de la plantilla. Solo firmware 2.4 (si no, unsupported_by_device); sin conexión → 409 offline; como mucho 10 por segundo. Sirve para probar los botones de una plantilla.',
+			inputSchema: {
+				deviceId: HardwareId,
+				button: z.number().int().min(0).max(15).default(0),
+				press: z.enum(['short', 'long']),
+			},
+			annotations: write,
+		},
+		({ deviceId, button, press }) =>
+			run(async () => {
+				await s.v2.press.execute(actor, deviceId, { button, press })
+				return { ok: true }
+			}),
+	)
+	server.registerTool(
+		'get_template_docs',
+		{
+			title: 'Documentación de la plantilla (MetaDisplay 2)',
+			description:
+				'Cómo se usa la plantilla activa, para ti y para el usuario. Sin templateId: el resumen derivado de la plantilla activa { title, short, instructions?, vars (con un ejemplo listo para mandar con set_vars), lists, listens (eventos que acepta: send_event), sends, buttons, presets, brightness } . Con templateId: las instrucciones largas (Markdown) de esa plantilla. Léela antes de manejar una plantilla que no hiciste tú.',
+			inputSchema: { deviceId: HardwareId, templateId: TemplateId.optional() },
+			annotations: read,
+		},
+		({ deviceId, templateId }) =>
+			run((): Promise<unknown> =>
+				templateId ? s.v2.getTemplateDocs.execute(actor, deviceId, templateId) : s.v2.getDocs.execute(actor, deviceId),
+			),
+	)
+	server.registerTool(
+		'set_template_docs',
+		{
+			title: 'Escribir la documentación de la plantilla (MetaDisplay 2)',
+			description:
+				'Guarda las instrucciones largas (Markdown, ≤ 16 KB; "" las quita) de una plantilla: qué hace, qué variables y eventos acepta y con qué valores, qué botones tiene, ejemplos de set_vars y send_event. Van ligadas al id de la plantilla (no a su versión) y nunca se envían a la placa. La descripción corta es ui.desc (≤ 160 caracteres) de la propia plantilla. Por defecto, la plantilla activa. Escríbelas siempre que crees una plantilla con variables o eventos.',
+			inputSchema: { deviceId: HardwareId, instructions: z.string().max(16_384), templateId: TemplateId.optional() },
+			annotations: { ...write, idempotentHint: true },
+		},
+		({ deviceId, instructions, templateId }) =>
+			run(async () => {
+				const d = await findV2(s.repo, actor, deviceId)
+				return s.v2.putTemplateDocs.execute(actor, deviceId, templateId ?? d.activeTemplateId, { instructions })
+			}),
 	)
 
 	server.registerTool(

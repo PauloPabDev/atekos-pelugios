@@ -1,5 +1,6 @@
 import express, { Router, type Request, type RequestHandler } from 'express'
 import { z } from 'zod'
+import { ActionTestInput, EventsQuery } from '@atekos/shared/v2'
 import {
 	CreateDisplayInput,
 	DISPLAY_COMMANDS,
@@ -15,7 +16,6 @@ import { AppError, NotFound, Unprocessable } from '../../../shared/errors'
 import { rateLimit } from '../../../shared/rate-limit'
 import { findAdmin, findV1, findV2 } from '../application/access'
 
-const EventsQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) })
 const Side = z.coerce.number().int().min(1).max(320).optional()
 const AssetQuery = z.object({
 	frames: z.coerce.number().int().min(1).max(64).default(1),
@@ -143,9 +143,10 @@ export function displayRoutes(c: Container) {
 	})
 
 	r.get('/:deviceId/events', async (req, res) => {
-		const { limit } = EventsQuery.parse(req.query)
-		const list = (await protocolOf(req)) === 2 ? d.v2.listEvents : d.listEvents
-		res.json(await list.execute(requireActor(req.actor), hardwareId(req), limit))
+		const { limit, kind } = EventsQuery.parse(req.query)
+		const actor = requireActor(req.actor)
+		if ((await protocolOf(req)) === 2) return res.json(await d.v2.listEvents.execute(actor, hardwareId(req), limit, kind))
+		res.json(await d.listEvents.execute(actor, hardwareId(req), limit))
 	})
 
 	r.post('/:deviceId/events', async (req, res) => {
@@ -171,6 +172,42 @@ export function displayRoutes(c: Container) {
 	})
 	r.put('/:deviceId/hooks', async (req, res) => {
 		res.json(await d.v2.putHooks.execute(requireActor(req.actor), hardwareId(req), req.body))
+	})
+
+	// 2.4 (§5.3): acciones HTTP. `/hooks` es el alias de los webhooks de siempre.
+	r.get('/:deviceId/actions', async (req, res) => {
+		res.json(await d.v2.listActions.execute(requireActor(req.actor), hardwareId(req)))
+	})
+	r.put('/:deviceId/actions', async (req, res) => {
+		res.json(await d.v2.putActions.execute(requireActor(req.actor), hardwareId(req), req.body))
+	})
+	r.get('/:deviceId/actions/deliveries', async (req, res) => {
+		res.json(await d.v2.listDeliveries.execute(requireActor(req.actor), hardwareId(req)))
+	})
+	r.post('/:deviceId/actions/:actionId/test', async (req, res) => {
+		const { data } = ActionTestInput.parse(req.body ?? {})
+		res.json(await d.v2.testAction.execute(requireActor(req.actor), hardwareId(req), req.params.actionId, data))
+	})
+
+	// 2.4 (§6): pulsaciones simuladas y formateo remoto
+	r.post('/:deviceId/buttons', async (req, res) => {
+		await d.v2.press.execute(requireActor(req.actor), hardwareId(req), req.body)
+		res.status(202).json({ ok: true })
+	})
+	r.post('/:deviceId/reset', async (req, res) => {
+		await d.v2.reset.execute(requireActor(req.actor), hardwareId(req), req.body)
+		res.status(202).json({ ok: true })
+	})
+
+	// 2.4 (§9): descripciones de plantilla
+	r.get('/:deviceId/docs', async (req, res) => {
+		res.json(await d.v2.getDocs.execute(requireActor(req.actor), hardwareId(req)))
+	})
+	r.get('/:deviceId/templates/:templateId/docs', async (req, res) => {
+		res.json(await d.v2.getTemplateDocs.execute(requireActor(req.actor), hardwareId(req), req.params.templateId))
+	})
+	r.put('/:deviceId/templates/:templateId/docs', async (req, res) => {
+		res.json(await d.v2.putTemplateDocs.execute(requireActor(req.actor), hardwareId(req), req.params.templateId, req.body))
 	})
 
 	r.post('/:deviceId/validate', async (req, res) => {
@@ -199,6 +236,11 @@ export function displayRoutes(c: Container) {
 		const opts = AssetQuery.parse(req.query)
 		const actor = requireActor(req.actor)
 		res.json(await d.v2.uploadAsset.execute(actor, hardwareId(req), String(req.params.assetId), req.body, opts))
+	})
+	// «Limpiar sin usar» (2.4 §8.4)
+	r.delete('/:deviceId/assets', async (req, res) => {
+		if (req.query.unused !== 'true') throw new AppError(400, 'bad_request', 'Falta ?unused=true')
+		res.json(await d.v2.deleteUnusedAssets.execute(requireActor(req.actor), hardwareId(req)))
 	})
 	r.get('/:deviceId/assets', async (req, res) => {
 		res.json(await d.v2.listAssets.execute(requireActor(req.actor), hardwareId(req)))

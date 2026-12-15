@@ -604,7 +604,7 @@ describe('MDP2 /ws/device', () => {
 		const third = await device(tok2.token)
 		await synced(third, d.deviceId)
 		await agent.delete(path).expect(204)
-		expect(await third.close()).toEqual({ code: 1008, reason: 'pantalla borrada' })
+		expect(await third.close()).toEqual({ code: 1008, reason: 'unlinked' })
 		expect(await s.c.redis.exists(`mdp2:${d.id}`)).toBe(0)
 	})
 })
@@ -649,7 +649,7 @@ describe('MDP2 webhooks', () => {
 		expect(secret).toMatch(/^whsec_[\w-]{43}$/)
 		await agent.get(`${path}/hooks`).expect(200, hooks)
 		await agent.put(`${path}/hooks`).send(hooks).expect(200, hooks) // ya estaba: conserva el secreto sin enseñarlo
-		const stored = await s.c.pool.query('select secret_enc from display_webhooks where display_id = $1', [d.id])
+		const stored = await s.c.pool.query('select sign_secret_enc as secret_enc from display_actions where display_id = $1', [d.id])
 		expect(stored.rows).toHaveLength(1)
 		expect(stored.rows[0].secret_enc).not.toContain(secret.slice(6))
 
@@ -883,10 +883,12 @@ describe('MDP2 endurecimiento', () => {
 
 	it('variables que no caben en el búfer de la pantalla llegan en varios mensajes', async () => {
 		const { agent, d, path, tok } = await setup()
+		// 8000 B de texto que en JSON ocupan 48 KB; la plantilla las declara (2.4: un replace no lleva lo no declarado)
+		const vars = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`v${i}`, '\u0001'.repeat(200)]))
+		const declared = Object.fromEntries(Object.keys(vars).map((k) => [k, '']))
+		await agent.put(`${path}/template`).send({ id: 'inicio', vars: declared, layers: [{ id: 'base', items: [] }] }).expect(200)
 		const dev = await device(tok.token)
 		await synced(dev, d.deviceId, { limits: { tpl: 16384, msg: 175000 } })
-		// 8000 B de texto que en JSON ocupan 48 KB
-		const vars = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`v${i}`, '\u0001'.repeat(200)]))
 		const collect = async () => {
 			const got = [await dev.take(), ...(await dev.drain())]
 			for (const m of got) expect(Buffer.byteLength(JSON.stringify(m))).toBeLessThanOrEqual(16384)

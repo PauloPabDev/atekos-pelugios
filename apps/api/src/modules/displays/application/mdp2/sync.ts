@@ -1,4 +1,4 @@
-import { stripUi, type ClientMessage, type Element, type ServerMessage, type TemplateV2 } from '@atekos/shared/v2'
+import { pruneValues, stripUi, type ClientMessage, type Element, type ServerMessage, type TemplateV2 } from '@atekos/shared/v2'
 import type { DisplayAssetRepository, Mdp2Info, SyncProblem } from '../../domain/ports'
 import type { DisplayDeps } from '../access'
 import { toAssetInput } from './assets'
@@ -90,6 +90,10 @@ export async function syncDisplay(
 	// frescos: lo escrito durante la sincronización ya va aquí
 	const fresh = await deps.repo.findById(d.id)
 	if (!fresh) return 'gone'
-	link.send({ type: 'vars', mode: 'replace', v: deviceVars(fresh, deviceLists(link.info, template)) })
+	link.send({ type: 'vars', mode: 'replace', // nunca valores que la plantilla no declara (§8.4); las constantes de la pantalla, sí
+		v: deviceVars(
+			{ values: pruneValues(fresh.values, template).values, constants: fresh.constants },
+			deviceLists(link.info, template),
+		) })
 	return problems
 }

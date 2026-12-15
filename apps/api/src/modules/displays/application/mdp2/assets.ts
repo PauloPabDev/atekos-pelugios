@@ -3,14 +3,20 @@ import { rgb888 } from '@atekos/shared'
 import { PNG } from 'pngjs'
 import { Conflict, NotFound } from '../../../../shared/errors'
 import type { Actor } from '../../../devices/domain/policy'
-import type { ConvertOptions, DisplayAssetRepository, ImageConverter, StoredAsset } from '../../domain/ports'
-import { findV2, type DisplayDeps } from '../access'
+import type { AssetMeta, ConvertOptions, DisplayAssetRepository, DisplayRecord, ImageConverter, StoredAsset } from '../../domain/ports'
+import { activeTemplateV2, findV2, type DisplayDeps } from '../access'
 import { invalid, issue, quotaExceeded } from './issues'
 import { templateAssets } from './sync'
 
 export const ASSET_QUOTA = { count: LIMITS.assets, displayBytes: LIMITS.assetBytes, userBytes: 20 * 1024 * 1024 }
 
 type Deps = Pick<DisplayDeps, 'repo' | 'outbox'> & { assets: DisplayAssetRepository }
+
+/** 2.4 (§8.4): cada asset dice si la plantilla activa lo usa. */
+export async function withUsage(repo: Deps['repo'], d: DisplayRecord, metas: AssetMeta[]) {
+	const used = new Set(templateAssets(await activeTemplateV2(repo, d)))
+	return metas.map((m) => ({ ...m, usedByActive: used.has(m.id) }))
+}
 
 export class UploadAsset {
 	constructor(private readonly deps: Deps & { converter: ImageConverter }) {}
@@ -29,7 +35,7 @@ export class UploadAsset {
 			ASSET_QUOTA,
 		)
 		await outbox.publish(d.id, { kind: 'resync' }) // si la plantilla lo usa y cambió, llega ya
-		return saved
+		return (await withUsage(repo, d, [saved]))[0]!
 	}
 }
 
@@ -65,7 +71,7 @@ export class UpdateAsset {
 		const meta = (await assets.list(d.id)).find((a) => a.id === id)
 		if (!meta) throw NotFound('Asset')
 		await outbox.publish(d.id, { kind: 'resync' })
-		return meta
+		return (await withUsage(repo, d, [meta]))[0]!
 	}
 }
 
@@ -73,7 +79,8 @@ export class ListAssets {
 	constructor(private readonly deps: Pick<Deps, 'repo' | 'assets'>) {}
 
 	async execute(actor: Actor, hardwareId: string) {
-		return this.deps.assets.list((await findV2(this.deps.repo, actor, hardwareId)).id)
+		const d = await findV2(this.deps.repo, actor, hardwareId)
+		return withUsage(this.deps.repo, d, await this.deps.assets.list(d.id))
 	}
 }
 
@@ -102,7 +109,7 @@ export class GetAsset {
 		const d = await findV2(this.deps.repo, actor, hardwareId)
 		const meta = (await this.deps.assets.list(d.id)).find((a) => a.id === assetId)
 		if (!meta) throw NotFound('Asset')
-		return meta
+		return (await withUsage(this.deps.repo, d, [meta]))[0]!
 	}
 }
 
@@ -130,5 +137,21 @@ export class DeleteAsset {
 	async execute(actor: Actor, hardwareId: string, assetId: string) {
 		const d = await findV2(this.deps.repo, actor, hardwareId)
 		if (!(await this.deps.assets.delete(d.id, assetId))) throw NotFound('Asset')
+	}
+}
+
+// «Limpiar sin usar» (§8.4): borra las imágenes que ninguna plantilla de la pantalla usa. Las de otra plantilla
+// guardada se quedan: borrarlas la dejaría rota el día que se active.
+export class DeleteUnusedAssets {
+	constructor(private readonly deps: Pick<Deps, 'repo' | 'assets' | 'outbox'>) {}
+
+	async execute(actor: Actor, hardwareId: string) {
+		const { repo, assets, outbox } = this.deps
+		const d = await findV2(repo, actor, hardwareId)
+		const used = new Set((await repo.listTemplatesV2(d.id)).flatMap((t) => templateAssets(t.template)))
+		const deleted: string[] = []
+		for (const a of await assets.list(d.id)) if (!used.has(a.id) && (await assets.delete(d.id, a.id))) deleted.push(a.id)
+		if (deleted.length) await outbox.publish(d.id, { kind: 'resync' })
+		return { deleted }
 	}
 }

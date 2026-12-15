@@ -6,7 +6,7 @@ import type { Actor } from '../src/modules/devices/domain/policy'
 import { initialTemplateV2 } from '../src/modules/displays/application/create-display'
 import { PreviewDisplay } from '../src/modules/displays/application/mdp2/preview'
 import { ReceiveEvent, toPairs } from '../src/modules/displays/application/mdp2/events'
-import { makeWebhookDispatcher } from '../src/modules/displays/application/mdp2/webhooks'
+import { makeActionDispatcher } from '../src/modules/displays/application/mdp2/actions'
 import { syncDisplay, type Ack, type DeviceLink } from '../src/modules/displays/application/mdp2/sync'
 import { SendCommand } from '../src/modules/displays/application/send-command'
 import { convertImage } from '../src/modules/displays/infrastructure/convert-image'
@@ -87,7 +87,19 @@ describe('ReceiveEvent', () => {
 
 describe('webhooks: cola y topes', () => {
 	const cipher = makeCipher(Buffer.alloc(32).toString('base64'))
-	const hook = { id: 'h', event: 'b', url: 'https://x/', secretEnc: cipher.encrypt('s') }
+	const hook = {
+		id: 'h',
+		position: 0,
+		on: 'b',
+		name: 'b',
+		enabled: true,
+		method: 'POST' as const,
+		url: 'https://x/',
+		authType: 'none' as const,
+		sign: true,
+		signSecretEnc: cipher.encrypt('s'),
+		applyResponseVars: true,
+	}
 	const setup = (list: () => Promise<(typeof hook)[]>) => {
 		const counters = new Map<string, number>()
 		const redis = {
@@ -98,9 +110,9 @@ describe('webhooks: cola y topes', () => {
 		}
 		const post = vi.fn(async () => Buffer.from(''))
 		const logger = { warn: vi.fn() }
-		const hooks = makeWebhookDispatcher({
-			webhooks: { list, replace: vi.fn() },
-			sender: { allows: vi.fn(), post },
+		const hooks = makeActionDispatcher({
+			actions: { list, replace: vi.fn() },
+			sender: { allows: vi.fn(), post, request: post as never },
 			cipher,
 			setVars: { execute: vi.fn() },
 			redis: redis as never,

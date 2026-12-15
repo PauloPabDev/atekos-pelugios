@@ -1,8 +1,17 @@
-import { CmdMessage, EVENT_NAME, LIMITS, VAR_NAME, type ClientMessage, type Scalar } from '@atekos/shared/v2'
+import {
+	CmdMessage,
+	EVENT_NAME,
+	LIMITS,
+	VAR_NAME,
+	type AlertMessage,
+	type ClientMessage,
+	type EventsQuery,
+	type Scalar,
+} from '@atekos/shared/v2'
 import { z } from 'zod'
 import { Conflict, Unprocessable } from '../../../../shared/errors'
 import type { Actor } from '../../../devices/domain/policy'
-import type { DisplayDeviceState, DisplayEventHooks, DisplayRecord } from '../../domain/ports'
+import type { DisplayDeviceState, DisplayEventHooks, DisplayRecord, UiPublisher } from '../../domain/ports'
 import { findV2, type DisplayDeps } from '../access'
 import { invalid, issue } from './issues'
 import { parseVars, varsOptions } from './vars'
@@ -61,10 +70,19 @@ export class SendCmd {
 export class ListDeviceEvents {
 	constructor(private readonly deps: Pick<DisplayDeps, 'repo' | 'eventLog'>) {}
 
-	async execute(actor: Actor, hardwareId: string, limit: number) {
+	// `kind`: sin él, solo eventos (como siempre); `alert` y `all` (mezclados, más reciente primero) añaden `kind`.
+	async execute(actor: Actor, hardwareId: string, limit: number, kind: EventsQuery['kind'] = 'event') {
 		const d = await findV2(this.deps.repo, actor, hardwareId)
-		const events = await this.deps.eventLog.listDeviceEvents(d.id, limit)
-		return events.map(({ data, ...e }) => ({ ...e, data: Object.fromEntries(data) }))
+		const { eventLog } = this.deps
+		const events = kind === 'alert' ? [] : await eventLog.listDeviceEvents(d.id, limit)
+		const alerts = kind === 'event' ? [] : await eventLog.listDeviceAlerts(d.id, limit)
+		const plain = events.map(({ data, ...e }) => ({ ...e, data: Object.fromEntries(data) }))
+		if (kind === 'event') return plain
+		const as = alerts.map(({ data, ...a }) => ({ kind: 'alert' as const, ...a, data: Object.fromEntries(data) }))
+		if (kind === 'alert') return as
+		return [...plain.map((e) => ({ kind: 'event' as const, ...e })), ...as]
+			.sort((a, b) => b.ts.localeCompare(a.ts))
+			.slice(0, limit)
 	}
 }
 
@@ -83,16 +101,77 @@ export function toPairs(data: Record<string, Scalar>) {
 // siempre que esto no lance (así un fallo al guardar hace que la pantalla reintente).
 export class ReceiveEvent {
 	constructor(
-		private readonly deps: Pick<DisplayDeps, 'eventLog'> & { state: DisplayDeviceState; hooks: DisplayEventHooks },
+		private readonly deps: Pick<DisplayDeps, 'eventLog'> & {
+			state: DisplayDeviceState
+			hooks: DisplayEventHooks
+			ui?: UiPublisher
+		},
 	) {}
 
 	async execute(d: DisplayRecord, boot: number, m: DeviceMessage) {
-		const { state, eventLog, hooks } = this.deps
+		const { state, eventLog, hooks, ui } = this.deps
 		if (await state.isDuplicate(d.id, boot, m.id)) return
 		if (await state.takeEventSlot(d.id, MAX_EVENTS_PER_DAY)) {
 			const event = { name: m.name, data: toPairs(m.data), id: m.id, boot }
 			await eventLog.appendDeviceEvent({ displayId: d.id, ownerId: d.ownerId, ...event })
+			await ui
+				?.publish(d.ownerId, {
+					type: 'event',
+					data: { displayId: d.id, name: m.name, data: Object.fromEntries(event.data), at: new Date().toISOString(), id: m.id },
+				})
+				.catch(() => {}) // el panel no puede impedir el ack
 			hooks.dispatch(d, event)
+		}
+		await state.markEvent(d.id, boot, m.id)
+	}
+}
+
+// `alert` de la pantalla (§5.1): mismo contador, dedupe y `ack` que un `event`; además de guardarse sale por SSE y
+// dispara las acciones `alert:<code>` y `alert:*`.
+export class ReceiveAlert {
+	constructor(
+		private readonly deps: Pick<DisplayDeps, 'eventLog'> & {
+			state: DisplayDeviceState
+			hooks: DisplayEventHooks
+			ui?: UiPublisher
+		},
+	) {}
+
+	async execute(d: DisplayRecord, boot: number, m: AlertMessage) {
+		const { state, eventLog, hooks, ui } = this.deps
+		if (await state.isDuplicate(d.id, boot, m.id)) return
+		if (await state.takeEventSlot(d.id, MAX_EVENTS_PER_DAY)) {
+			const data = toPairs(m.data)
+			await eventLog.appendDeviceAlert({
+				displayId: d.id,
+				ownerId: d.ownerId,
+				id: m.id,
+				boot,
+				code: m.code,
+				level: m.level,
+				msg: m.msg,
+				data,
+			})
+			await ui
+				?.publish(d.ownerId, {
+					type: 'alert',
+					data: {
+						displayId: d.id,
+						code: m.code,
+						level: m.level,
+						msg: m.msg,
+						...(data.length && { data: Object.fromEntries(data) }),
+						at: new Date().toISOString(),
+					},
+				})
+				.catch(() => {})
+			// para {{data.x}}: los datos de la alerta y, además, su code, level y msg
+			hooks.dispatch(d, {
+				name: `alert:${m.code}`,
+				data: [...data, ['code', m.code], ['level', m.level], ['msg', m.msg]],
+				id: m.id,
+				boot,
+			})
 		}
 		await state.markEvent(d.id, boot, m.id)
 	}

@@ -1,16 +1,25 @@
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { DisplayTemplate } from '@atekos/shared'
-import { stripUi, templateRev, type TemplateV2 } from '@atekos/shared/v2'
+import { pruneValues, stripUi, templateRev, type TemplateV2 } from '@atekos/shared/v2'
 import { apiTokens, displays, displayTemplates, users } from '../../../db/schema'
 import { quotaExceeded } from '../application/mdp2/issues'
 import { Conflict, NotFound, Unprocessable } from '../../../shared/errors'
-import type { DisplayRecord, DisplayRepository } from '../domain/ports'
+import type { DisplayRecord, DisplayRepository, SavedDisplay } from '../domain/ports'
 
 type Row = typeof displays.$inferSelect
 
+// Sin secretHash: solo lo lee el enrolment (secretHash/setSecretHash)
 const toRecord = (r: Row): DisplayRecord => ({
-	...r,
+	id: r.id,
+	ownerId: r.ownerId,
+	hardwareId: r.hardwareId,
+	name: r.name,
+	protocol: r.protocol,
+	activeTemplateId: r.activeTemplateId,
+	values: r.values,
+	constants: r.constants,
+	info: r.info,
 	lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
 	createdAt: r.createdAt.toISOString(),
 	updatedAt: r.updatedAt.toISOString(),
@@ -21,6 +30,14 @@ async function one(q: Promise<Row[]>) {
 	const [row] = await q
 	if (!row) throw NotFound('Pantalla')
 	return toRecord(row)
+}
+
+// §8.4: al activar una plantilla 2.x, los valores se quedan con lo que declara; devuelve la pantalla ya podada.
+async function prune(tx: Pick<NodePgDatabase, 'update'>, d: DisplayRecord, template: TemplateV2): Promise<SavedDisplay> {
+	const { values, pruned } = pruneValues(d.values, template)
+	if (!pruned.length) return { ...d, prunedVars: [] }
+	const [row] = await tx.update(displays).set({ values }).where(eq(displays.id, d.id)).returning()
+	return { ...toRecord(row!), prunedVars: pruned }
 }
 
 const now = sql`clock_timestamp()`
@@ -125,13 +142,15 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 				.where(templateKey(displayId, templateId))
 			if (!t) throw Unprocessable('template_not_found', `No existe la plantilla ${templateId}`)
 			if (!t.enabled) throw Unprocessable('template_disabled', `La plantilla ${templateId} está desactivada`)
-			const display = await one(
+			const updated = await one(
 				tx
 					.update(displays)
 					.set({ activeTemplateId: templateId, updatedAt: now })
 					.where(eq(displays.id, displayId))
 					.returning(),
 			)
+			const display =
+				updated.protocol === 2 ? await prune(tx, updated, t.body as unknown as TemplateV2) : { ...updated, prunedVars: [] }
 			return { display, template: t.body as DisplayTemplate }
 		})
 	},
@@ -227,14 +246,23 @@ export const makePgDisplayRepository = (db: NodePgDatabase): DisplayRepository =
 						...(activate && { enabled: true }),
 					},
 				})
-			return one(
+			const saved = await one(
 				tx
 					.update(displays)
 					.set({ ...(activate && { activeTemplateId: template.id }), updatedAt: now })
 					.where(eq(displays.id, displayId))
 					.returning(),
 			)
+			// la activa (recién activada o editada) poda; guardar otra sin activarla no toca nada
+			return saved.activeTemplateId === template.id ? prune(tx, saved, template) : { ...saved, prunedVars: [] }
 		})
+	},
+	async secretHash(id) {
+		const [row] = await db.select({ h: displays.secretHash }).from(displays).where(eq(displays.id, id))
+		return row?.h ?? null
+	},
+	async setSecretHash(id, hash) {
+		await db.update(displays).set({ secretHash: hash }).where(eq(displays.id, id))
 	},
 	setConstants(id, constants) {
 		return one(db.update(displays).set({ constants, updatedAt: now }).where(eq(displays.id, id)).returning())

@@ -126,12 +126,14 @@ export class EditTemplateV2 {
 		const saved = await repo.saveTemplateV2(d.id, template, MAX_TEMPLATES_PER_DISPLAY, current.version)
 		const active = saved.activeTemplateId === id
 		if (active) await outbox.publish(d.id, { kind: 'resync' })
+		if (active && saved.prunedVars.length) await outbox.publish(d.id, { kind: 'vars', keys: null })
 		return {
 			deviceId: d.hardwareId,
 			templateId: id,
 			version: current.version + 1,
 			rev: templateRev(stripUi(template)),
 			active,
+			prunedVars: active ? saved.prunedVars : [],
 			online: await presence.isOnline(d.id),
 			layers: template.layers.map((l) => ({ id: l.id, items: l.items.length })),
 		}

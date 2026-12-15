@@ -213,13 +213,21 @@ Texto: caja superior en y. Fuentes y tamaños (px): ${FONTS.map((f) => `${f} ${s
 
 ## Reglas y acciones
 - on: start, connect, disconnect, frame (2.1), btn0.short|long|down|up (0–15), every (+ms ≥ 50), change (+var), when (+cond, al pasar a verdadera), event (+name).
-- Acciones (${ACTION_VERBS.join(', ')}): {"set":{"a":1}} · {"inc":"n","by":1} · {"toggle":"f"} · {"front":"capa"} · {"z":"capa","to":5} · {"play":"tl"} · {"seek":"tl","to":0} · {"send":"nombre","data":{"k":"=a"}} (evento al servidor; con manage_webhooks llama a tu URL) · {"after":3000,"id":"x","do":[…]} · {"cancel":"x"} · {"brightness":40} · {"rotate":90}. Todas admiten "if".
+- Acciones (${ACTION_VERBS.join(', ')}): {"set":{"a":1}} · {"inc":"n","by":1} · {"toggle":"f"} · {"front":"capa"} · {"z":"capa","to":5} · {"play":"tl"} · {"seek":"tl","to":0} · {"send":"nombre","data":{"k":"=a"}} (evento al servidor; con manage_actions llama a tu URL) · {"after":3000,"id":"x","do":[…]} · {"cancel":"x"} · {"brightness":40} · {"rotate":90}. Todas admiten "if".
 
 ## Novedades 2.1 (piden firmware 2.1; skills «logica», «juegos» y «datos-mensajes-eventos»)
 - Acciones: {"cycle":["a","b"],"by":1} rota capas · {"if":"x>3","then":[…],"else":[…]} · {"for":"i","from":0,"to":4,"do":[…]} · {"call":"fn","args":{"x":1}} · {"put":"lista","i":0,"v":1} · {"fill":"lista","v":0} · {"seed":7}.
 - Campos: lists {nombre: [0,0] | {size, fill}} (at('nombre',i), size('nombre')), defs {nombre: "expresión"}, functions {nombre: [acciones]}, ui (solo para el panel: no llega a la placa).
 - rand(a,b), noise(x,s), hit(…rectángulos…), dist(…); $id y $uid; on:frame una vez por tick.
 - Las constantes de cada pantalla (set_display_constants) llegan como variables.
+
+## Novedades 2.4 (piden firmware 2.4: info.caps.ext ≥ 2; si no, unsupported_by_device)
+- Documenta cada plantilla que hagas: ui.desc (≤ 160 caracteres, qué hace) y ui.inputs por variable (label, desc, tipo), y guarda las instrucciones largas con set_template_docs (Markdown ≤ 16 KB: variables y valores, eventos que acepta, botones, ejemplos). get_template_docs las lee junto con el resumen derivado de la plantilla: léelo antes de tocar una plantilla ajena. Las instrucciones nunca llegan a la placa.
+- Alertas: {"alert":"low_signal","level":"warn","msg":"WiFi {rssi} dBm"} (code [a-z0-9_]{1,24}, level info|warn|error, msg ≤ ${LIMITS.alertMsgBytes} B, ≤ ${LIMITS.alerts} por plantilla). Llegan al servidor y al historial (list_display_events con kind "alert"); como mucho una por code cada 60 s. La placa también avisa sola (WiFi débil, poca memoria…).
+- Brillo: screen.brightness (1–100, tope ${LIMITS.brightness} % por defecto) y la variable $brightness (lectura) además de {"brightness":40}.
+- Botones simulados: press_button {press: "short"|"long"} dispara btn0.short|long como si se pulsara; sirve para probar. Con la placa sin conexión da 409 offline.
+- Al cambiar de plantilla se borran los valores de variables que la nueva no declara; la respuesta trae prunedVars (las que se perdieron). Si las necesitas, vuelve a darles valor con set_vars.
+- Acciones HTTP (manage_actions, hasta 10): una regla de la plantilla {"send":"venta","data":{"total":"=total"}} o una alerta llevan a una petición HTTPS del servidor. Ej. con token: {"on":"venta","name":"Registrar","method":"POST","url":"https://api.ejemplo.com/ventas","auth":{"type":"bearer","secret":"TOKEN"},"body":{"type":"json","content":{"total":"{{data.total}}"}}} o {"auth":{"type":"header","name":"X-Api-Key","secret":"CLAVE"}}. Huecos {{data.x}}, {{name}}, {{display}}, {{ts}} en url, query, cabeceras y cuerpo. «on» también admite "alert:<code>" y "alert:*". El secreto no se devuelve nunca (hasSecret). Prueba con manage_actions {test: id}. Con applyResponseVars una respuesta {"vars":{…}} actualiza la pantalla.
 
 ## Ejemplo completo
 ${json(EXAMPLE)}

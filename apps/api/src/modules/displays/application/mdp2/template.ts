@@ -7,13 +7,17 @@ import {
 	type ValidateResult,
 } from '@atekos/shared/v2'
 import type { Actor } from '../../../devices/domain/policy'
-import type { DisplayAssetRepository, DisplayRecord, Mdp2Info } from '../../domain/ports'
+import type { DisplayAssetRepository, DisplayDocsRepository, DisplayRecord, Mdp2Info } from '../../domain/ports'
 import { findV2, toDisplay, type DisplayDeps } from '../access'
+import { withUsage } from './assets'
 import { invalid } from './issues'
 
 export const MAX_TEMPLATES_PER_DISPLAY = 100 // viven en el servidor: la placa guarda una
 
-type Deps = Pick<DisplayDeps, 'repo' | 'presence' | 'outbox'> & { assets: DisplayAssetRepository }
+type Deps = Pick<DisplayDeps, 'repo' | 'presence' | 'outbox'> & {
+	assets: DisplayAssetRepository
+	docs: DisplayDocsRepository
+}
 
 // Lo que anunció su último hello; sin hello, nada que comprobar.
 type DeviceCard = Pick<Mdp2Info, 'caps' | 'limits' | 'display'>
@@ -45,11 +49,12 @@ async function check(assets: DisplayAssetRepository, d: DisplayRecord, body: unk
 	return validateTemplate(body, { assets: own, ...deviceOptions(d.info as Mdp2Info | null) })
 }
 
-export async function toDetailV2(deps: Omit<Deps, 'outbox'>, d: DisplayRecord) {
-	const [templates, assets, online] = await Promise.all([
+export async function toDetailV2(deps: Omit<Deps, 'outbox'>, d: DisplayRecord, prunedVars?: string[]) {
+	const [templates, assets, online, docs] = await Promise.all([
 		deps.repo.listTemplatesV2(d.id),
 		deps.assets.list(d.id),
 		deps.presence.isOnline(d.id),
+		deps.docs.get(d.id, d.activeTemplateId),
 	])
 	const active = templates.find((t) => t.template.id === d.activeTemplateId)!
 	return {
@@ -60,8 +65,11 @@ export async function toDetailV2(deps: Omit<Deps, 'outbox'>, d: DisplayRecord) {
 		templates: templates.map(({ template, version, rev, enabled }) => ({ id: template.id, version, rev, enabled })),
 		vars: d.values,
 		constants: d.constants,
-		assets,
+		assets: await withUsage(deps.repo, d, assets),
 		info: d.info,
+		// 2.4 (§9): la descripción corta viaja con la plantilla; las instrucciones largas, aparte
+		docs: { short: (active.template.ui as { desc?: string } | undefined)?.desc ?? '', hasInstructions: !!docs },
+		...(prunedVars && { prunedVars }),
 	}
 }
 
@@ -113,6 +121,8 @@ export class PutTemplateV2 {
 		const template = await assertTemplate(this.deps.assets, d, body)
 		const display = await this.deps.repo.saveTemplateV2(d.id, template, MAX_TEMPLATES_PER_DISPLAY, undefined, activate)
 		await this.deps.outbox.publish(d.id, { kind: 'resync' })
-		return toDetailV2(this.deps, display)
+		// §8.4: lo que la plantilla nueva ya no declara se borró de los valores
+		if (display.prunedVars.length) await this.deps.outbox.publish(d.id, { kind: 'vars', keys: null })
+		return toDetailV2(this.deps, display, display.prunedVars)
 	}
 }

@@ -17,6 +17,8 @@ import { communityRoutes } from './modules/community/http-routes'
 import { sharingRoutes } from './modules/sharing/http-routes'
 import { oauthConsentRoutes, oauthServerRoutes } from './modules/oauth/infrastructure/http-routes'
 import { MCP_PATH } from './modules/oauth/application/provider'
+import { enrollRoutes, claimRoutes } from './modules/enrollment/http-routes'
+import { liveRoutes } from './modules/live/http-routes'
 import { mcpRoutes } from './mcp/http-routes'
 import { CONTRACT_FILES, contractJson, contractV2, type ContractFile } from './contract'
 
@@ -89,6 +91,8 @@ export function buildApp(c: Container) {
 	}
 	api.get('/contract/v2/:file', (req, res) => sendV2(req.params.file, res))
 	api.get('/contract/v2/fonts/:file', (req, res) => sendV2(`fonts/${req.params.file}`, res))
+	// 2.4 (§3.1): la placa se registra sin sesión y su Bearer no es un token de API: va antes de `authenticate`.
+	api.use('/enroll', enrollRoutes(c))
 	// Después de /health: el healthcheck no depende de Redis para resolver el actor.
 	api.use(authenticate(c))
 	// Resto de la API (§9): 300 por minuto por actor, o por IP si es anónimo.
@@ -102,6 +106,8 @@ export function buildApp(c: Container) {
 	)
 	api.use('/auth', authRoutes(c))
 	api.use('/tokens', tokenRoutes(c))
+	api.use('/claims', claimRoutes(c))
+	api.use(liveRoutes(c))
 	api.use(deviceRoutes(c))
 	api.use(telemetryRoutes(c))
 	api.use(scheduleRoutes(c))

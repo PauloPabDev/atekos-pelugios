@@ -461,7 +461,7 @@ describe('displays', () => {
 		expect(res.text).toBe('')
 		expect(await s.c.redis.exists(`tok:${hash}`)).toBe(0)
 		await anon().get(api('/displays')).set(bearer(t.token)).expect(401)
-		expect(await drain(d.id)).toEqual([{ type: 'close' }])
+		expect(await drain(d.id)).toEqual([{ type: 'close', reason: 'unlinked' }])
 		await agent.get(api(d.path)).expect(404)
 		await agent.delete(api(d.path)).expect(404)
 		expect(await s.c.db.select().from(displayTemplates).where(eq(displayTemplates.displayId, d.id))).toEqual([])

@@ -18,7 +18,7 @@ import {
 import { sql } from 'drizzle-orm'
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { DisplayInfo, DisplayTemplate, ScheduleAction, ScheduleResult, ScheduleWhen } from '@atekos/shared'
-import type { TemplateV2, Vars } from '@atekos/shared/v2'
+import type { ActionBody, TemplateV2, Vars } from '@atekos/shared/v2'
 import type { LibraryAsset, Permission } from '@atekos/shared'
 import type { Constants, Mdp2Info } from '../modules/displays/domain/ports'
 
@@ -74,6 +74,7 @@ export const displays = pgTable('displays', {
 	info: jsonb('info').$type<DisplayInfo | Mdp2Info>(), // la última ficha de la placa (hello o device.info)
 	lastSeenAt: timestamp('last_seen_at', { withTimezone: true }), // último contacto de la placa
 	sharingPaused: boolean('sharing_paused').notNull().default(false), // los invitados no entran
+	secretHash: text('secret_hash'), // 2.4 (§1): sha256 del secreto de la placa; null = vinculada con token, sin enrolment
 	createdAt: createdAt(),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
@@ -119,20 +120,68 @@ export const displayAssets = pgTable(
 	(t) => [primaryKey({ columns: [t.displayId, t.assetId] })],
 )
 
-// MDP2: webhooks de una pantalla (la lógica de entrega llega en otra tanda)
-export const displayWebhooks = pgTable(
-	'display_webhooks',
+// 2.4 (§5.3): acciones HTTP de una pantalla; sustituyen a display_webhooks. Los secretos van cifrados.
+export const displayActions = pgTable(
+	'display_actions',
 	{
 		id: uuid('id').primaryKey().defaultRandom(),
 		displayId: uuid('display_id')
 			.notNull()
 			.references(() => displays.id, { onDelete: 'cascade' }),
-		event: text('event').notNull(),
+		position: integer('position').notNull().default(0),
+		on: text('on').notNull(), // evento de la plantilla, alert:<code> o alert:*
+		name: text('name').notNull(),
+		enabled: boolean('enabled').notNull().default(true),
+		method: text('method').notNull().default('POST'),
 		url: text('url').notNull(),
-		secretEnc: text('secret_enc').notNull(),
+		query: jsonb('query').$type<Record<string, string>>(),
+		headers: jsonb('headers').$type<Record<string, string>>(),
+		body: jsonb('body').$type<ActionBody>(), // null = el JSON {display,name,data,id,ts} de los webhooks
+		authType: text('auth_type').$type<'none' | 'bearer' | 'header'>().notNull().default('none'),
+		authName: text('auth_name'),
+		authSecretEnc: text('auth_secret_enc'),
+		sign: boolean('sign').notNull().default(false),
+		signSecretEnc: text('sign_secret_enc'),
+		applyResponseVars: boolean('apply_response_vars').notNull().default(false),
 		createdAt: createdAt(),
 	},
-	(t) => [index('display_webhooks_display').on(t.displayId)],
+	(t) => [index('display_actions_display').on(t.displayId, t.position)],
+)
+
+// 2.4 (§3): una placa pide vincularse (`POST /enroll`); el código y el pollToken se guardan hasheados.
+export const deviceEnrollments = pgTable(
+	'device_enrollments',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		deviceId: text('device_id').notNull(), // hardwareId normalizado
+		secretHash: text('secret_hash').notNull(),
+		codeHash: text('code_hash').notNull().unique(),
+		pollHash: text('poll_hash').notNull().unique(),
+		fw: text('fw').notNull().default(''),
+		takeover: boolean('takeover').notNull().default(false),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		claimedAt: timestamp('claimed_at', { withTimezone: true }),
+		displayId: uuid('display_id').references(() => displays.id, { onDelete: 'set null' }),
+		name: text('name'), // el de la pantalla vinculada, para el `poll`
+		tokenEnc: text('token_enc'), // el token cifrado, solo hasta que el `poll` lo entrega
+		tokenExpiresAt: timestamp('token_expires_at', { withTimezone: true }),
+		createdAt: createdAt(),
+	},
+	(t) => [index('device_enrollments_device').on(t.deviceId), index('device_enrollments_expires').on(t.expiresAt)],
+)
+
+// 2.4 (§9): instrucciones largas de una plantilla (para personas e IA); nunca van a la placa.
+export const displayTemplateDocs = pgTable(
+	'display_template_docs',
+	{
+		displayId: uuid('display_id')
+			.notNull()
+			.references(() => displays.id, { onDelete: 'cascade' }),
+		templateId: text('template_id').notNull(),
+		instructions: text('instructions').notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.displayId, t.templateId] })],
 )
 
 export const apiTokens = pgTable('api_tokens', {

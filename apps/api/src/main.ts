@@ -36,6 +36,7 @@ const scheduler = setInterval(async () => {
 const shutdown = (signal: string) => {
 	logger.info({ signal }, 'cerrando')
 	clearInterval(scheduler)
+	c.live.close() // los SSE abiertos no dejarían cerrar el servidor
 	server.close(async () => {
 		await c.close()
 		process.exit(0)

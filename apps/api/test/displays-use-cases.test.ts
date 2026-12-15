@@ -38,7 +38,7 @@ function fakes() {
 		})),
 	}
 	const outbox = { publish: vi.fn(async () => {}), subscribe: vi.fn(async () => {}) } satisfies DisplayOutbox
-	const presence = { add: vi.fn(), renew: vi.fn(), remove: vi.fn(), isOnline: vi.fn(async () => false) }
+	const presence = { add: vi.fn(), renew: vi.fn(), remove: vi.fn(), isOnline: vi.fn(async () => false), since: vi.fn(async () => null) }
 	// Tope pequeño (el real es DISPLAY_MAX_TEMPLATE_BYTES) para probar el 413 con plantillas cortas.
 	return {
 		repo,

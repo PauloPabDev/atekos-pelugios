@@ -12,12 +12,15 @@ export class PatchDisplay {
 	async execute(actor: Actor, hardwareId: string, patch: PatchDisplayInput) {
 		const { repo, outbox } = this.deps
 		let d = await findAdmin(repo, actor, hardwareId)
+		let prunedVars: string[] | undefined // 2.4 §8.4: lo que la plantilla activada ya no declara
 		const changes = patch.activeTemplateId !== undefined && patch.activeTemplateId !== d.activeTemplateId
 		// en 2.x activar la que ya lo está la reenvía
 		if (d.protocol === 2 && patch.activeTemplateId !== undefined) {
 			const t = await repo.findTemplate(d.id, patch.activeTemplateId)
 			if (t) assertDeviceAccepts(d, t as unknown as TemplateV2)
-			d = (await repo.setActive(d.id, patch.activeTemplateId)).display
+			const saved = await repo.setActive(d.id, patch.activeTemplateId)
+			d = saved.display
+			prunedVars = saved.display.prunedVars
 			await outbox.publish(d.id, { kind: 'resync' })
 		} else if (changes) {
 			// Se lee antes para comprobar el tamaño sin haber guardado nada; setActive lo vuelve a exigir con la fila bloqueada.
@@ -29,6 +32,6 @@ export class PatchDisplay {
 			await publishAll(outbox, d.id, snapshotMessages(display, template))
 		}
 		if (patch.name !== undefined) d = await repo.rename(d.id, patch.name)
-		return toDisplay(d, await this.deps.presence.isOnline(d.id))
+		return { ...toDisplay(d, await this.deps.presence.isOnline(d.id)), ...(prunedVars && { prunedVars }) }
 	}
 }

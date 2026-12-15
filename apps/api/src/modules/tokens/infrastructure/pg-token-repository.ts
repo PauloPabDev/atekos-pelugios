@@ -64,6 +64,16 @@ export const makePgTokenRepository = (db: NodePgDatabase): TokenRepository => ({
 			.returning({ hash: apiTokens.tokenHash, displayId: apiTokens.displayId, scopes: apiTokens.scopes })
 		return row ? { ...row, scopes: row.scopes as Scope[] } : null
 	},
+	async revokeByDisplay(displayId) {
+		const rows = await db
+			.update(apiTokens)
+			.set({ revokedAt: sql`now()` })
+			.where(
+				and(eq(apiTokens.displayId, displayId), isNull(apiTokens.revokedAt), sql`'display:connect' = any(${apiTokens.scopes})`),
+			)
+			.returning({ hash: apiTokens.tokenHash })
+		return rows.map((r) => r.hash)
+	},
 	async findActiveByHash(hash) {
 		const [row] = await db
 			.select({

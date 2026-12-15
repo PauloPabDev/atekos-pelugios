@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ClientMessage, LIMITS, type ServerMessage, type Vars } from '@atekos/shared/v2'
+import { AlertMessage, ClientMessage, LIMITS, pruneValues, type ServerMessage, type Vars } from '@atekos/shared/v2'
 import type { Logger } from 'pino'
 import { WebSocket } from 'ws'
 import type { Container } from '../container'
@@ -14,7 +14,7 @@ import {
 } from '../modules/displays/application/mdp2/sync'
 import { activeTemplateV2 } from '../modules/displays/application/access'
 import { deviceVars } from '../modules/displays/application/mdp2/vars'
-import type { DisplayRecord, Mdp2Info, Mdp2Signal, SyncProblem } from '../modules/displays/domain/ports'
+import type { DisplayRecord, Mdp2Info, Mdp2Signal, OutMessage, SyncProblem } from '../modules/displays/domain/ports'
 import { hit } from '../shared/rate-limit'
 
 // Conexión de una pantalla MDP2 (CONTRATO §10). El servidor no se fía de ella: cola acotada, cubo de fichas y todo
@@ -58,17 +58,35 @@ export function makeV2Connection(o: {
 	onReady: (generation: () => number | undefined) => void
 }) {
 	const { ws, display: d, connId, c, log } = o
-	const { repo, presence, outbox, v2 } = c.displays
+	const { repo, presence, outbox, v2, ui } = c.displays
 	let ready = false
 	let synced = false // hello procesado: la salida puede empezar
 	let generation: number | undefined
 	let info: Mdp2Info | undefined
 	let boot = 0
 	let link: DeviceLink
+	// §7: `info` hacia el panel como mucho cada 5 s
+	let infoAt = 0
+	const announceInfo = () => {
+		if (!info || Date.now() - infoAt < 5000) return
+		infoAt = Date.now()
+		ui.publish(d.ownerId, {
+			type: 'info',
+			data: {
+				displayId: d.id,
+				fw: info.fw,
+				...(info.rssi !== undefined && { rssi: info.rssi }),
+				...((info.heap ?? info.mem?.heap) !== undefined && { heap: (info.heap ?? info.mem?.heap)! }),
+				...(info.mem && { fs: info.mem.fs }),
+				...(info.uptime !== undefined && { uptime: info.uptime }),
+				...(info.errors !== undefined && { errors: info.errors }),
+			},
+		}).catch((err) => log.warn({ err }, 'no se pudo avisar al panel'))
+	}
 
 	// ---------- Salida ----------
 
-	function send(msg: ServerMessage) {
+	function send(msg: OutMessage) {
 		// Lo que no es un asset la pantalla lo recibe en un búfer del tamaño de su plantilla (no de `limits.msg`):
 		// las variables que no quepan van troceadas, y las de un evento, por delante de él.
 		const v = msg.type === 'vars' || msg.type === 'event' ? msg.v : undefined
@@ -87,7 +105,7 @@ export function makeV2Connection(o: {
 		transmit(msg)
 	}
 
-	function transmit(msg: ServerMessage) {
+	function transmit(msg: OutMessage) {
 		if (ws.readyState !== WebSocket.OPEN) return
 		if (ws.bufferedAmount > MAX_BUFFERED) return ws.terminate()
 		const data = JSON.stringify(msg)
@@ -127,7 +145,7 @@ export function makeV2Connection(o: {
 	}
 
 	// Lo pendiente se acumula sin crecer (las variables, por clave) y se lee de la BD justo al enviarlo.
-	const pending = { resync: false, replace: false, keys: new Set<string>(), queue: [] as ServerMessage[] }
+	const pending = { resync: false, replace: false, keys: new Set<string>(), queue: [] as OutMessage[] }
 	let pumping = false
 
 	function notify(s: Mdp2Signal) {
@@ -162,8 +180,16 @@ export function makeV2Connection(o: {
 					pending.keys.clear()
 					const fresh = await repo.findById(d.id)
 					if (!fresh) return ws.close(1008, 'pantalla borrada')
-					const all = deviceVars(fresh, deviceLists(info!, await activeTemplateV2(repo, fresh)))
-					if (keys === null) send({ type: 'vars', mode: 'replace', v: all })
+					const active = await activeTemplateV2(repo, fresh)
+					const lists = deviceLists(info!, active)
+					const all = deviceVars(fresh, lists)
+					// §8.4: un `replace` nunca lleva valores que la plantilla no declara (las constantes, sí)
+					if (keys === null)
+						send({
+							type: 'vars',
+							mode: 'replace',
+							v: deviceVars({ values: pruneValues(fresh.values, active).values, constants: fresh.constants }, lists),
+						})
 					else
 						send({
 							type: 'vars',
@@ -229,8 +255,15 @@ export function makeV2Connection(o: {
 			.finally(() => queued--)
 	}
 
+	// 2.4: `alert` va aparte de ClientMessage (que es del contrato 2.2) y se ignora si la placa no es 2.4
 	async function handle(json: unknown) {
 		if (ws.readyState !== WebSocket.OPEN) return
+		if (ready && (json as { type?: unknown } | null)?.type === 'alert') {
+			const a = AlertMessage.safeParse(json)
+			if (!a.success) return log.warn({ issues: a.error.issues }, 'alert ignorada')
+			await v2.receiveAlert.execute(d, boot, a.data)
+			return send({ type: 'ack', of: 'alert', id: a.data.id })
+		}
 		const r = ClientMessage.safeParse(json)
 		if (!ready && r.data?.type !== 'hello') return ws.close(1008, 'falta hello')
 		if (!r.success)
@@ -253,6 +286,7 @@ export function makeV2Connection(o: {
 					Object.entries(m).filter(([k]) => !['type', 'protocol', 'deviceId', 'have'].includes(k)),
 				)
 				info = { ...info!, ...rest, receivedAt: new Date().toISOString() }
+				announceInfo()
 				return repo.seen(d.id, info)
 			}
 		}
@@ -286,6 +320,12 @@ export function makeV2Connection(o: {
 		await outbox.publish(d.id, { type: 'close', before: generation, reason: 'otra conexión' })
 		await presence.add(d.id, connId)
 		if (ws.readyState !== WebSocket.OPEN) return presence.remove(d.id, connId) // se cerró mientras tanto
+		const since = await presence.since(d.id)
+		await ui.publish(d.ownerId, {
+			type: 'presence',
+			data: { displayId: d.id, online: true, at: new Date().toISOString(), ...(since && { connectedSince: since }) },
+		})
+		announceInfo()
 		await repo.seen(d.id, info)
 		synced = true
 		pending.resync = true

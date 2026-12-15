@@ -4,6 +4,13 @@ import { BlockList, isIP } from 'node:net'
 import { guardedLookup, makeIpGuard } from '../../../shared/ssrf'
 import type { WebhookSender } from '../domain/ports'
 
+// Respondió, pero no con 2xx: el estado se ve en el registro de entregas.
+export class HttpStatusError extends Error {
+	constructor(readonly status: number) {
+		super(`respondió ${status}`)
+	}
+}
+
 // Webhooks de MDP2 (SERVIDOR.md): solo https al 443, sin credenciales, redirecciones ni conexiones reutilizadas.
 
 const TIMEOUT_MS = 5000 // DNS + TLS + cuerpo
@@ -49,12 +56,15 @@ export const webhookSender: WebhookSender = {
 		})
 	},
 	async post(raw, headers, body) {
+		return (await webhookSender.request('POST', raw, headers, body)).body
+	},
+	async request(method, raw, headers, body) {
 		const url = parse(raw)
 		if (!url) throw new Error('destino no permitido')
 		const signal = AbortSignal.timeout(TIMEOUT_MS)
 		const res = await new Promise<IncomingMessage>((resolve, reject) => {
 			https
-				.request(url, { method: 'POST', agent: false, lookup, signal, headers }, resolve)
+				.request(url, { method, agent: false, lookup, signal, headers }, resolve)
 				.on('error', reject)
 				// p. ej. un 101: se cierra sin respuesta ni error y la entrega quedaría colgada
 				.on('close', () => reject(new Error('cerrada sin respuesta')))
@@ -62,7 +72,7 @@ export const webhookSender: WebhookSender = {
 		})
 		try {
 			const status = res.statusCode ?? 0
-			if (status < 200 || status >= 300) throw new Error(`respondió ${status}`)
+			if (status < 200 || status >= 300) throw new HttpStatusError(status)
 			const chunks: Buffer[] = []
 			let size = 0
 			for await (const chunk of res as AsyncIterable<Buffer>) {
@@ -70,7 +80,7 @@ export const webhookSender: WebhookSender = {
 				if (size > MAX_RESPONSE) throw new Error('respuesta demasiado grande')
 				chunks.push(chunk)
 			}
-			return Buffer.concat(chunks)
+			return { status, body: Buffer.concat(chunks) }
 		} finally {
 			res.destroy()
 		}

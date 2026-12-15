@@ -1,9 +1,11 @@
 import type { RedisClientType as Redis } from 'redis'
 import type { DisplayPresence } from '../domain/ports'
 
-const CONN_TTL_MS = 25_000 // > 2 pings de 10 s: una conexión viva siempre se renueva antes de caducar
+// ping cada 15 s y plazo de pong de 10 s: una conexión viva se renueva siempre antes de caducar (y una muerta se cierra a los 25 s)
+const CONN_TTL_MS = 40_000
 const KEY_TTL_SEC = 120
 const key = (displayId: string) => `dpres:${displayId}`
+const sinceKey = (displayId: string) => `dsince:${displayId}`
 
 // ZSET de DISENO §2: miembro = connId, score = expiración en ms. Online = algún score en el futuro.
 export const makeRedisDisplayPresence = (redis: Redis): DisplayPresence => {
@@ -17,11 +19,15 @@ export const makeRedisDisplayPresence = (redis: Redis): DisplayPresence => {
 			.exec()
 	}
 	return {
-		add,
+		async add(displayId, connId) {
+			await add(displayId, connId)
+			await redis.set(sinceKey(displayId), new Date().toISOString(), { EX: 86_400 })
+		},
 		renew: add,
 		async remove(displayId, connId) {
 			await redis.zRem(key(displayId), connId)
 		},
+		since: (displayId) => redis.get(sinceKey(displayId)),
 		async isOnline(displayId) {
 			return (await redis.zCount(key(displayId), Date.now(), '+inf')) > 0
 		},
