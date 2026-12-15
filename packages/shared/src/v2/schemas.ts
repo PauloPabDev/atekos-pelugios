@@ -61,6 +61,11 @@ export const LIMITS = {
 	forIterations: 256,
 	uiInputs: 32,
 	uiPresets: 16,
+	uiDesc: 160, // 2.4 (§9): ui.desc, en caracteres
+	uiInputDesc: 80,
+	brightness: 50, // 2.4 (§6.3): tope de brillo (= hello.limits.brightness)
+	alerts: 8, // 2.4 (§5.2): acciones `alert` escritas por plantilla
+	alertMsgBytes: 80,
 	literalBytes: 12 * 1024,
 	maxMs: 86_400_000,
 } as const
@@ -100,6 +105,8 @@ export const TEMPLATE_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/
 export const ID = /^[a-z0-9][a-z0-9_-]{0,23}$/
 export const EVENT_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/
 export const VAR_NAME = /^[a-z_][a-z0-9_]{0,31}$/
+export const ALERT_CODE = /^[a-z0-9_]{1,24}$/
+export const ALERT_LEVELS = ['info', 'warn', 'error'] as const
 
 export const ELEMENT_TYPES = [
 	'pixels',
@@ -188,11 +195,21 @@ const matching = (re: RegExp) =>
 const id = matching(ID)
 const eventName = matching(EVENT_NAME)
 const varName = matching(VAR_NAME)
+const alertCode = matching(ALERT_CODE)
 
 // Solo comprueba que sea texto: la sintaxis de huecos y expresiones se valida aparte
 const str = field<string>((v) =>
 	typeof v === 'string' ? undefined : ['bad_value', 'Debe ser un texto', 'Usa comillas'],
 )
+// Texto de hasta `max` caracteres (no bytes)
+const strMax = (max: number) =>
+	field<string>((v) =>
+		typeof v !== 'string'
+			? ['bad_value', 'Debe ser un texto', 'Usa comillas']
+			: [...v].length > max
+				? ['limit', `El texto supera ${max} caracteres`, 'Acórtalo']
+				: undefined,
+	)
 
 export type Scalar = number | string | boolean | null
 
@@ -477,6 +494,8 @@ const ACTION_SCHEMAS = {
 	}),
 	cancel: z.strictObject({ cancel: id, ...only }),
 	brightness: z.strictObject({ brightness: num(0, 100), ...only }),
+	// 2.4 (§5.2): `msg` es «=expr» o un texto con huecos; ≤ 80 B tras evaluar. Necesita caps.ext ≥ 2
+	alert: z.strictObject({ alert: alertCode, level: oneOf(...ALERT_LEVELS).optional(), msg: str, ...only }),
 	rotate: z.strictObject({
 		rotate: field<0 | 90 | 180 | 270 | Expr>((v) =>
 			[0, 90, 180, 270].includes(v as number) || isExpression(v)
@@ -587,6 +606,8 @@ export const Screen = z.strictObject({
 	rot: oneOf(0, 90, 180, 270, 'auto').optional(),
 	bg: literalColor.optional(),
 	fps: literalInt(1, 30).optional(),
+	// 2.4 (§6.3): el tope real (`limits.brightness`) lo aplica validateTemplate
+	brightness: literalInt(1, 100).optional(),
 })
 
 const List = field<number[] | { size: number; fill?: number }>((v) => {
@@ -608,11 +629,13 @@ export const initialList = (def: number[] | { size: number; fill?: number | unde
 // §18.9: solo la usa el servidor (stripUi antes de enviar)
 export const Ui = z.strictObject({
 	title: str.optional(),
+	desc: strMax(LIMITS.uiDesc).optional(), // 2.4 (§9)
 	inputs: z
 		.record(
 			z.string(),
 			z.strictObject({
 				label: str.optional(),
+				desc: strMax(LIMITS.uiInputDesc).optional(),
 				type: oneOf('number', 'text', 'bool', 'color', 'list'),
 				min: lit(-9e9, 9e9).optional(),
 				max: lit(-9e9, 9e9).optional(),
@@ -681,7 +704,15 @@ const helloFields = {
 		fmts: z.array(z.string().max(16)).max(16),
 		ext: int.optional(),
 	}),
-	limits: z.object({ tpl: int, msg: int, assets: int, vars: int, nodes: int, keys: int }),
+	limits: z.object({
+		tpl: int,
+		msg: int,
+		assets: int,
+		vars: int,
+		nodes: int,
+		keys: int,
+		brightness: int.max(100).optional(),
+	}),
 	have: z.object({
 		tpl: z.object({ id: z.string().regex(TEMPLATE_ID), rev: hex16 }).nullable(),
 		assets: z.record(z.string().regex(ID), hex16),

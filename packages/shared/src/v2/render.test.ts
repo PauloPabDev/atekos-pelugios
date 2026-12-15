@@ -19,9 +19,12 @@ interface Step {
 	mode?: 'set' | 'replace'
 	event?: { name: string; v?: Record<string, Value> }
 	button?: { n: number; edge: 'down' | 'up' }
+	cmdBrightness?: number // `cmd brightness`: fija el base
+	load?: TemplateV2 // activa otra plantilla (motor nuevo con el estado previo, §8)
 	expectVars?: Record<string, Value>
 	expectSends?: unknown[]
 	expectBrightness?: number
+	expectAlerts?: unknown[]
 	frame?: { w?: number; h?: number; rle?: string; blended?: boolean }
 }
 export interface Vector {
@@ -30,6 +33,7 @@ export interface Vector {
 	assets?: AssetMessage[]
 	now?: number
 	tzOffset?: number
+	baseBrightness?: number
 	steps: Step[]
 }
 
@@ -60,16 +64,25 @@ function decodeFrame(rle: string, size: number) {
 
 function replay(v: Vector, write: boolean) {
 	const assets = Object.fromEntries((v.assets ?? []).map((a) => [a.id, a]))
-	const engine = createEngine(v.template, { assets, now: v.now, tzOffset: v.tzOffset })
+	const options = { assets, now: v.now, tzOffset: v.tzOffset }
+	let engine = createEngine(v.template, { ...options, baseBrightness: v.baseBrightness })
 	const sends: unknown[] = []
+	const alerts: unknown[] = []
 	v.steps.forEach((s, n) => {
 		const at = `${v.name} paso ${n}`
+		if (s.load) {
+			const valid = validateTemplate(s.load, { assets: Object.fromEntries((v.assets ?? []).map((a) => [a.id, a])) })
+			expect(valid.ok ? [] : valid.issues, at).toEqual([])
+			engine = createEngine(s.load, { ...options, baseBrightness: engine.baseBrightness, previous: engine.state() })
+		}
+		if (s.cmdBrightness !== undefined) engine.setBaseBrightness(s.cmdBrightness)
 		if (s.advance !== undefined) engine.advance(s.advance)
 		if (s.online !== undefined) engine.setOnline(s.online)
 		if (s.vars) engine.setVars(s.mode ?? 'set', s.vars)
 		if (s.event) engine.event(s.event.name, s.event.v)
 		if (s.button) engine.button(s.button.n, s.button.edge)
 		sends.push(...engine.takeSends())
+		alerts.push(...engine.takeAlerts())
 		if (s.expectVars) {
 			const vars = engine.vars()
 			for (const [k, want] of Object.entries(s.expectVars)) {
@@ -79,6 +92,7 @@ function replay(v: Vector, write: boolean) {
 			}
 		}
 		if (s.expectSends) expect(sends.splice(0), at).toEqual(s.expectSends)
+		if (s.expectAlerts) expect(alerts.splice(0), at).toEqual(s.expectAlerts)
 		if (s.expectBrightness !== undefined) expect(engine.brightness, at).toBe(s.expectBrightness)
 		if (!s.frame) return
 		const frame = engine.render()

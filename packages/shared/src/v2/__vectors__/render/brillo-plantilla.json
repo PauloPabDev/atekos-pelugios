@@ -1,0 +1,13 @@
+{
+"name":"brillo-plantilla",
+"baseBrightness":40,
+"template":{"id":"bri-a","screen":{"brightness":20},"vars":{"b":0},"rules":[{"on":"start","do":[{"set":{"b":"=$brightness"}}]}],"layers":[]},
+"steps":[
+{"expectBrightness":20,"expectVars":{"b":20}},
+{"cmdBrightness":35,"expectBrightness":35},
+{"load":{"id":"bri-b","rules":[{"on":"start","do":[{"brightness":15}]}],"layers":[]},"expectBrightness":15},
+{"load":{"id":"bri-c","vars":{"b":0},"rules":[{"on":"start","do":[{"set":{"b":"=$brightness"}}]}],"layers":[]},"expectBrightness":35,"expectVars":{"b":35}},
+{"load":{"id":"bri-d","screen":{"brightness":10},"layers":[]},"expectBrightness":10},
+{"cmdBrightness":25,"expectBrightness":25},
+{"load":{"id":"bri-e","layers":[]},"expectBrightness":25}
+]}

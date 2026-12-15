@@ -394,5 +394,7 @@
 	{"name":"latido","src":"3+floor(wave(900)*2)","vars":{},"builtins":{"$t":450},"expect":{"type":"number","value":5}},
 	{"name":"parpadeo","src":"0.55+wave(700)*0.45","vars":{},"builtins":{"$t":350},"expect":{"type":"number","value":1}},
 	{"name":"profundidad 17","src":"1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1","vars":{},"builtins":{},"expect":{"type":"number","value":17}},
-	{"name":"profundidad 32","src":"1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1","vars":{},"builtins":{},"expect":{"type":"number","value":32}}
+	{"name":"profundidad 32","src":"1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1","vars":{},"builtins":{},"expect":{"type":"number","value":32}},
+	{"name":"$brightness suma","src":"$brightness+10","vars":{},"builtins":{"$brightness":30},"expect":{"type":"number","value":40}},
+	{"name":"$brightness no es un botón","src":"$brightness>0 && !$b0","vars":{},"builtins":{"$brightness":18},"expect":{"type":"boolean","value":true}}
 ]

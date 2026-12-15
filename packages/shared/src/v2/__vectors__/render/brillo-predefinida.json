@@ -1,0 +1,11 @@
+{
+"name":"brillo-predefinida",
+"baseBrightness":30,
+"template":{"id":"brillo-predef","vars":{"b":0},"rules":[{"on":"start","do":[{"set":{"b":"=$brightness"}}]},{"on":"btn0.short","do":[{"brightness":"=$brightness+10"},{"set":{"b":"=$brightness"}}]}],"layers":[]},
+"steps":[
+{"expectVars":{"b":30},"expectBrightness":30},
+{"button":{"n":0,"edge":"down"}},
+{"button":{"n":0,"edge":"up"},"expectVars":{"b":40},"expectBrightness":40},
+{"button":{"n":0,"edge":"down"}},
+{"button":{"n":0,"edge":"up"},"expectVars":{"b":50},"expectBrightness":50}
+]}

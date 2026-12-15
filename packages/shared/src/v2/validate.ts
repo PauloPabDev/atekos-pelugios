@@ -16,6 +16,7 @@ import {
 	toInt,
 	toNumber,
 	truthy,
+	unescapeLiteral,
 	utf8Length,
 } from './expr'
 import { parsePath } from './path'
@@ -48,7 +49,15 @@ export interface ValidateOptions {
 	assets?: Readonly<Record<string, AssetMeta>>
 	// hello.caps, hello.limits y hello.display (w,h nativos en vertical)
 	caps?: { items?: string[]; fonts?: string[]; fmts?: string[]; ext?: number | undefined }
-	limits?: { tpl?: number; msg?: number; assets?: number; vars?: number; nodes?: number; keys?: number }
+	limits?: {
+		tpl?: number
+		msg?: number
+		assets?: number
+		vars?: number
+		nodes?: number
+		keys?: number
+		brightness?: number
+	}
 	display?: { w: number; h: number }
 }
 
@@ -133,7 +142,7 @@ function fromZod(error: z.ZodError, json: unknown, issues: Issues) {
 // Las listas de acciones que cuelgan de una acción (`then`, `else`, `do`)
 const childLists = (a: Action): Action[][] => ('then' in a ? [a.then, a.else ?? []] : 'do' in a ? [a.do] : [])
 
-function* allActions(list: readonly Action[]): Generator<Action> {
+export function* allActions(list: readonly Action[]): Generator<Action> {
 	for (const a of list) {
 		yield a
 		for (const inner of childLists(a)) yield* allActions(inner)
@@ -159,6 +168,9 @@ class Walker {
 	literals = 0
 	// usa algo de §18 (menos `ui`)
 	ext: boolean
+	// usa algo de 2.4 (alert, screen.brightness, $brightness): necesita caps.ext ≥ 2; dónde se vio primero
+	ext2At: Path | undefined
+	alerts = 0
 	private written = 0
 	private readonly layerIds: Set<string>
 	private readonly timelineIds: Set<string>
@@ -183,6 +195,7 @@ class Walker {
 		else for (const v of r.deps) this.variables.add(v)
 		this.timeDependent ||= r.timeDep
 		this.ext ||= r.ext
+		if (r.builtins.has('$brightness')) this.ext2At ??= path
 		for (const name of r.lists) this.list(path, name)
 		if (r.builtins.has('$i') && !inRepeat)
 			this.issues.add(path, 'bad_value', '$i solo vale dentro de un elemento con repeat', 'Añade repeat o quita $i')
@@ -357,6 +370,7 @@ class Walker {
 			}
 		}
 		if ('brightness' in a) this.value([...path, 'brightness'], a.brightness)
+		if ('alert' in a) this.alert(a.msg, path)
 		if ('rotate' in a) this.value([...path, 'rotate'], a.rotate)
 		if ('after' in a) {
 			this.timeDependent = true
@@ -403,6 +417,20 @@ class Walker {
 		}
 	}
 
+	// §5.2: «=expr» o texto con huecos («==» es el literal «=…»)
+	private alert(msg: string, path: Path) {
+		this.ext2At ??= path
+		this.alerts++
+		const p = [...path, 'msg']
+		if (isExpression(msg)) return this.expr(p, msg)
+		const text = this.text(p, unescapeLiteral(msg), 1, false)
+		if (text?.parts.every((x) => typeof x === 'string')) {
+			const bytes = utf8Length(evalText(text, createScope(), LIMITS.stringBytes))
+			if (bytes > LIMITS.alertMsgBytes)
+				this.issues.add(p, 'limit', `msg ocupa ${bytes} B (máximo ${LIMITS.alertMsgBytes})`, 'Acórtalo')
+		}
+	}
+
 	functions() {
 		const fns = this.t.functions ?? {}
 		const names = Object.keys(fns)
@@ -428,6 +456,8 @@ class Walker {
 			done.add(name)
 		}
 		names.forEach(visit)
+		if (this.alerts > LIMITS.alerts)
+			this.issues.add(['rules'], 'limit', `Más de ${LIMITS.alerts} acciones alert (${this.alerts})`, 'Quita alguna')
 		if (this.written > LIMITS.actionsWritten)
 			this.issues.add(['rules'], 'limit', `Más de ${LIMITS.actionsWritten} acciones escritas`, 'Usa for o funciones')
 	}
@@ -467,6 +497,7 @@ class Walker {
 		checkVarSet(vars, ['vars'], this.issues)
 		for (const [name] of vars) this.variables.add(name)
 
+		if (this.t.screen?.brightness !== undefined) this.ext2At ??= ['screen', 'brightness']
 		this.lists()
 		this.defs()
 		this.ui()
@@ -759,8 +790,11 @@ function walk(t: TemplateV2, opts: ValidateOptions): Walker {
 }
 
 // ¿Necesita `hello.caps.ext`? (§18.1). La plantilla debe ser válida.
-export const usesExt = (template: TemplateV2): boolean =>
-	walk(template, {}).ext || actionsPerTick(template).total > LIMITS.baseActionsPerTick
+export function requiredExt(template: TemplateV2): 0 | 1 | 2 {
+	const w = walk(template, {})
+	return w.ext2At ? 2 : w.ext || actionsPerTick(template).total > LIMITS.baseActionsPerTick ? 1 : 0
+}
+export const usesExt = (template: TemplateV2): boolean => requiredExt(template) > 0
 
 export function validateTemplate(json: unknown, opts: ValidateOptions = {}): ValidateResult {
 	const early = new Issues()
@@ -794,6 +828,21 @@ export function validateTemplate(json: unknown, opts: ValidateOptions = {}): Val
 			'unsupported_by_device',
 			'La pantalla no admite las novedades 2.1 que usa la plantilla',
 			'Actualiza el firmware a 2.1 o quita listas, defs, funciones, bucles y demás de §18',
+		)
+	if (opts.caps && (opts.caps.ext ?? 0) < 2 && walker.ext2At)
+		issues.add(
+			walker.ext2At,
+			'unsupported_by_device',
+			'La pantalla no admite las novedades 2.4 que usa la plantilla (alert, screen.brightness o $brightness)',
+			'Actualiza el firmware a 2.4 o quítalas',
+		)
+	const topBrightness = limits.brightness ?? LIMITS.brightness
+	if (template.screen?.brightness !== undefined && template.screen.brightness > topBrightness)
+		issues.add(
+			['screen', 'brightness'],
+			'limit',
+			`screen.brightness ${template.screen.brightness} supera el máximo ${topBrightness}`,
+			`Usa de 1 a ${topBrightness}`,
 		)
 	const assetBytes = [...walker.assets].reduce(
 		(s, a) => s + (opts.assets && Object.hasOwn(opts.assets, a) ? (opts.assets[a]!.bytes ?? 0) : 0),

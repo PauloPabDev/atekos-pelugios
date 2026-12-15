@@ -282,6 +282,11 @@
 									"type": "integer",
 									"minimum": 0,
 									"maximum": 9007199254740991
+								},
+								"brightness": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 100
 								}
 							},
 							"required": [
@@ -674,6 +679,11 @@
 									"type": "integer",
 									"minimum": 0,
 									"maximum": 9007199254740991
+								},
+								"brightness": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 100
 								}
 							},
 							"required": [
@@ -834,6 +844,9 @@
 										},
 										"fps": {
 											"description": "Debe ser un número. Usa un número de 1 a 30"
+										},
+										"brightness": {
+											"description": "Debe ser un número. Usa un número de 1 a 100"
 										}
 									},
 									"additionalProperties": false
@@ -1655,7 +1668,7 @@
 												"maxItems": 32,
 												"type": "array",
 												"items": {
-													"description": "Acción desconocida. Cada acción tiene uno de: set, inc, toggle, front, back, z, play, pause, stop, seek, cycle, then, for, call, put, fill, seed, send, after, cancel, brightness, rotate"
+													"description": "Acción desconocida. Cada acción tiene uno de: set, inc, toggle, front, back, z, play, pause, stop, seek, cycle, then, for, call, put, fill, seed, send, after, cancel, brightness, alert, rotate"
 												}
 											}
 										},
@@ -1693,7 +1706,7 @@
 										"maxItems": 32,
 										"type": "array",
 										"items": {
-											"description": "Acción desconocida. Cada acción tiene uno de: set, inc, toggle, front, back, z, play, pause, stop, seek, cycle, then, for, call, put, fill, seed, send, after, cancel, brightness, rotate"
+											"description": "Acción desconocida. Cada acción tiene uno de: set, inc, toggle, front, back, z, play, pause, stop, seek, cycle, then, for, call, put, fill, seed, send, after, cancel, brightness, alert, rotate"
 										}
 									}
 								},
@@ -1701,6 +1714,9 @@
 									"type": "object",
 									"properties": {
 										"title": {
+											"description": "Debe ser un texto. Usa comillas"
+										},
+										"desc": {
 											"description": "Debe ser un texto. Usa comillas"
 										},
 										"inputs": {
@@ -1712,6 +1728,9 @@
 												"type": "object",
 												"properties": {
 													"label": {
+														"description": "Debe ser un texto. Usa comillas"
+													},
+													"desc": {
 														"description": "Debe ser un texto. Usa comillas"
 													},
 													"type": {

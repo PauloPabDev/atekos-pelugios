@@ -1,0 +1,11 @@
+{
+"name":"plantilla-cambio-variables",
+"template":{"id":"tpl-a","vars":{"a":0,"b":0},"layers":[]},
+"steps":[
+{"vars":{"a":5,"b":6},"expectVars":{"a":5,"b":6}},
+{"load":{"id":"tpl-a","vars":{"a":0,"c":9},"layers":[]},"expectVars":{"a":5,"b":null,"c":9}},
+{"load":{"id":"tpl-b","vars":{"a":0,"c":9},"layers":[]},"expectVars":{"a":0,"b":null,"c":9}},
+{"vars":{"a":7}},
+{"load":{"id":"tpl-b","vars":{"a":1},"layers":[]},"expectVars":{"a":7,"c":null}},
+{"load":{"id":"tpl-c","vars":{"a":1},"layers":[]},"expectVars":{"a":1}}
+]}

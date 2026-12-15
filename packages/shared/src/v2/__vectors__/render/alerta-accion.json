@@ -1,0 +1,8 @@
+{
+"name":"alerta-accion",
+"template":{"id":"alerta","vars":{"n":0,"big":"áááááááááááááááááááááááááááááá"},"rules":[{"on":"event","name":"subio","do":[{"alert":"temp_alta","level":"warn","msg":"Pasó de {n} °"},{"alert":"sin_nivel","msg":"=n+1"},{"alert":"no_sale","msg":"x","if":"n>1000"},{"alert":"larga","level":"error","msg":"{big}{big}"},{"alert":"literal","msg":"==n es {{n}}"}]}],"layers":[]},
+"steps":[
+{"expectAlerts":[]},
+{"event":{"name":"subio","v":{"n":31}},"expectAlerts":[{"code":"temp_alta","level":"warn","msg":"Pasó de 31 °"},{"code":"sin_nivel","level":"info","msg":"32"},{"code":"larga","level":"error","msg":"áááááááááááááááááááááááááááááááááááááááá"},{"code":"literal","level":"info","msg":"=n es {n}"}]},
+{"event":{"name":"subio","v":{"n":-5}},"expectAlerts":[{"code":"temp_alta","level":"warn","msg":"Pasó de -5 °"},{"code":"sin_nivel","level":"info","msg":"-4"},{"code":"larga","level":"error","msg":"áááááááááááááááááááááááááááááááááááááááá"},{"code":"literal","level":"info","msg":"=n es {n}"}]}
+]}

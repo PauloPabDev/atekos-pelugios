@@ -13,10 +13,13 @@ import {
 	compileText,
 	evalExpr,
 	evalText,
+	isExpression,
 	toInt,
 	toNumber,
+	toText,
 	truncateUtf8,
 	truthy,
+	unescapeLiteral,
 } from './expr'
 import {
 	type Action,
@@ -40,6 +43,31 @@ export interface EngineOptions {
 	deviceId?: string | undefined // `md-…`, para $id y $uid; sin él, '' y 0
 	rot?: Rot | undefined // gira sobre screen.rot
 	persisted?: Readonly<Record<string, Value>> | undefined // lo guardado en flash (§10.5)
+	// 2.4 (§6.3): brillo base de la pantalla (`cmd brightness` o el de fábrica). Defecto 100: los vectores lo dan por supuesto
+	baseBrightness?: number | undefined
+	// 2.4 (§8): el estado de la plantilla activa que esta sustituye (`engine.state()`). Mismo id: se conserva lo
+	// declarado y se descarta el resto. Otro id: todo vuelve al valor inicial y lo `persisted` no se hereda
+	previous?: Pick<StateMessage, 'tpl' | 'vars' | 'lists'> | undefined
+}
+
+// Una acción `alert` ejecutada (§5.2). El canal (límite 1 por code cada 60 s, `alert` por cable) es de quien la consume
+export interface TemplateAlert {
+	code: string
+	level: 'info' | 'warn' | 'error'
+	msg: string // ya evaluado, ≤ 80 B
+}
+
+// §8.4: se queda con los valores de lo que la plantilla declara (`vars` y `lists`); `pruned` son los nombres que caen
+export function pruneValues<T>(
+	values: Readonly<Record<string, T>>,
+	template: Pick<TemplateV2, 'vars' | 'lists'>,
+): { values: Record<string, T>; pruned: string[] } {
+	const kept: Record<string, T> = {}
+	const pruned: string[] = []
+	for (const [name, v] of Object.entries(values))
+		if (Object.hasOwn(template.vars ?? {}, name) || Object.hasOwn(template.lists ?? {}, name)) kept[name] = v
+		else pruned.push(name)
+	return { values: kept, pruned }
 }
 
 export interface Send {
@@ -62,11 +90,14 @@ export interface Engine {
 	order(): string[] // ids de capa, de abajo arriba
 	state(): StateMessage // la respuesta a `cmd state` (§18.10), sin recorte a 8192 B
 	takeSends(): Send[]
+	takeAlerts(): TemplateAlert[] // las acciones `alert` desde la última llamada
+	setBaseBrightness(percent: number): void // `cmd brightness`: fija el base y el actual
 	persisted(): Record<string, Value>
 	readonly errors: number
 	readonly t: number
 	readonly rot: Rot
-	readonly brightness: number
+	readonly brightness: number // el actual (lo que lee $brightness)
+	readonly baseBrightness: number
 }
 
 const LONG_MS = 700
@@ -147,7 +178,11 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 	let i = 0
 	let executed = 0
 	let online = options.online ?? true
-	let brightness = 100
+	const clampPercent = (n: number) => clamp(Math.floor(n + 0.5), 0, 100)
+	let baseBrightness = clampPercent(options.baseBrightness ?? 100)
+	// el brillo que pide la plantilla vale mientras está activa (§6.3): al sustituirla se crea otro motor con el base
+	let brightness = clampPercent(template.screen?.brightness ?? baseBrightness)
+	let alerts: TemplateAlert[] = []
 	let rot: Rot = options.rot ?? (typeof template.screen?.rot === 'number' ? (template.screen.rot as Rot) : 0)
 
 	const size = () => (rot === 90 || rot === 270 ? [320, 172] : [172, 320]) as [number, number]
@@ -171,6 +206,7 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 			case '$uid':
 				return parseInt(options.deviceId?.slice(-8) ?? '', 16) || 0
 		}
+		if (name === '$brightness') return brightness
 		if (name.startsWith('$b')) return pressed.has(Number(name.slice(2)))
 		if (options.now === undefined) return 0
 		const now = Math.floor(options.now + t / 1000)
@@ -397,7 +433,15 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 			seeded = sequence(state || 1)
 		} else if ('cycle' in a) cycle(a.cycle, a.by === undefined ? 1 : toInt(toNumber(value(a.by))))
 		else if ('cancel' in a) afters.delete(a.cancel)
-		else if ('brightness' in a) brightness = clamp(Math.floor(toNumber(value(a.brightness)) + 0.5), 0, 100)
+		else if ('brightness' in a) brightness = clampPercent(toNumber(value(a.brightness)))
+		else if ('alert' in a)
+			alerts.push({
+				code: a.alert,
+				level: a.level ?? 'info',
+				msg: isExpression(a.msg)
+					? truncateUtf8(toText(evaluate(a.msg)), LIMITS.alertMsgBytes)
+					: text(unescapeLiteral(a.msg), LIMITS.alertMsgBytes),
+			})
 		else if ('rotate' in a) {
 			const r = toNumber(value(a.rotate))
 			if (r === 0 || r === 90 || r === 180 || r === 270) rot = r
@@ -554,6 +598,14 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 			sends = []
 			return out
 		},
+		takeAlerts() {
+			const out = alerts
+			alerts = []
+			return out
+		},
+		setBaseBrightness(percent) {
+			brightness = baseBrightness = clampPercent(percent)
+		},
 		persisted() {
 			const written = new Set([...timelines.values()].flatMap((tl) => tl.def.tracks.map((tr) => tr.var)))
 			return Object.fromEntries(
@@ -572,6 +624,9 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 		get brightness() {
 			return brightness
 		},
+		get baseBrightness() {
+			return baseBrightness
+		},
 	}
 
 	// ---------- Carga ----------
@@ -582,12 +637,24 @@ export function createEngine(template: TemplateV2, options: EngineOptions = {}):
 			scope.errors++
 		}
 	}
-	for (const name of template.persist ?? []) {
+	// otro id: el flash de la anterior ya no cuenta (§8.2)
+	const inherits = !options.previous || options.previous.tpl?.id === template.id
+	for (const name of inherits ? (template.persist ?? []) : []) {
 		if (!options.persisted || !Object.hasOwn(options.persisted, name)) continue
 		const saved = options.persisted[name]!
 		const initial = template.vars?.[name]
 		// §10.5: solo si es del tipo del valor inicial (un inicial null admite cualquiera)
 		if (initial === null || typeof saved === typeof initial) assign(name, saved)
+	}
+	if (options.previous && inherits) {
+		const { vars: carried, lists: carriedLists } = options.previous
+		for (const [name, v] of Object.entries(pruneValues(carried, template).values)) assign(name, v)
+		for (const [name, v] of Object.entries(pruneValues(carriedLists ?? {}, template).values))
+			if (lists.has(name))
+				lists.set(
+					name,
+					lists.get(name)!.map((_, k) => toNumber(v[k] ?? 0)),
+				)
 	}
 	for (const tl of timelines.values()) if (tl.playing) writeTimeline(tl)
 	rules.forEach((rule, r) => {

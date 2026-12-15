@@ -108,7 +108,7 @@ export interface ScopeInit {
 
 export const BUILTINS = [
 	...['$w', '$h', '$t', '$tick', '$i', '$now', '$hh', '$mm', '$ss', '$dow', '$day', '$mon', '$year', '$online'],
-	...['$id', '$uid'],
+	...['$id', '$uid', '$brightness'],
 	...Array.from({ length: 16 }, (_, i) => `$b${i}`),
 ]
 const BUILTIN_SET = new Set(BUILTINS)
@@ -537,7 +537,7 @@ function parse(src: string, defs: Defs | undefined, stack: readonly string[]) {
 					'expr_syntax',
 					`No existe la predefinida «${tk.v}»`,
 					tk.pos,
-					`Disponibles: ${BUILTINS.slice(0, 16).join(' ')} $b0…$b15`,
+					`Disponibles: ${BUILTINS.slice(0, 17).join(' ')} $b0…$b15`,
 				)
 			builtins.add(tk.v)
 			ext ||= EXT_NAMES.has(tk.v)
