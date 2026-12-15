@@ -27,7 +27,8 @@ function useEnter<T>(mutationFn: (input: T) => Promise<unknown>) {
 	}
 	// Para que el enlace entre Login y Register no pierda el destino
 	const keepNext = next ? `?${new URLSearchParams({ next })}` : ''
-	return { m, onSubmit, keepNext }
+	// Viene de escanear el QR de una pantalla: se lo recordamos, que no pierda el hilo
+	return { m, onSubmit, keepNext, claiming: !!next?.startsWith('/v/') }
 }
 
 // Pantalla de entrada: marca, tarjeta con el formulario y el enlace a la otra acción
@@ -60,11 +61,11 @@ function AuthFrame({
 }
 
 export function Login() {
-	const { m, onSubmit, keepNext } = useEnter<LoginInput>(api.login)
+	const { m, onSubmit, keepNext, claiming } = useEnter<LoginInput>(api.login)
 	return (
 		<AuthFrame
 			title="Entrar"
-			description="Controla tus dispositivos y pantallas."
+			description={claiming ? 'Entra y vinculamos tu pantalla.' : 'Mira y cambia lo que muestran tus pantallas.'}
 			alt={
 				<>
 					¿No tienes cuenta?{' '}
@@ -76,7 +77,7 @@ export function Login() {
 		>
 			<form className="mt-6 space-y-4" onSubmit={onSubmit}>
 				<label className="field">
-					Email
+					Correo electrónico
 					<input name="email" type="email" autoComplete="email" required />
 				</label>
 				<label className="field">
@@ -97,11 +98,11 @@ export function Login() {
 }
 
 export function Register() {
-	const { m, onSubmit, keepNext } = useEnter<RegisterInput>(api.register)
+	const { m, onSubmit, keepNext, claiming } = useEnter<RegisterInput>(api.register)
 	return (
 		<AuthFrame
 			title="Crear cuenta"
-			description="Solo necesitas un email y una contraseña."
+			description={claiming ? 'Crea tu cuenta y vinculamos tu pantalla.' : 'Solo necesitas un correo y una contraseña.'}
 			alt={
 				<>
 					¿Ya tienes cuenta?{' '}
@@ -113,12 +114,12 @@ export function Register() {
 		>
 			<form className="mt-6 space-y-4" onSubmit={onSubmit}>
 				<label className="field">
-					Email
+					Correo electrónico
 					<input name="email" type="email" autoComplete="email" required maxLength={254} />
 				</label>
 				<div className="space-y-1.5">
 					<label className="field">
-						Usuario
+						Nombre de usuario
 						<input
 							name="username"
 							autoComplete="username"

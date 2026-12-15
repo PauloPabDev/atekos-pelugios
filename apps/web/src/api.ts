@@ -43,7 +43,16 @@ import type {
 	User,
 } from '@atekos/shared'
 import { encodeAsset } from '@atekos/shared/v2'
-import type { AssetInput, Scalar, StateMessage, TemplateV2, ValidateOptions, VarsValue } from '@atekos/shared/v2'
+import type {
+	AssetInput,
+	ClaimInfo,
+	DisplaySummary,
+	Scalar,
+	StateMessage,
+	TemplateV2,
+	ValidateOptions,
+	VarsValue,
+} from '@atekos/shared/v2'
 
 // Respuesta no-2xx de la API; `body` tiene la forma { error, message? } de §6
 export class HttpError extends Error {
@@ -56,7 +65,7 @@ export class HttpError extends Error {
 	}
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
 	const file = body instanceof Blob // una imagen va tal cual; lo demás, en JSON
 	const res = await fetch(`/api/v1${path}`, {
 		method,
@@ -355,3 +364,13 @@ export const joinRoom = (id: string, deviceId?: string) => request<void>('PUT', 
 export const leaveRoom = (id: string) => request<void>('DELETE', `${room(id)}/me`)
 export const removeFromRoom = (id: string, userId: string) => request<void>('DELETE', `${room(id)}/members/${userId}`)
 export const postRoom = (id: string, text: string) => request<void>('POST', `${room(id)}/messages`, { text })
+
+// ---------- Vincular una pantalla con el QR (SPEC-2.4 §3.2) ----------
+const claim = (code: string) => `/claims/${encodeURIComponent(code)}`
+export const getClaim = (code: string) => request<ClaimInfo>('GET', claim(code))
+export const postClaim = (code: string, name?: string) =>
+	request<{ display: DisplaySummary }>('POST', claim(code), name ? { name } : {})
+
+// Últimas alertas de una pantalla (SPEC §5.4), la más reciente primero
+export const listAlerts = (deviceId: string, limit = 1) =>
+	request<Record<string, unknown>[]>('GET', `${disp(deviceId)}/events?kind=alert&limit=${limit}`)

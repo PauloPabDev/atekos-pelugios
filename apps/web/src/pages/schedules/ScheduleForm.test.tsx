@@ -162,7 +162,8 @@ test('/programas: agenda con el destino de cada ejecución y pausar al momento d
 	renderApp('/programas')
 
 	expect(await screen.findByRole('heading', { level: 1, name: 'Programas' })).toBeInTheDocument()
-	expect(screen.getByRole('link', { name: 'Programas' })).toHaveAttribute('aria-current', 'page')
+	// Programas tampoco está en la navegación principal
+	expect(screen.queryByRole('link', { name: 'Programas' })).not.toBeInTheDocument()
 	// la fila de la agenda dice qué, a qué hora y en qué destino, y abre el programa en su pantalla
 	// diario: sale hoy (o, pasadas las 23:58, mañana) y en los días siguientes
 	const rows = await screen.findAllByRole('link', { name: /23:58\s*Brillo al 5 %\s*Pantalla cocina · Noche/ })

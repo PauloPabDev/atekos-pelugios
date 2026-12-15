@@ -1,9 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch } from 'react-router'
 import type { User } from '@atekos/shared'
 import * as api from './api'
 import { BrandMark, Icon, type IconName } from './components/Icon'
+import { ClaimedWatcher } from './components/ClaimedWatcher'
+import { LiveBanner } from './components/LiveBanner'
+import { ToastProvider } from './components/Toasts'
 import { Loading } from './components/ui'
+import { LiveProvider, useLive } from './hooks/useLive'
+import { Account } from './pages/Account'
+import { AddDisplay } from './pages/AddDisplay'
+import { Claim } from './pages/Claim'
 import { Login, Register } from './pages/Auth'
 import { Authorize } from './pages/Authorize'
 import { Contract } from './pages/Contract'
@@ -36,96 +43,102 @@ import { PublicDevice } from './pages/PublicDevice'
 
 export function App() {
 	return (
-		<Routes>
-			<Route path="/login" element={<Login />} />
-			<Route path="/register" element={<Register />} />
-			{/* La galería se ve sin cuenta, pero con sesión se puede participar */}
-			<Route element={<Visitor />}>
-				<Route path="/galeria" element={<Gallery />} />
-				<Route path="/galeria/:id" element={<PublicationPage />} />
-			</Route>
-			<Route element={<Open />}>
-				<Route path="/p/:id" element={<PublicDevice />} />
-				<Route path="/contrato" element={<Contract />} />
-				<Route path="*" element={<NotFound />} />
-			</Route>
-			<Route element={<Session />}>
-				<Route index element={<Devices />} />
-				{/* Cada detalle es un layout (cabecera + pestañas) y cada pestaña, una ruta */}
-				<Route path="/devices/:id" element={<DeviceLayout />}>
-					<Route index element={<DeviceLive />} />
-					<Route path="datos" element={<DeviceData />} />
-					<Route path="programas" element={<DeviceSchedules />} />
-					<Route path="programas/nuevo" element={<DeviceSchedules />} />
-					<Route path="programas/:scheduleId" element={<DeviceSchedules />} />
-					<Route path="actividad" element={<DeviceActivity />} />
-					<Route path="ajustes" element={<DeviceSettings />} />
+		<ToastProvider>
+			<Routes>
+				<Route path="/login" element={<Login />} />
+				<Route path="/register" element={<Register />} />
+				{/* La galería se ve sin cuenta, pero con sesión se puede participar */}
+				<Route element={<Visitor />}>
+					<Route path="/galeria" element={<Gallery />} />
+					<Route path="/galeria/:id" element={<PublicationPage />} />
 				</Route>
-				<Route path="/displays" element={<Displays />} />
-				<Route path="/displays/:deviceId" element={<DisplayLayout />}>
-					<Route index element={<DisplayLive />} />
-					<Route path="datos" element={<DisplayData />} />
-					<Route path="plantillas" element={<DisplayTemplates />} />
-					<Route path="plantillas/nueva" element={<TemplateEditor />} />
-					<Route path="plantillas/:templateId" element={<TemplateEditor />} />
-					<Route path="programas" element={<DisplaySchedules />} />
-					<Route path="programas/nuevo" element={<DisplaySchedules />} />
-					<Route path="programas/:scheduleId" element={<DisplaySchedules />} />
-					<Route path="actividad" element={<DisplayActivity />} />
-					<Route path="ajustes" element={<DisplaySettings />} />
-					{/* Solo de MetaDisplay 2 (las pinta DisplayLayout); en una 1.x vuelven al índice */}
-					{['control', 'historial', 'ayuda', 'personas'].map((path) => (
-						<Route key={path} path={path} element={<Navigate to=".." relative="path" replace />} />
-					))}
+				{/* Vincular una pantalla: un solo paso, sin pestañas; funciona con o sin sesión */}
+				<Route element={<Open nav={false} />}>
+					<Route path="/v/:code" element={<Claim />} />
 				</Route>
-				<Route path="/compartidas" element={<SharedWithMe />} />
-				<Route path="/compartidas/:id" element={<SharedPage />} />
-				<Route path="/salas" element={<Rooms />} />
-				<Route path="/salas/:id" element={<RoomPage />} />
-				<Route path="/plantillas" element={<Library />} />
-				<Route path="/plantillas/:itemId" element={<LibraryItemPage />} />
-				<Route path="/plaza" element={<PlazaPage />} />
-				<Route path="/programas" element={<Schedules />} />
-				<Route path="/conectar" element={<Connect />} />
-				<Route path="/tokens" element={<Tokens />} />
-				<Route path="/autorizar" element={<Authorize />} />
-			</Route>
-		</Routes>
+				<Route element={<Open />}>
+					<Route path="/p/:id" element={<PublicDevice />} />
+					<Route path="/contrato" element={<Contract />} />
+					<Route path="*" element={<NotFound />} />
+				</Route>
+				<Route element={<Session />}>
+					{/* Pantallas es el inicio */}
+					<Route index element={<Navigate to="/displays" replace />} />
+					<Route path="/displays" element={<Displays />} />
+					<Route path="/anadir" element={<AddDisplay />} />
+					<Route path="/cuenta" element={<Account />} />
+					{/* Dispositivos y programas: fuera de la navegación, accesibles por su URL */}
+					<Route path="/devices" element={<Devices />} />
+					<Route path="/devices/:id" element={<DeviceLayout />}>
+						<Route index element={<DeviceLive />} />
+						<Route path="datos" element={<DeviceData />} />
+						<Route path="programas" element={<DeviceSchedules />} />
+						<Route path="programas/nuevo" element={<DeviceSchedules />} />
+						<Route path="programas/:scheduleId" element={<DeviceSchedules />} />
+						<Route path="actividad" element={<DeviceActivity />} />
+						<Route path="ajustes" element={<DeviceSettings />} />
+					</Route>
+					{/* Aquí engancha el detalle de pantalla (Web B): DisplayLayout con una ruta por pestaña */}
+					<Route path="/displays/:deviceId" element={<DisplayLayout />}>
+						<Route index element={<DisplayLive />} />
+						<Route path="datos" element={<DisplayData />} />
+						<Route path="plantillas" element={<DisplayTemplates />} />
+						<Route path="plantillas/nueva" element={<TemplateEditor />} />
+						<Route path="plantillas/:templateId" element={<TemplateEditor />} />
+						<Route path="programas" element={<DisplaySchedules />} />
+						<Route path="programas/nuevo" element={<DisplaySchedules />} />
+						<Route path="programas/:scheduleId" element={<DisplaySchedules />} />
+						<Route path="actividad" element={<DisplayActivity />} />
+						<Route path="ajustes" element={<DisplaySettings />} />
+						{/* Solo de MetaDisplay 2 (las pinta DisplayLayout); en una 1.x vuelven al índice */}
+						{['control', 'historial', 'ayuda', 'personas', 'plantilla', 'acciones'].map((path) => (
+							<Route key={path} path={path} element={<Navigate to=".." relative="path" replace />} />
+						))}
+					</Route>
+					<Route path="/compartidas" element={<SharedWithMe />} />
+					<Route path="/compartidas/:id" element={<SharedPage />} />
+					<Route path="/salas" element={<Rooms />} />
+					<Route path="/salas/:id" element={<RoomPage />} />
+					<Route path="/plantillas" element={<Library />} />
+					<Route path="/plantillas/:itemId" element={<LibraryItemPage />} />
+					<Route path="/plaza" element={<PlazaPage />} />
+					<Route path="/programas" element={<Schedules />} />
+					<Route path="/conectar" element={<Connect />} />
+					<Route path="/tokens" element={<Tokens />} />
+					<Route path="/autorizar" element={<Authorize />} />
+				</Route>
+			</Routes>
+		</ToastProvider>
 	)
 }
 
-const TABS: [to: string, label: string, icon: IconName][] = [
-	['/', 'Dispositivos', 'bulb'],
-	['/displays', 'Pantallas', 'screen'],
-	['/plantillas', 'Plantillas', 'cube'],
-	['/programas', 'Programas', 'clock'],
-	['/conectar', 'IA', 'bot'],
-	['/tokens', 'Tokens', 'key'],
-	['/contrato', 'Contrato', 'doc'],
+// Las cuatro secciones; `also` son las rutas que cuelgan de cada una (para marcarla activa)
+const TABS: { to: string; label: string; icon: IconName; also: RegExp }[] = [
+	{ to: '/displays', label: 'Pantallas', icon: 'screen', also: /^\/(displays|anadir|compartidas|salas)(\/|$)/ },
+	{ to: '/plantillas', label: 'Plantillas', icon: 'cube', also: /^\/(plantillas|galeria|plaza)(\/|$)/ },
+	{ to: '/conectar', label: 'Conectar IA', icon: 'bot', also: /^\/(conectar|tokens|autorizar)(\/|$)/ },
+	{ to: '/cuenta', label: 'Cuenta', icon: 'user', also: /^\/(cuenta|contrato)(\/|$)/ },
 ]
 
-// Marco común: barra lateral en escritorio; en el móvil, cabecera arriba y pestañas abajo (el pulgar llega)
+// Marco común: barra lateral en escritorio; en el móvil, cabecera arriba (56 px) y pestañas abajo (el pulgar llega)
 function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
-	const qc = useQueryClient()
-	const navigate = useNavigate()
-	const logout = useMutation({
-		mutationFn: api.logout,
-		onSuccess: () => {
-			qc.removeQueries()
-			navigate('/login')
-		},
-	})
 	const tabs = !!user && nav
 	const { pathname } = useLocation()
+	const { status } = useLive()
 	// El editor de plantillas es una tarea enfocada: en el móvil sin pestañas abajo, y su barra de guardar ocupa su sitio
-	const onDisplay = !!useMatch('/displays/:deviceId/plantillas/:templateId')
+	const editor = !!useMatch('/displays/:deviceId/plantillas/:templateId')
 	const onLibrary = !!useMatch('/plantillas/:itemId')
-	const editor = onDisplay
 	// El editor visual de capas necesita más ancho que el resto
 	const wide = !!useMatch('/displays/:deviceId/plantillas/*') || onLibrary
 
 	return (
 		<div className={tabs ? 'min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]' : 'min-h-dvh'}>
+			<a
+				href="#contenido"
+				className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-lg"
+			>
+				Saltar al contenido
+			</a>
 			<header
 				className={`sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-surface px-4 ${
 					tabs ? 'lg:h-dvh lg:flex-col lg:items-stretch lg:gap-1 lg:border-r lg:border-b-0 lg:px-3 lg:py-5' : ''
@@ -137,22 +150,15 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 				{tabs && (
 					<nav
 						aria-label="Principal"
-						className={`fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-surface px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] lg:static lg:flex lg:flex-col lg:gap-0.5 lg:border-0 lg:p-0 ${editor ? 'max-lg:hidden' : ''}`}
+						className={`fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] lg:static lg:flex lg:flex-col lg:gap-0.5 lg:border-0 lg:p-0 ${editor ? 'max-lg:hidden' : ''}`}
 					>
-						{TABS.map(([to, label, icon]) => (
+						{TABS.map(({ to, label, icon, also }) => (
 							<NavLink
 								key={to}
-								// en el móvil no caben siete: el contrato es de consulta, queda en escritorio
-								data-desktop={to === '/contrato' || undefined}
 								to={to}
-								end={to === '/'}
-								// El detalle de un dispositivo cuelga de «/», que necesita end para no casar con todo
 								className={({ isActive }) =>
-									`flex h-12 flex-col max-lg:data-desktop:hidden items-center justify-center gap-0.5 rounded-md text-[11px] font-medium transition-colors lg:h-9 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:text-sm ${
-										isActive ||
-										(to === '/' && pathname.startsWith('/devices/')) ||
-										(to === '/displays' && /^\/(compartidas|salas)/.test(pathname)) ||
-										(to === '/plantillas' && /^\/(galeria|plaza)/.test(pathname))
+									`flex h-12 flex-col items-center justify-center gap-0.5 rounded-md text-[11px] font-medium transition-colors lg:h-10 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:text-sm ${
+										isActive || also.test(pathname) || (to === '/displays' && pathname === '/')
 											? 'text-fg lg:bg-subtle'
 											: 'text-fg-subtle hover:text-fg lg:text-fg-muted lg:hover:bg-subtle'
 									}`
@@ -168,40 +174,31 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 					className={`ml-auto flex items-center gap-2 ${tabs ? 'lg:mt-auto lg:ml-0 lg:border-t lg:border-line lg:pt-3' : ''}`}
 				>
 					{user ? (
-						<>
-							<span className="flex min-w-0 items-center gap-2 text-sm font-medium lg:flex-1 lg:px-1">
-								<span
-									aria-hidden="true"
-									className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-hover"
-								>
-									{user.username.slice(0, 1).toUpperCase()}
-								</span>
-								<span className="truncate">{user.username}</span>
-							</span>
-							<button
-								type="button"
-								className="btn btn-ghost"
-								onClick={() => logout.mutate()}
-								disabled={logout.isPending}
+						<Link
+							to="/cuenta"
+							className="flex min-w-0 items-center gap-2 rounded-md text-sm font-medium lg:flex-1 lg:px-1"
+						>
+							<span
+								aria-hidden="true"
+								className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-hover"
 							>
-								Salir
-							</button>
-						</>
+								{user.username.slice(0, 1).toUpperCase()}
+							</span>
+							<span className="max-w-32 truncate max-sm:sr-only">{user.username}</span>
+						</Link>
 					) : (
-						<Link to="/" className="btn btn-primary">
+						<Link to={`/login?next=${encodeURIComponent(pathname)}`} className="btn btn-primary">
 							Entrar
 						</Link>
 					)}
 				</div>
 			</header>
 			<main
-				className={`mx-auto w-full ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-4 py-6 sm:px-6 lg:px-10 lg:py-10 ${tabs ? (editor ? 'lg:pb-12' : 'pb-28 lg:pb-12') : ''}`}
+				id="contenido"
+				tabIndex={-1}
+				className={`mx-auto w-full ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-4 py-6 outline-none sm:px-6 lg:px-10 lg:py-10 ${tabs ? (editor ? 'lg:pb-12' : 'pb-28 lg:pb-12') : ''}`}
+				data-live={status}
 			>
-				{logout.error && (
-					<p role="alert" className="alert alert-error mb-4">
-						{logout.error.message}
-					</p>
-				)}
 				<Outlet />
 			</main>
 		</div>
@@ -226,7 +223,7 @@ function Session() {
 			<main className="grid min-h-dvh place-items-center px-4">
 				<div className="card w-full max-w-sm space-y-4 p-6">
 					<p role="alert" className="alert alert-error">
-						No se pudo cargar la sesión: {me.error.message}
+						No se pudo cargar tu sesión: {me.error.message}
 					</p>
 					<button
 						type="button"
@@ -241,14 +238,20 @@ function Session() {
 		)
 
 	// El consentimiento OAuth va sin pestañas: es un paso de un flujo, no una sección
-	return <Shell user={me.data} nav={pathname !== '/autorizar'} />
+	return (
+		<LiveProvider>
+			<ClaimedWatcher />
+			<LiveBanner />
+			<Shell user={me.data} nav={pathname !== '/autorizar'} />
+		</LiveProvider>
+	)
 }
 
-// Páginas públicas (contrato, vista pública, 404): no piden /auth/me, solo leen la sesión ya cacheada;
-// sin ella se ven con «Entrar», que va a / y de ahí al login solo si de verdad no hay sesión
-function Open() {
+// Páginas públicas (contrato, vista pública, 404, vincular): no piden /auth/me por su cuenta, solo leen la sesión ya
+// cacheada (Claim la pide él mismo); sin ella se ven con «Entrar»
+function Open({ nav = true }: { nav?: boolean }) {
 	const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: false })
-	return <Shell user={me.data} />
+	return <Shell user={me.data} nav={nav} />
 }
 
 function Visitor() {
@@ -267,10 +270,10 @@ function NotFound() {
 	return (
 		<div className="mx-auto flex max-w-md flex-col items-center py-16 text-center">
 			<p className="font-mono text-sm text-fg-subtle">404</p>
-			<h1 className="mt-2">Página no encontrada</h1>
+			<h1 className="mt-2">No encontramos esta página</h1>
 			<p className="mt-2 text-sm text-fg-muted">El enlace está roto o la página ya no existe.</p>
 			<Link to="/" className="btn btn-primary mt-6">
-				Ir a mis dispositivos
+				Ir a mis pantallas
 			</Link>
 		</div>
 	)

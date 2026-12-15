@@ -6,7 +6,7 @@ import * as api from '../api'
 import { Loading } from '../components/ui'
 import { SCOPE_TEXT } from '../scopes'
 
-const GONE = 'La solicitud de autorización no existe o ha caducado. Vuelve a conectar desde la app.'
+const GONE = 'La solicitud de autorización no existe o ha caducado. Vuelve a conectar desde tu IA.'
 const message = (e: Error) => (e instanceof api.HttpError && e.status === 404 ? GONE : e.message)
 
 // Consentimiento OAuth: GET /api/oauth/authorize guarda la petición y redirige aquí con ?req=<id>
@@ -60,7 +60,9 @@ function Consent({ id }: { id: string }) {
 				{[...clientName][0]?.toUpperCase()}
 			</span>
 			<h1 className="mt-4 text-xl">Autorizar a {clientName}</h1>
-			<p className="mt-1 text-sm text-fg-muted">Quiere conectarse a tu cuenta de Atekos. Elige qué podrá hacer:</p>
+			<p className="mt-1 text-sm text-fg-muted">
+				Quiere conectarse a tu cuenta de atekos para manejar tus pantallas. Elige qué le permites:
+			</p>
 			<ul aria-label="Permisos" className="mt-4 space-y-2.5 text-sm">
 				{scopes.map((s) => (
 					<li key={s}>
@@ -73,7 +75,7 @@ function Consent({ id }: { id: string }) {
 				))}
 			</ul>
 			<p className="mt-5 text-sm text-fg-muted">
-				Te devolverá a <span className="mono">{redirectHost}</span>
+				Después volverás a <span className="mono">{redirectHost}</span>
 			</p>
 			<p className="alert alert-warning mt-4">
 				<strong className="font-medium">Aprueba solo si tú acabas de iniciar esta conexión.</strong>

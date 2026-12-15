@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router'
 import * as api from '../api'
+import { AiTabs } from '../components/AiTabs'
 import { Icon } from '../components/Icon'
 import { EmptyState, Loading, PageHeader } from '../components/ui'
 import { Revoke, Row, RowError, when } from './Tokens'
@@ -56,13 +56,17 @@ export function Connect() {
 
 	return (
 		<>
+			<AiTabs />
 			<PageHeader
 				title="Conectar una IA"
-				description="Deja que ChatGPT, Claude u otra IA manejen tus dispositivos y pantallas (MCP). No necesitas tokens: copia la dirección, inicia sesión y elige los permisos."
+				description="Deja que ChatGPT, Claude u otra IA diseñe y cambie lo que muestran tus pantallas, hablándole. No hace falta ninguna clave: copias una dirección, inicias sesión y eliges qué le permites."
 			/>
 
 			<section className="space-y-3">
-				<h2>1. La dirección</h2>
+				<h2>1. Copia la dirección</h2>
+				<p className="text-sm text-fg-muted">
+					Es la dirección de conexión (MCP) con la que tu IA encuentra tus pantallas.
+				</p>
 				<Copy label="la dirección" text={url} />
 				{location.protocol !== 'https:' && (
 					<p className="alert alert-warning">
@@ -73,7 +77,7 @@ export function Connect() {
 			</section>
 
 			<section className="mt-8 space-y-3">
-				<h2>2. Tu IA</h2>
+				<h2>2. Añádela en tu IA</h2>
 				<Client name="Claude (web y escritorio)" open>
 					<ol className="list-decimal space-y-1 pl-5">
 						<li>
@@ -128,8 +132,8 @@ export function Connect() {
 				</Client>
 				<Client name="Otra app compatible con MCP">
 					<p>
-						Añade un servidor remoto («Streamable HTTP») con la dirección de arriba y autenticación OAuth. Los tokens{' '}
-						<code className="mono">dmt_</code> no sirven aquí.
+						Añade un servidor remoto («Streamable HTTP») con la dirección de arriba y autenticación OAuth. Las claves
+						que empiezan por <code className="mono">dmt_</code> no sirven aquí.
 					</p>
 				</Client>
 			</section>
@@ -137,8 +141,8 @@ export function Connect() {
 			<section className="mt-8 space-y-3">
 				<h2>3. Pruébalo</h2>
 				<p className="text-sm text-fg-muted">
-					Abre una conversación nueva y pégale esto. Si la app ya estaba conectada y no ve lo nuevo, desconéctala y
-					vuelve a conectarla.
+					Abre una conversación nueva y pégale esto. Si ya la tenías conectada y no ve lo nuevo, desconéctala y vuelve a
+					conectarla.
 				</p>
 				<Copy
 					label="el mensaje de prueba"
@@ -147,13 +151,9 @@ export function Connect() {
 			</section>
 
 			<section className="mt-10 space-y-3">
-				<h2>Apps conectadas</h2>
+				<h2>IAs conectadas</h2>
 				<p className="text-sm text-fg-muted">
-					Para cambiar los permisos de una, revócala y vuelve a conectarla. Los tokens de pantalla están en{' '}
-					<Link className="underline" to="/tokens">
-						Tokens
-					</Link>
-					.
+					Para cambiar lo que puede hacer una, desconéctala y vuelve a conectarla.
 				</p>
 				{grants.isPending && <Loading />}
 				{grants.error && (
@@ -163,7 +163,7 @@ export function Connect() {
 				)}
 				{grants.data?.length === 0 && (
 					<EmptyState icon="bot" title="Ninguna app conectada.">
-						Cuando autorices a una IA, aparecerá aquí.
+						Cuando le des permiso a una IA, aparecerá aquí.
 					</EmptyState>
 				)}
 				<ul className={grants.data?.length ? 'card divide-y divide-line' : undefined} aria-label="Apps conectadas">
@@ -179,7 +179,7 @@ export function Connect() {
 						>
 							<Revoke
 								name={g.clientName}
-								note="Los tokens de pantalla que haya creado siguen activos: revócalos en Tokens."
+								note="Las claves de acceso que haya creado siguen activas: revócalas en «Claves de acceso»."
 								busy={revoke.isPending && revoke.variables === g.id}
 								onConfirm={() => revoke.mutate(g.id)}
 							/>

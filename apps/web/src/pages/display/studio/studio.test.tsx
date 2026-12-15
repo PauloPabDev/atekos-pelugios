@@ -1,7 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
-import flappy from '../../../examples-v2/flappy.json'
 import { base, detail, mockDisplay, page } from '../../../test/display'
 import { renderApp } from '../../../test/utils'
 
@@ -91,70 +90,6 @@ test('las capas y las propiedades se editan y llegan al código; lo que no vale 
 	expect(code.layers[0]).toMatchObject({ show: false, items: [{ type: 'text', size: 999 }] })
 })
 
-test('Control: el formulario sale de la plantilla, con presets, constantes y brillo', async () => {
-	const fetch = mock({
-		[`GET ${base}`]: () => ({ body: { ...v2, activeTemplateId: 'flappy', template: flappy } }),
-		[`PATCH ${base}/vars`]: () => ({ body: { vars: {} } }),
-		[`POST ${base}/events`]: () => ({ status: 202, body: { ok: true } }),
-		[`PUT ${base}/constants`]: () => ({ body: { constants: { mesa: 5 } } }),
-		[`POST ${base}/commands`]: () => ({ status: 202, body: { ok: true } }),
-	})
-	renderApp(`${page}/control`)
-
-	const vel = await screen.findByLabelText('Velocidad')
-	await userEvent.clear(vel)
-	await userEvent.type(vel, '5')
-	await userEvent.click(screen.getByRole('button', { name: 'Enviar datos' }))
-	await screen.findByText('Datos enviados.')
-	expect(sent(fetch, `PATCH ${base}/vars`)).toEqual({ vel: 5 })
-
-	await userEvent.click(screen.getByRole('button', { name: 'Reiniciar' }))
-	await waitFor(() => expect(sent(fetch, `POST ${base}/events`)).toEqual({ name: 'reiniciar' }))
-
-	const mesa = await screen.findByLabelText('Valor de mesa')
-	await userEvent.clear(mesa)
-	await userEvent.type(mesa, '5')
-	await userEvent.click(screen.getByRole('button', { name: 'Guardar constantes' }))
-	await screen.findByText('Constantes guardadas.')
-	expect(sent(fetch, `PUT ${base}/constants`)).toEqual({ constants: { mesa: 5 } })
-
-	await userEvent.click(screen.getByRole('button', { name: 'Aplicar brillo' }))
-	await waitFor(() => expect(sent(fetch, `POST ${base}/commands`)).toEqual({ type: 'display.brightness', percent: 25 }))
-})
-
-test('En vivo enseña lo que informa la placa y el historial reenvía y abre plantillas', async () => {
-	const state = {
-		type: 'state',
-		tpl: { id: 'inicio', rev: '1'.repeat(16) },
-		vars: { puntos: 7 },
-		z: {},
-		rot: 90,
-		brightness: 18,
-		fps: 19,
-		errors: 2,
-		uptime: 120,
-	}
-	const fetch = mock({
-		[`GET ${base}/state`]: () => ({ body: { online: true, state, at: new Date().toISOString() } }),
-		[`PATCH ${base}`]: () => ({ body: {} }),
-		[`GET ${base}/templates/flappy`]: () => ({ body: flappy }),
-	})
-	renderApp(page)
-
-	expect(await screen.findByText('puntos')).toBeInTheDocument()
-	expect(screen.getByText('18 %')).toBeInTheDocument()
-	expect(screen.getByText(/Reconstrucción a partir del estado/)).toBeInTheDocument()
-
-	await userEvent.click(screen.getByRole('link', { name: 'Historial' }))
-	expect(await screen.findByText('En la pantalla')).toBeInTheDocument()
-	await userEvent.click(screen.getByRole('button', { name: 'Reenviar inicio' }))
-	await screen.findByText('Enviada «inicio».')
-	expect(sent(fetch, `PATCH ${base}`)).toEqual({ activeTemplateId: 'inicio' })
-
-	await userEvent.click(screen.getByRole('link', { name: 'Abrir flappy' }))
-	expect(await screen.findByRole('button', { name: 'pajaro' })).toBeInTheDocument()
-})
-
 test('un ejemplo no pisa una plantilla guardada con el mismo id', async () => {
 	mock()
 	renderApp(`${page}/plantillas`)
@@ -163,19 +98,19 @@ test('un ejemplo no pisa una plantilla guardada con el mismo id', async () => {
 	expect(screen.getByLabelText('Id de la plantilla')).toHaveValue('flappy-2')
 })
 
-test('el historial desactiva una plantilla y sube varios archivos sin activarlos ni pisar ids', async () => {
+test('el modo avanzado desactiva una plantilla y sube varios archivos sin activarlos ni pisar ids', async () => {
 	const fetch = mock({
 		[`PATCH ${base}/templates/flappy`]: () => ({ body: {} }),
 		[`PUT ${base}/template?activate=false`]: () => ({ body: v2 }),
 	})
-	renderApp(`${page}/historial`)
+	renderApp(`${page}/plantilla`)
 
-	await userEvent.click(await screen.findByRole('button', { name: 'Desactivar flappy' }))
+	await userEvent.click(await screen.findByRole('button', { name: 'Deshabilitar flappy' }))
 	expect(sent(fetch, `PATCH ${base}/templates/flappy`)).toEqual({ enabled: false })
 
 	const file = (name: string, id: string) =>
 		new File([JSON.stringify({ id, layers: [] })], name, { type: 'application/json' })
-	await userEvent.upload(screen.getByLabelText('Subir archivos .json'), [
+	await userEvent.upload(screen.getByLabelText('Subir plantillas (.json)'), [
 		file('a.json', 'flappy'),
 		file('b.json', 'nueva'),
 		new File(['{'], 'rota.json', { type: 'application/json' }),
@@ -184,18 +119,23 @@ test('el historial desactiva una plantilla y sube varios archivos sin activarlos
 	expect(screen.getByText(/rota\.json/)).toBeInTheDocument()
 })
 
-test('memoria de la placa en «En vivo» y tamaño de la plantilla en el editor', async () => {
+test('la memoria de la placa sale en Ajustes y el tamaño de la plantilla en el editor', async () => {
 	const info = {
 		limits: { tpl: 40, msg: 1000, assets: 1_048_576, vars: 128, nodes: 4096, keys: 512 },
 		mem: { heap: 102_400, block: 65_536, fs: 1_536_000, arena: 40_960, state: 8192 },
 	}
 	mock({ [`GET ${base}`]: () => ({ body: { ...v2, info } }) })
-	renderApp(page)
+	renderApp(`${page}/ajustes`)
 
 	const card = await screen.findByRole('region', { name: 'Memoria de la placa' })
 	expect(within(card).getByText('100 KB (bloque mayor: 64 KB)')).toBeInTheDocument()
 	expect(within(card).getByText('1500 KB')).toBeInTheDocument()
+})
 
-	await userEvent.click(screen.getByRole('link', { name: 'Editor' }))
+test('el editor avanzado enseña el tope de la plantilla que admite la placa', async () => {
+	const info = { limits: { tpl: 40, msg: 1000, assets: 1_048_576, vars: 128, nodes: 4096, keys: 512 } }
+	mock({ [`GET ${base}`]: () => ({ body: { ...v2, info } }) })
+	renderApp(`${page}/plantillas`)
+
 	expect(await screen.findByText(/y la placa admite 40 B/)).toBeInTheDocument()
 })

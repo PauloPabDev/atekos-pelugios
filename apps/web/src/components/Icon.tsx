@@ -26,6 +26,10 @@ const PATHS = {
 	logout: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11',
 	x: 'M6 6l12 12M18 6L6 18',
 	clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+	user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+	wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10.5 10.5 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0M12 19.5h.01',
+	qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2M14 18v2h2M20 18v2h-2',
+	alert: 'M12 4l9 16H3L12 4zM12 10v4M12 17h.01',
 	calendar: 'M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 10h16M8 3v4M16 3v4',
 } as const
 
@@ -55,7 +59,7 @@ export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
 export function BrandMark() {
 	return (
 		<>
-			<span className="grid size-7 place-items-center rounded-md bg-primary text-white">
+			<span className="grid size-7 place-items-center rounded-md bg-primary text-on-primary">
 				<Icon name="bolt" size={16} />
 			</span>
 			<span className="text-[15px] font-semibold tracking-tight">atekos</span>

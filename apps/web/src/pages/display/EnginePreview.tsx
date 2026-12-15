@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
 	createEngine,
@@ -6,7 +6,9 @@ import {
 	type AssetInput,
 	type Engine,
 	type Rot,
+	type Send,
 	type ServerVars,
+	type TemplateAlert,
 	type TemplateV2,
 } from '@atekos/shared/v2'
 import * as api from '../../api'
@@ -37,6 +39,9 @@ export function paintFrame(el: HTMLCanvasElement | null, engine: Engine) {
 	ctx.putImageData(img, 0, 0)
 }
 
+// Para quien quiera pulsar los botones de la vista previa desde fuera (la pestaña «Pantalla»)
+export type PreviewApi = { press(button: number, kind: 'short' | 'long'): void; event(name: string): void }
+
 // La plantilla (ya validada) corriendo en el navegador con el motor de referencia. Con `controls`, botones, eventos y
 // variables de prueba: nada de eso llega a la pantalla.
 export function EnginePreview({
@@ -49,6 +54,8 @@ export function EnginePreview({
 	zoom = 1,
 	controls = false,
 	label = 'Vista previa de la pantalla',
+	sim,
+	onOutput,
 }: {
 	deviceId: string
 	template: TemplateV2
@@ -60,6 +67,10 @@ export function EnginePreview({
 	zoom?: number
 	controls?: boolean
 	label?: string
+	/** manejo desde fuera: pulsaciones y eventos simulados */
+	sim?: Ref<PreviewApi>
+	/** lo que la plantilla mandó (`send`) o avisó (`alert`) al correr aquí */
+	onOutput?: (o: { sends: Send[]; alerts: TemplateAlert[] }) => void
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null)
 	const engine = useRef<Engine>(null)
@@ -75,7 +86,10 @@ export function EnginePreview({
 		const e = engine.current
 		if (!e) return
 		paintFrame(canvas.current, e)
-		const sends = e.takeSends().map((s) => `${s.name} ${Object.keys(s.data).length ? JSON.stringify(s.data) : ''}`)
+		const out = e.takeSends()
+		const alerts = e.takeAlerts()
+		if (onOutput && (out.length || alerts.length)) onOutput({ sends: out, alerts })
+		const sends = out.map((s) => `${s.name} ${Object.keys(s.data).length ? JSON.stringify(s.data) : ''}`)
 		if (controls && sends.length) setSent((old) => [...sends.reverse(), ...old].slice(0, 5))
 	}
 
@@ -112,12 +126,14 @@ export function EnginePreview({
 		fn(engine.current!)
 		paint()
 	}
-	const press = (n: number, ms: number) =>
+	const press = (n: number, kind: 'short' | 'long') =>
 		act((e) => {
 			e.button(n, 'down')
-			if (ms) e.advance(ms)
+			if (kind === 'long') e.advance(800)
 			e.button(n, 'up')
 		})
+
+	useImperativeHandle(sim, () => ({ press, event: (name) => act((e) => e.event(name)) }))
 
 	const caps = controls ? capabilities(template) : undefined
 	const buttons = caps ? [...new Set([0, ...caps.buttons.map((b) => Number(/\d+/.exec(b.on)![0]))])] : []
@@ -139,10 +155,10 @@ export function EnginePreview({
 						const name = n ? `Botón ${n}` : 'BOOT'
 						return (
 							<div key={n} className="flex flex-wrap justify-center gap-2">
-								<button type="button" className="btn btn-secondary" onClick={() => press(n, 0)}>
+								<button type="button" className="btn btn-secondary" onClick={() => press(n, 'short')}>
 									{name} corto
 								</button>
-								<button type="button" className="btn btn-secondary" onClick={() => press(n, 700)}>
+								<button type="button" className="btn btn-secondary" onClick={() => press(n, 'long')}>
 									{name} largo
 								</button>
 								<button

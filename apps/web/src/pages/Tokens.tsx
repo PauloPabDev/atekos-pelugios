@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { CreateTokenInput, SCOPES, type ApiToken, type Scope } from '@atekos/shared'
 import * as api from '../api'
+import { AiTabs } from '../components/AiTabs'
 import { Icon } from '../components/Icon'
 import { Problems } from '../components/Problems'
 import { EmptyState, Loading, PageHeader } from '../components/ui'
@@ -262,21 +263,24 @@ export function Tokens() {
 
 	return (
 		<>
+			<AiTabs />
 			<PageHeader
-				title="Tokens de API"
+				title="Claves de acceso"
 				description={
 					<>
-						Llaves para que tus dispositivos, scripts y pantallas hablen con Atekos. Van en la cabecera{' '}
-						<code className="mono">Authorization: Bearer …</code>
+						Una clave (token) deja que un programa, un dispositivo o una pantalla con servidor propio use tu cuenta, sin
+						tu contraseña. Casi nadie la necesita: para conectar una IA usa «Conectar una IA».
 					</>
 				}
 			/>
 
 			<section className="space-y-3">
-				<h2>Nuevo token</h2>
+				<h2>Crear una clave</h2>
 				<div className="card">
 					<div className="space-y-2 border-b border-line p-4">
-						<p className="text-sm text-fg-muted">¿Para qué es? Elige una opción y se marcan los permisos justos.</p>
+						<p className="text-sm text-fg-muted">
+							¿Para qué la quieres? Elige una opción y se marcan los permisos justos.
+						</p>
 						<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 							{PURPOSES.map((p) => (
 								<button
@@ -292,7 +296,7 @@ export function Tokens() {
 							))}
 						</div>
 						<p className="text-sm text-fg-muted">
-							Para conectar ChatGPT, Claude u otra IA no hace falta un token: ve a{' '}
+							Para conectar ChatGPT, Claude u otra IA no hace falta una clave: ve a{' '}
 							<Link className="underline" to="/conectar">
 								Conectar IA
 							</Link>
@@ -378,17 +382,17 @@ export function Tokens() {
 
 				{fresh && (
 					<div
-						className="card space-y-4 border-indigo-200 bg-brand-soft p-4 sm:p-5"
+						className="card space-y-4 border-brand-line bg-brand-soft p-4 sm:p-5"
 						role="region"
 						aria-label="Token nuevo"
 						tabIndex={-1}
 						ref={secret}
 					>
 						<p className="text-sm">
-							<strong className="font-semibold">Cópialo ahora: es la única vez que se muestra.</strong> Si lo pierdes,
-							revócalo y crea otro.
+							<strong className="font-semibold">Cópiala ahora: es la única vez que se muestra.</strong> Si la pierdes,
+							revócala y crea otra.
 						</p>
-						<code className="block rounded-md border border-indigo-200 bg-surface px-3 py-2.5 font-mono text-[15px] break-all text-fg select-all">
+						<code className="block rounded-md border border-brand-line bg-surface px-3 py-2.5 font-mono text-[15px] break-all text-fg select-all">
 							{fresh.token}
 						</code>
 						<div className="flex flex-wrap items-center gap-3">
@@ -413,7 +417,7 @@ export function Tokens() {
 						</div>
 						{fresh.scopes.includes('display:connect') && (
 							<p className="alert alert-info">
-								Pégalo tal cual en el campo <strong>token</strong> del portal WiFiManager de la pantalla,{' '}
+								Pégalo tal cual en el campo <strong>token</strong> de las opciones avanzadas del portal de la pantalla,{' '}
 								<strong>sin</strong> «Bearer». La URL del servidor es{' '}
 								<code className="mono break-all">wss://{location.host}/ws/device</code>.
 							</p>
@@ -423,7 +427,7 @@ export function Tokens() {
 			</section>
 
 			<section className="mt-10 space-y-3">
-				<h2>Tus tokens</h2>
+				<h2>Tus claves</h2>
 				{tokens.isPending && <Loading />}
 				{tokens.error && (
 					<p role="alert" className="alert alert-error">
@@ -431,7 +435,7 @@ export function Tokens() {
 					</p>
 				)}
 				{tokens.data?.length === 0 && (
-					<EmptyState icon="key" title="No tienes tokens.">
+					<EmptyState icon="key" title="Todavía no tienes claves.">
 						Crea el primero con el formulario de arriba.
 					</EmptyState>
 				)}

@@ -6,6 +6,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import { App } from './App'
 import { HttpError } from './api'
+import { applyTheme, readTheme } from './hooks/useTheme'
+
+// El tema guardado, antes de pintar, para que no parpadee
+applyTheme(readTheme())
 
 // Un 4xx no mejora reintentando (y un 404 de /p/:id debe verse al instante)
 const qc = new QueryClient({

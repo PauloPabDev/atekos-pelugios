@@ -47,7 +47,7 @@ export function DeviceSettings() {
 		mutationFn: () => api.deleteDevice(d.id),
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: ['devices'] })
-			navigate('/')
+			navigate('/devices')
 		},
 	})
 	const publicUrl = new URL(`/p/${d.id}`, location.origin).href

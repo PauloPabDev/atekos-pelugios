@@ -78,7 +78,13 @@ export function DeviceLayout() {
 	if (device.error)
 		return (
 			<>
-				<EntityHeader back="/" backLabel="Volver a mis dispositivos" icon="cube" title="Dispositivo" sticky={false} />
+				<EntityHeader
+					back="/devices"
+					backLabel="Volver a mis dispositivos"
+					icon="cube"
+					title="Dispositivo"
+					sticky={false}
+				/>
 				<p role="alert" className="alert alert-error mt-4">
 					{device.error.message}
 				</p>
@@ -91,7 +97,7 @@ export function DeviceLayout() {
 	return (
 		<>
 			<EntityHeader
-				back="/"
+				back="/devices"
 				backLabel="Volver a mis dispositivos"
 				icon={DEVICE_ICON[d.type] ?? 'cube'}
 				tone={d.state ? 'success' : 'neutral'}

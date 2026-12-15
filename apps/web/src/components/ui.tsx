@@ -97,8 +97,8 @@ export function EmptyState({
 export function IconTile({ name, tone = 'neutral' }: { name: IconName; tone?: 'neutral' | 'brand' | 'success' }) {
 	const tones = {
 		neutral: 'border-line bg-canvas text-fg-muted',
-		brand: 'border-indigo-200 bg-brand-soft text-brand',
-		success: 'border-green-200 bg-success-soft text-success-fg',
+		brand: 'border-brand-line bg-brand-soft text-brand',
+		success: 'border-success-line bg-success-soft text-success-fg',
 	}
 	return (
 		<span className={`grid size-9 shrink-0 place-items-center rounded-lg border ${tones[tone]}`}>

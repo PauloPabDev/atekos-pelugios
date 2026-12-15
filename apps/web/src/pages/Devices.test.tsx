@@ -22,7 +22,7 @@ const device = (name: string): Device => ({
 
 test('el slug se rellena desde el nombre hasta que lo tocas', async () => {
 	mockFetch({ 'GET /api/v1/auth/me': () => ({ body: user }), 'GET /api/v1/devices': () => ({ body: [] }) })
-	renderApp('/')
+	renderApp('/devices')
 
 	const name = await screen.findByLabelText('Nombre')
 	const slug = screen.getByLabelText('Slug')
@@ -49,7 +49,7 @@ test('el error del interruptor sale en la tarjeta del dispositivo que falló', a
 		'GET /api/v1/devices': () => ({ body: [a, b] }),
 		[`POST /api/v1/devices/${b.id}/toggle`]: () => ({ status: 503, body: { error: 'x', message: 'Sin conexión' } }),
 	})
-	renderApp('/')
+	renderApp('/devices')
 
 	await userEvent.click(await screen.findByRole('switch', { name: 'Luz cocina' }))
 

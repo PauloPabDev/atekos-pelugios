@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { createEngine, type AssetInput, type TemplateV2 } from '@atekos/shared/v2'
+import { createEngine, type AssetInput, type ServerVars, type TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { SectionTabs } from '../../components/SectionTabs'
 import { paintFrame } from '../display/EnginePreview'
@@ -30,10 +30,13 @@ export function CommunityTabs() {
 export function Thumb({
 	template,
 	assets,
+	vars,
 	label,
 }: {
 	template: TemplateV2
 	assets?: Record<string, AssetInput> | undefined
+	/** los datos de la pantalla, para que la miniatura enseñe lo que enseña la placa */
+	vars?: ServerVars | undefined
 	label: string
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null)
@@ -48,6 +51,7 @@ export function Thumb({
 				rnd: Math.random,
 				deviceId: NO_DEVICE,
 			})
+			if (vars) engine.setVars('replace', vars)
 			engine.advance(100)
 			paintFrame(el, engine)
 		} catch {
@@ -68,7 +72,7 @@ export function Thumb({
 			clearInterval(timer)
 			seen.disconnect()
 		}
-	}, [template, assets])
+	}, [template, assets, vars])
 
 	return (
 		<span className="grid aspect-320/184 min-h-0 place-items-center overflow-hidden rounded-md bg-zinc-900 p-1.5">

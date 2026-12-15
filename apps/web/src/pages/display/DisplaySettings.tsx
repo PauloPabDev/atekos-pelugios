@@ -6,7 +6,6 @@ import { Icon } from '../../components/Icon'
 import { Problems } from '../../components/Problems'
 import { Status } from '../../components/Status'
 import { useDisplay } from './DisplayLayout'
-import { Hooks } from './Hooks'
 
 const CARD_FOOT = 'flex flex-wrap items-center justify-end gap-3 border-t border-line px-4 py-3 sm:px-5'
 
@@ -70,8 +69,6 @@ export function DisplaySettings() {
 					</div>
 				</form>
 			</section>
-
-			{(display as { protocol?: number }).protocol === 2 && <Hooks deviceId={id} />}
 
 			<section className="card">
 				<h2 className="border-b border-line px-4 py-3 sm:px-5">Para programadores</h2>

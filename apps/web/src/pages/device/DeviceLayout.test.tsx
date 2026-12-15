@@ -11,8 +11,8 @@ test('cada pestaña es una ruta: aria-current, título del documento e interrupt
 	const tabs = await screen.findByRole('navigation', { name: 'Secciones de «Luz de la sala»' })
 	expect(screen.getByRole('link', { name: 'Ajustes' })).toHaveAttribute('aria-current', 'page')
 	expect(screen.getByRole('link', { name: 'En vivo' })).not.toHaveAttribute('aria-current')
-	// la pestaña principal sigue marcada en las subrutas
-	expect(screen.getByRole('link', { name: 'Dispositivos' })).toHaveClass('text-fg')
+	// Dispositivos no está en la navegación principal: se llega por URL
+	expect(screen.queryByRole('link', { name: 'Dispositivos' })).not.toBeInTheDocument()
 	expect(document.title).toBe('Ajustes · Luz de la sala · atekos')
 	// Ajustes ya no es un formulario con título «Ajustes»: la primera tarjeta es «General»
 	expect(screen.getByRole('heading', { level: 2, name: 'General' })).toBeInTheDocument()

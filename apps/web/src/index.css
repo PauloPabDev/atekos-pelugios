@@ -1,7 +1,8 @@
 @import 'tailwindcss';
 
 /* Grafito: neutros zinc, acento índigo, bordes de 1px y sombras mínimas.
-   Los colores van por nombre semántico (canvas, surface, line, fg, brand…), nunca por tono suelto. */
+   Los colores van por nombre semántico (canvas, surface, line, fg, brand…), nunca por tono suelto:
+   así el modo oscuro (más abajo) solo redefine las variables. */
 @theme {
 	--font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -17,19 +18,24 @@
 
 	--color-primary: #18181b;
 	--color-primary-hover: #3f3f46;
+	--color-on-primary: #ffffff;
 	--color-brand: #4f46e5;
 	--color-brand-hover: #4338ca;
 	--color-brand-soft: #eef2ff;
+	--color-brand-line: #c7d2fe;
 
 	--color-success: #16a34a;
 	--color-success-fg: #15803d;
 	--color-success-soft: #f0fdf4;
+	--color-success-line: #bbf7d0;
 	--color-danger: #dc2626;
 	--color-danger-hover: #b91c1c;
 	--color-danger-fg: #b91c1c;
 	--color-danger-soft: #fef2f2;
+	--color-danger-line: #fecaca;
 	--color-warning-fg: #92400e;
 	--color-warning-soft: #fffbeb;
+	--color-warning-line: #fde68a;
 
 	--animate-fade-out: fade-out 400ms ease 3s forwards;
 	--animate-fade-in: fade-in 160ms ease-out;
@@ -47,6 +53,15 @@
 			transform: translateY(2px);
 		}
 	}
+	@keyframes celebrate {
+		from {
+			transform: scale(0.6);
+			opacity: 0;
+		}
+		60% {
+			transform: scale(1.08);
+		}
+	}
 	@keyframes flash {
 		from {
 			background-color: var(--color-brand-soft);
@@ -57,6 +72,84 @@
 /* Borde derecho difuminado en lo que hace scroll horizontal (pestañas): que el corte diga «hay más» */
 @utility mask-fade-r {
 	mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+}
+
+/* Modo oscuro: automático según el sistema, y fijable con <html data-theme="dark|light"> (Cuenta) */
+@layer base {
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme='light']) {
+			color-scheme: dark;
+			--color-canvas: #0c0c0f;
+			--color-surface: #151519;
+			--color-subtle: #1e1e24;
+			--color-line: #2b2b33;
+			--color-line-strong: #41414c;
+			--color-fg: #f4f4f5;
+			--color-fg-muted: #b4b4bd;
+			--color-fg-subtle: #9393a0;
+			--color-primary: #f4f4f5;
+			--color-primary-hover: #d4d4d8;
+			--color-on-primary: #18181b;
+			--color-brand: #818cf8;
+			--color-brand-hover: #a5b4fc;
+			--color-brand-soft: #1f1f48;
+			--color-brand-line: #3b3b82;
+			--color-success: #22c55e;
+			--color-success-fg: #4ade80;
+			--color-success-soft: #0e2a19;
+			--color-success-line: #1d5a34;
+			--color-danger: #ef4444;
+			--color-danger-hover: #dc2626;
+			--color-danger-fg: #f87171;
+			--color-danger-soft: #2c1214;
+			--color-danger-line: #6b2024;
+			--color-warning-fg: #fbbf24;
+			--color-warning-soft: #2b2110;
+			--color-warning-line: #6b4a12;
+		}
+	}
+	:root[data-theme='dark'] {
+		color-scheme: dark;
+		--color-canvas: #0c0c0f;
+		--color-surface: #151519;
+		--color-subtle: #1e1e24;
+		--color-line: #2b2b33;
+		--color-line-strong: #41414c;
+		--color-fg: #f4f4f5;
+		--color-fg-muted: #b4b4bd;
+		--color-fg-subtle: #9393a0;
+		--color-primary: #f4f4f5;
+		--color-primary-hover: #d4d4d8;
+		--color-on-primary: #18181b;
+		--color-brand: #818cf8;
+		--color-brand-hover: #a5b4fc;
+		--color-brand-soft: #1f1f48;
+		--color-brand-line: #3b3b82;
+		--color-success: #22c55e;
+		--color-success-fg: #4ade80;
+		--color-success-soft: #0e2a19;
+		--color-success-line: #1d5a34;
+		--color-danger: #ef4444;
+		--color-danger-hover: #dc2626;
+		--color-danger-fg: #f87171;
+		--color-danger-soft: #2c1214;
+		--color-danger-line: #6b2024;
+		--color-warning-fg: #fbbf24;
+		--color-warning-soft: #2b2110;
+		--color-warning-line: #6b4a12;
+	}
+}
+
+/* Sin animaciones para quien lo pide */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
 }
 
 @layer base {
@@ -189,7 +282,7 @@
 	}
 
 	.btn-primary {
-		@apply bg-primary text-white shadow-xs hover:bg-primary-hover;
+		@apply bg-primary text-on-primary shadow-xs hover:bg-primary-hover;
 	}
 
 	.btn-secondary {
@@ -205,7 +298,7 @@
 	}
 
 	.btn-danger-outline {
-		@apply border border-line bg-surface text-danger-fg shadow-xs hover:border-red-200 hover:bg-danger-soft;
+		@apply border border-line bg-surface text-danger-fg shadow-xs hover:border-danger-line hover:bg-danger-soft;
 	}
 
 	.btn-icon {
@@ -235,19 +328,19 @@
 	}
 
 	.badge-success {
-		@apply border-green-200 bg-success-soft text-success-fg;
+		@apply border-success-line bg-success-soft text-success-fg;
 	}
 
 	.badge-brand {
-		@apply border-indigo-200 bg-brand-soft text-brand-hover;
+		@apply border-brand-line bg-brand-soft text-brand-hover;
 	}
 
 	.badge-warning {
-		@apply border-amber-200 bg-warning-soft text-warning-fg;
+		@apply border-warning-line bg-warning-soft text-warning-fg;
 	}
 
 	.badge-danger {
-		@apply border-red-200 bg-danger-soft text-danger-fg;
+		@apply border-danger-line bg-danger-soft text-danger-fg;
 	}
 
 	/* Identificadores técnicos (ids, prefijos de token, deviceId) */
@@ -272,11 +365,11 @@
 	}
 
 	.alert-error {
-		@apply border-red-200 bg-danger-soft text-red-800;
+		@apply border-danger-line bg-danger-soft text-danger-fg;
 	}
 
 	.alert-warning {
-		@apply border-amber-200 bg-warning-soft text-warning-fg;
+		@apply border-warning-line bg-warning-soft text-warning-fg;
 	}
 
 	.alert-info {
