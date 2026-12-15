@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { nextRun, type Device, type Display, type Schedule, type CreateScheduleInput } from '@atekos/shared'
@@ -87,7 +87,7 @@ test('crear un programa: laborables a las 7:30, guardar y «Crear también el ap
 			enabled: true,
 		},
 	])
-	expect(screen.getByRole('heading', { name: 'Programas' })).toHaveFocus()
+	await waitFor(() => expect(screen.getByRole('heading', { name: 'Programas' })).toHaveFocus())
 	expect(screen.getByRole('link', { name: 'De lunes a viernes a las 7:30 → Encender' })).toHaveTextContent('07:30')
 	expect(screen.getByRole('switch', { name: 'Activo: De lunes a viernes a las 7:30 → Encender' })).toBeChecked()
 	expect(sessionStorage.length).toBe(0) // el borrador se fue al guardar
