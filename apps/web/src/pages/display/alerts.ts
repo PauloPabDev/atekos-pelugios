@@ -5,6 +5,7 @@ const SYSTEM: Record<string, string> = {
 	low_memory: 'Memoria baja en la pantalla',
 	storage_full: 'Almacenamiento casi lleno',
 	template_error: 'La plantilla dio un error',
+	template_dropped: 'La pantalla descartó la plantilla',
 	reconnected: 'La pantalla volvió a conectarse',
 }
 

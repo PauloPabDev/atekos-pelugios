@@ -1,6 +1,6 @@
 # MetaDisplay Protocol 2 (MDP2)
 
-**Versión del contrato:** 2.2.0 (añadidos en §18 y §19) · **Estado:** candidato a implementar · **Sustituye a:** 1.x (queda como histórico, §17)
+**Versión del contrato:** 2.4.0 (añadidos en §18, §19 y §20) · **Estado:** candidato a implementar · **Sustituye a:** 1.x (queda como histórico, §17)
 
 Contrato para pantallas pequeñas (referencia: ESP32-C6 + LCD 172×320). Un humano, un script o una IA describen **qué se ve** y **cómo reacciona**; la pantalla lo ejecuta sola, en local, y el servidor solo le manda datos y eventos.
 
@@ -182,7 +182,7 @@ Números (`12`, `0.5`), textos entre comillas simples (`'hola'`, sin escapes), `
 
 ### 8.3 Predefinidas y funciones
 
-**Predefinidas** (solo lectura): `$w $h` · `$t` (ms enteros desde que cargó la plantilla) · `$tick` · `$i` (índice de `repeat`; 0 fuera) · `$now` (segundos Unix UTC) · `$hh $mm $ss $dow` (0=domingo) `$day $mon $year` (hora local según `cmd tz`; 0 si la hora no es válida) · `$online` · `$b0…$b15` (botón pulsado).
+**Predefinidas** (solo lectura): `$w $h` · `$t` (ms enteros desde que cargó la plantilla) · `$tick` · `$i` (índice de `repeat`; 0 fuera) · `$now` (segundos Unix UTC) · `$hh $mm $ss $dow` (0=domingo) `$day $mon $year` (hora local según `cmd tz`; 0 si la hora no es válida) · `$online` · `$b0…$b15` (botón pulsado) · `$brightness` (2.4, §20.2: brillo actual 0–100).
 
 | Grupo | Funciones (fórmulas exactas en A.4) |
 |---|---|
@@ -233,7 +233,8 @@ Cada acción es un objeto con un verbo; todas admiten `"if": expr`. Se ejecutan 
 | `{"send":"nombre","data":{"k":expr}}` | Manda un **evento** al servidor (§10). |
 | `{"after":3000,"id":"x","do":[…]}` | Ejecuta `do` tras N ms (≤86 400 000). Sus expresiones se evalúan **al dispararse**. Mismo `id` **sustituye** al pendiente; con 8 pendientes el nuevo se descarta. No se anida. |
 | `{"cancel":"x"}` | Cancela un `after`. |
-| `{"brightness":40}` · `{"rotate":90}` | Brillo 0–100 (el firmware puede limitarlo) · gira la pantalla. |
+| `{"brightness":40}` · `{"rotate":90}` | Brillo 0–100 (el firmware lo limita a **50 %**, `limits.brightness`; §20.2) · gira la pantalla. |
+| `{"alert":"temp_alta","level":"warn","msg":"…"}` | 2.4 (§20.1): manda una **alerta** al servidor. Cuenta como acción. |
 
 Cambiar una variable puede disparar `change`/`when`: tras las reglas del tick se reevalúan hasta **4 pasadas**; lo pendiente espera al siguiente tick. Una regla no llama a otra.
 
@@ -282,22 +283,23 @@ El servidor **no** manda `vars` hasta recibir el `ack` de la plantilla. Si falla
 
 | `type` | Campos | Cuándo |
 |---|---|---|
-| `hello` | `protocol:2`, `deviceId` (`md-`+12 hex), `boot` (entero aleatorio de 32 bits por arranque), `fw`, `display` `{w,h,rot,fps,buttons,touch}`, `caps` `{items:[tipos], fonts:[…], fmts:[…]}`, `limits` `{tpl,msg,assets,vars,nodes,keys}`, `have` `{tpl:{id,rev}\|null, assets:{id:hash}}`, `board?`, `mem?` `{heap,block,fs,arena,state}` (2.2, §19) | Primer mensaje de cada conexión. |
+| `hello` | `protocol:2`, `deviceId` (`md-`+12 hex), `boot` (entero aleatorio de 32 bits por arranque), `fw`, `display` `{w,h,rot,fps,buttons,touch}`, `caps` `{items:[tipos], fonts:[…], fmts:[…]}`, `limits` `{tpl,msg,assets,vars,nodes,keys,brightness?}`, `have` `{tpl:{id,rev}\|null, assets:{id:hash}}`, `board?`, `mem?` `{heap,block,fs,arena,state}` (2.2, §19) | Primer mensaje de cada conexión. |
 | `ack` | `of` (`template`\|`asset`), `ok`, `rev?`, `id?`, `reason?` (un código de §14) | Tras cargar o rechazar. |
 | `event` | `id` (entero que **solo crece** durante el arranque), `name`, `data` (escalares, ≤16 claves), `uptime` | Regla `send`. Se reintenta cada 5 s hasta su `ack` (cola de 16; se descarta la más antigua). |
 | `need` | `what:"asset"\|"template"`, `id?` | La pantalla detecta un fichero corrupto o ausente. |
+| `alert` | `id` (el mismo contador que `event`), `code`, `level` (`info\|warn\|error`), `msg`, `data?` | 2.4 (§20.1): alerta de sistema o acción `alert`. Mismo reintento y `ack {of:"alert"}` que `event`. |
 | `info` | campos de `hello` + `heap`, `uptime`, `errors`, `fps`, `rssi` | Respuesta a `cmd info`. |
 
 **Servidor → pantalla**
 
 | `type` | Campos | Efecto |
 |---|---|---|
-| `template` | `rev`, `template` | Sustituye la plantilla activa. Las variables conservan su valor si el nombre sigue existiendo; las nuevas toman su valor inicial. |
+| `template` | `rev`, `template` | Sustituye la plantilla activa. Qué pasa con variables, `persist` y assets: §10.5 (2.4). |
 | `asset` | `id`, `hash`, `w`, `h`, `n`, `fmt`, `z`, `key?`, `data` | Guarda/sustituye un asset. |
 | `vars` | `mode`: `set` (mezcla) o `replace`, `v` `{nombre: valor}` | Valores escalares (texto ≤200 B). `null` devuelve la variable a su valor inicial. `replace`: las variables que **el servidor había enviado** y ya no vienen vuelven a su valor inicial; las locales (nunca enviadas por el servidor) no se tocan. |
 | `event` | `name`, `v?` (vars a aplicar **antes**) | Dispara las reglas `on:event`. |
-| `cmd` | `op`: `brightness` `{percent}` · `info` · `reboot` · `clear` · `tz` `{offset}` (segundos; se guarda) · `rotate` `{rot}` | Administración. |
-| `ack` | `of:"event"`, `id` | Confirma un evento. |
+| `cmd` | `op`: `brightness` `{percent}` · `info` · `reboot` · `clear` · `tz` `{offset}` (segundos; se guarda) · `rotate` `{rot}` · `press` `{btn,kind}` y `reset` `{mode}` (2.4, §20.4; solo con `caps.ext ≥ 2`) | Administración. |
+| `ack` | `of:"event"\|"alert"`, `id` | Confirma un evento o una alerta. |
 
 Reservados (sin implementar): `ota.install`, `trust.stage`, `trust.activate`.
 
@@ -309,12 +311,15 @@ Reservados (sin implementar): `ota.install`, `trust.stage`, `trust.activate`.
 
 - La pantalla **debe** rechazar con `ack ok:false` (conservando la plantilla anterior) lo que no pueda cumplir, con `reason` ∈ códigos de §14: `limit`, `bad_value`, `unsupported_by_device`, `budget_exceeded`, `asset_mismatch`, `frag_invalid`, `storage_failed`.
 - Los `vars` que lleguen antes que la plantilla se guardan y se aplican al cargarla.
-- Solo las variables de `persist` se guardan en flash (nunca las que escribe una línea de tiempo), **por `id` de plantilla** (2.2):
-  - **Cuándo:** si cambiaron, enseguida, con **al menos 10 s** entre escrituras (desgaste de la flash). Además, sin esperar, antes de un reinicio pedido (`cmd reboot`, consola, portal) y antes de cargar otra plantilla. Un corte de corriente puede perder los últimos 10 s.
-  - **Restauración:** en **cada** carga (arranque o mensaje `template`), aunque cambie el `rev`: por nombre, si la variable sigue declarada en `persist` y el tipo del valor guardado es el de su valor inicial (un inicial `null` admite cualquiera).
-  - Al cargar una plantilla con **otro `id`**, sus variables de `persist` no heredan por nombre lo local de la anterior: valen lo guardado para ese `id` o su valor inicial (lo que haya enviado el servidor sí se conserva).
+- **Variables, `persist` y assets al cambiar de plantilla (2.4).** Solo las variables de `persist` se guardan en flash (nunca las que escribe una línea de tiempo), **de la plantilla activa**: la pantalla ya no guarda las de otras.
+  - **Mismo `id` (otro `rev`):** las variables que siguen declaradas (en `vars` o `lists`) conservan su valor; las no declaradas **desaparecen**; las nuevas toman su valor inicial.
+  - **Otro `id`:** **todas** las variables vuelven a su valor inicial, se **borran del flash** las `persist` de la plantilla anterior (y de cualquier otra) y no queda nada local de ella. No hay herencia de `persist` por nombre. Sobreviven solo las constantes de la pantalla (§18.8), el brillo base y la zona horaria.
+  - **Cuándo se guarda:** si cambió, enseguida, con **al menos 10 s** entre escrituras (desgaste de la flash). Además, sin esperar, antes de un reinicio pedido (`cmd reboot`, consola, portal). Un corte de corriente puede perder los últimos 10 s.
+  - **Restauración:** en **cada** carga de la **misma** plantilla (arranque o mensaje `template` con el mismo `id`), por nombre, si la variable sigue declarada en `persist` y el tipo del valor guardado es el de su valor inicial (un inicial `null` admite cualquiera).
   - Un valor restaurado cuenta como **local**: un `vars replace` que no lo traiga no lo toca; si lo trae, manda el servidor. Por eso el servidor **no debería** enviar variables de `persist` que la pantalla lleva sola (un récord), salvo para cambiarlas a propósito.
-  - La pantalla guarda al menos 16 plantillas; pasadas esas, se olvida la que lleva más tiempo sin guardar. `cmd clear` borra la plantilla y **todas** las variables guardadas.
+  - `cmd clear` borra la plantilla y **todas** las variables guardadas.
+  - **Assets:** tras el `ack` de la plantilla nueva, la pantalla **borra de su flash todo asset que la plantilla ya no referencia** (y los índices `/a/<n>.mda` huérfanos). Los que falten los pide el flujo normal (`have.assets`). Un asset de la plantilla nueva que solo difiere en el `hash` se sobrescribe, no se duplica. La **fuente de verdad** de los assets es el servidor; la pantalla guarda una **copia** (≤ 1 MB) solo de los que usa la plantilla activa.
+  - **Servidor:** al guardar una plantilla poda sus valores a los nombres declarados (`vars`, `lists`; `pruneValues` en `@atekos/shared/v2`) y publica `vars replace`. Los assets del servidor no se borran solos.
 - **Dedupe de eventos:** el servidor guarda por pantalla `(boot, último id)`; un `id` ≤ último con el mismo `boot` es un reintento (se re-confirma sin reprocesar); un `boot` distinto abre una época nueva.
 - El servidor **debería** comprobar `caps` y `limits` antes de enviar y devolver al autor un error legible.
 
@@ -348,6 +353,8 @@ Un mensaje de más de 8192 bytes viaja como `frag` seguidos: `{type:"frag", id, 
 | Expresión | 200 car. · 128 nodos · prof. 32 | `after` pendientes | 8 |
 | `pts` · `d` | 256 · 64 comandos | Cola de eventos | 16 |
 | Assets | 32 / 1 MB total | `persist` | 16 |
+| Acciones `alert` por plantilla (2.4) | 8 | `ui.desc` · `ui.inputs[x].desc` (2.4) | 160 · 80 car. |
+| `screen.brightness` · `limits.brightness` (2.4) | 1–50 · 50 | Mensaje de `alert` | 80 B |
 
 **Topes agregados de coste** (el servidor los valida; la pantalla anuncia los suyos en `hello.limits` y los de la pantalla **prevalecen hacia abajo**):
 
@@ -481,6 +488,60 @@ Firmware ≥ 2.3.0. Nada de 2.0/2.1 deja de valer y `hello.caps.ext` sigue en 1.
 - **Persistencia** (§10.5): por `id` de plantilla, pronto y antes de reiniciar o de cambiar de plantilla; restaurada en cada carga.
 - **Memoria disponible:** `hello` e `info` traen `"mem":{"heap":123456,"block":65536,"fs":1500000,"arena":40960,"state":8192}`, todo en bytes. `heap` (RAM libre), `block` (mayor bloque libre contiguo) y `fs` (almacenamiento libre) se **miden** al mandar el mensaje; `arena` (memoria de la plantilla compilada) y `state` (tope de la respuesta de `cmd state`) son los de la pantalla. Sirve para saber cuánto se le puede mandar; los topes de `limits` siguen mandando. Una pantalla anterior no lo trae.
 - **Sin internet:** con una plantilla guardada, al arrancar la pantalla no la dibuja ni la avanza hasta conectar con el servidor, o hasta que sin conexión (a los 15 s se avisa) alguien pulse el botón; esa pulsación no llega a la plantilla.
+
+## 20. Novedades 2.4 (aditivas, salvo lo marcado «cambia»)
+
+Firmware ≥ 2.4.0, `hello.caps.ext = 2`, `hello.limits.brightness = 50`. Nada de 2.0–2.2 deja de valer. Donde §20 contradiga a §1–§19, manda §20. El servidor rechaza con `unsupported_by_device` lo que use `alert`, `screen.brightness` o `$brightness` si el último `hello` no trae `ext ≥ 2` (sin `hello` previo, se acepta); `cmd press`/`cmd reset` solo se mandan con `ext ≥ 2`.
+
+### 20.1 Alertas
+
+**Pantalla → servidor** (§10.3):
+
+```json
+{ "type":"alert", "id":12, "code":"low_signal", "level":"warn", "msg":"WiFi débil (-84 dBm)", "data":{"rssi":-84} }
+```
+
+`id` sale del **mismo contador** que `event`, con el mismo reintento cada 5 s y `ack {"of":"alert","id"}` del servidor (dedupe por `(boot, id)` compartido). `code` `[a-z0-9_]{1,24}`; `level` ∈ `info|warn|error`; `msg` ≤ 80 B; `data` ≤ 8 escalares; la pantalla añade siempre `up` (segundos desde el arranque) y `at` (hora Unix de la placa, si tiene hora). La pantalla manda **como mucho una alerta por `code` cada 60 s**.
+
+**Alertas de sistema** (las genera el firmware): `low_signal` (RSSI ≤ −80 dBm sostenido 30 s; al recuperar, `signal_ok` info) · `low_memory` (heap < 30 KB o bloque < 16 KB) · `storage_full` (almacenamiento libre < 64 KB) · `template_error` (una plantilla rechazada o `errors` sube; `data`: `errors`, `kind`, `detail`, `tpl`) · `template_dropped` (error: el vigilante de 250 ms descartó la plantilla; `data`: `tpl`, `tick_ms`, `zones`, `limit_ms`) · `reconnected` (info, al volver tras ≥ 30 s sin servidor). El servidor las guarda como `kind:'alert'`, las publica y pueden disparar acciones HTTP (`alert:<code>`).
+
+**Acción de plantilla** (§9.2):
+
+```json
+{ "alert": "temp_alta", "level": "warn", "msg": "Pasó de {limite} °", "if": "temp>=limite" }
+```
+
+- `alert` (`[a-z0-9_]{1,24}`) y `msg` son obligatorios; `level` por defecto `info`; admite `if`.
+- `msg` es `=expr` o un texto con huecos (§8.4); `==…` es el literal `=…`. Se evalúa al ejecutar la acción y se **trunca a 80 B** (en límite de carácter). Un `msg` literal de más de 80 B se rechaza con `limit`; uno con huecos o `=expr` no se comprueba al validar.
+- Va por el mismo canal que las alertas de sistema (incluido el límite de 1 por `code` cada 60 s, que aplica el canal, no el motor de plantillas). Cuenta como una acción más (§18.11).
+- ≤ **8** acciones `alert` escritas por plantilla (contando funciones); más → `limit`.
+- Necesita `caps.ext ≥ 2`.
+
+### 20.2 Brillo (cambia)
+
+- `screen.brightness` (opcional, entero **1–50**): el brillo que la plantilla pide **al cargarse**. Más que `limits.brightness` (50 por defecto) → `limit`; fuera de 1…100 o no entero → `bad_range`/`bad_value`; solo literal (sin `=expr`).
+- El brillo que fija una plantilla (el campo o la acción `{"brightness":n}`) **vale solo mientras esa plantilla está activa**: al cargar otra (o con `cmd clear`) vuelve el **brillo base**. `cmd brightness {percent}` fija el base y el actual; el base de fábrica es `BACKLIGHT_PERCENT` (18). El base y la zona horaria sobreviven al cambio de plantilla.
+- Predefinida de solo lectura `$brightness` (0–100): el brillo **actual** (el de la plantilla si lo fijó, si no el base). Ej.: `{"brightness":"=$brightness+10"}`. Se llama así y no `$b…` para no confundirse con `$b0…$b15`.
+- `hello.limits.brightness` = tope real de la pantalla (50). La acción `brightness` sigue aceptando 0–100 en el contrato; la pantalla lo limita a ese tope.
+- Necesitan `caps.ext ≥ 2`: `screen.brightness` y `$brightness` (la acción `brightness` ya existía).
+
+### 20.3 `ui.desc` y resumen derivado (solo servidor)
+
+`ui.desc` (texto ≤ 160 caracteres) y `ui.inputs[x].desc` (≤ 80) describen la plantilla y cada control para personas y para IA; el servidor quita `ui` antes de enviar (§18.9), así que no pesan en la pantalla. Superarlos → `limit`. Las instrucciones largas (markdown ≤ 16 KB, ligadas al `id` de plantilla) viven en el servidor y **nunca** van a la pantalla.
+
+El servidor y la web deducen un **resumen operativo** de la plantilla con `deriveTemplateDocs(template)` (`@atekos/shared/v2`): `vars` (`name`, `type`, `initial`, `persist`, `label?`, `desc?`, `min/max/step/options?`, `example` listo para `set_vars`), `lists`, `listens` (reglas `on:event`, con el nombre del preset que las manda), `sends` (acciones `send` con las claves de `data`), `buttons` (reglas `btn*` con su etiqueta de `ui.buttons`), `presets` y `brightness`.
+
+### 20.4 Mensajes servidor → pantalla (`ext ≥ 2`)
+
+- `{"type":"cmd","op":"press","btn":0,"kind":"short"|"long"}`: la pantalla lo inyecta como una pulsación física por el mismo camino que `btn0.*` (`short`: bajada y subida a los 120 ms; `long`: bajada, 800 ms, subida). **No** cuenta como el «pulsa para despertar» de §19 ni abre el portal.
+- `{"type":"cmd","op":"reset","mode":"soft"|"hard"}`: tras 2 s mostrando el aviso, borra y reinicia. `soft`: WiFi, plantilla, assets y variables guardadas; conserva identidad, token y vínculo. `hard`: además token, secreto y configuración de servidor; la pantalla se registra de nuevo.
+- `close 1008 'unlinked'` (o un 401 en el WSS): la pantalla borra su token y su caché y se vuelve a registrar.
+
+Los esquemas de estos mensajes y de las REST/SSE de 2.4 viven en `packages/shared/src/v2/m24.ts`; la especificación funcional, en `SPEC-2.4.md`.
+
+### 20.5 Conformidad 2.4
+
+`conformance/render/` gana `brillo-predefinida`, `brillo-plantilla`, `alerta-accion` y `plantilla-cambio-variables`, y `expr.json` dos casos de `$brightness`. El formato ampliado (`baseBrightness`, `cmdBrightness`, `load`, `expectAlerts`) está en `conformance/README.md`.
 
 ---
 

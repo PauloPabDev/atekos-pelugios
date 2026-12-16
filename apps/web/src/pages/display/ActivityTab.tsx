@@ -13,7 +13,7 @@ import type { D } from './DisplayLayout'
 type Filter = 'all' | 'event' | 'alert'
 type Item =
 	| { key: string; ts: string; kind: 'event'; name: string; data: Record<string, Scalar> }
-	| { key: string; ts: string; kind: 'alert'; code: string; level: Level; msg: string }
+	| { key: string; ts: string; kind: 'alert'; code: string; level: Level; msg: string; data: Record<string, Scalar>; id?: number }
 	| { key: string; ts: string; kind: 'presence'; online: boolean; reason?: string | undefined }
 
 const WHY: Record<string, string> = {
@@ -25,7 +25,7 @@ const WHY: Record<string, string> = {
 
 const fromRow = (r: ActivityRow): Item =>
 	r.kind === 'alert'
-		? { key: `a${r.id}${r.ts}`, ts: r.ts, kind: 'alert', code: r.code, level: r.level, msg: r.msg }
+		? { key: `a${r.id}${r.ts}`, ts: r.ts, kind: 'alert', code: r.code, level: r.level, msg: r.msg, data: r.data, id: r.id }
 		: { key: `e${r.id}${r.ts}`, ts: r.ts, kind: 'event', name: r.name, data: r.data }
 
 const data = (d: Record<string, Scalar>) =>
@@ -54,7 +54,7 @@ export function ActivityTab({ d }: { d: D }) {
 		later()
 	})
 	useLiveEvents(d.deviceId, 'alert', (a) => {
-		setFresh((l) => [{ key: `va${n.current++}`, ts: a.at, kind: 'alert', code: a.code, level: a.level, msg: a.msg }, ...l])
+		setFresh((l) => [{ key: `va${n.current++}`, ts: a.at, kind: 'alert', code: a.code, level: a.level, msg: a.msg, data: a.data ?? {} }, ...l])
 		later()
 	})
 	useLiveEvents(d.deviceId, 'presence', (p) =>
@@ -127,6 +127,7 @@ function Row({ i }: { i: Item }) {
 				</div>
 				{i.msg && <p className="mt-1 text-sm break-words text-fg-muted">{i.msg}</p>}
 				<p className="mt-1">{time}</p>
+				<AlertDetail i={i} />
 			</li>
 		)
 	if (i.kind === 'presence')
@@ -146,5 +147,33 @@ function Row({ i }: { i: Item }) {
 			{Object.keys(i.data).length > 0 && <p className="mt-0.5 text-sm break-words text-fg-muted">{data(i.data)}</p>}
 			<p className="mt-1">{time}</p>
 		</li>
+	)
+}
+
+// Lo que la pantalla mandó, sin traducir: hora de llegada con segundos, hora de la placa y cada dato
+function AlertDetail({ i }: { i: Extract<Item, { kind: 'alert' }> }) {
+	const { up, at, ...rest } = i.data
+	const sent = { type: 'alert', ...(i.id !== undefined && { id: i.id }), code: i.code, level: i.level, msg: i.msg, data: i.data }
+	const rows: [string, string][] = [
+		['Código', i.code],
+		['Llegó al servidor', fullDate(i.ts)],
+		...(typeof at === 'number' ? [['Hora de la pantalla', fullDate(new Date(at * 1000).toISOString())] as [string, string]] : []),
+		...(typeof up === 'number' ? [['Encendida desde hace', `${Math.floor(up / 60)} min ${up % 60} s`] as [string, string]] : []),
+		...Object.entries(rest).map(([k, v]): [string, string] => [k, String(v)]),
+	]
+	return (
+		<details className="mt-2 text-sm">
+			<summary className="cursor-pointer text-fg-muted">Ver detalle</summary>
+			<dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+				{rows.map(([k, v]) => (
+					<div key={k} className="contents">
+						<dt className="text-fg-subtle">{k}</dt>
+						<dd className="break-words text-fg">{v}</dd>
+					</div>
+				))}
+			</dl>
+			<p className="mt-2 text-xs text-fg-subtle">Mensaje tal como llegó</p>
+			<pre className="mt-1 overflow-x-auto rounded bg-surface p-2 text-xs">{JSON.stringify(sent, null, 2)}</pre>
+		</details>
 	)
 }
