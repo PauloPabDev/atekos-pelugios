@@ -12,7 +12,15 @@ export const SCOPES = [
 	'displays:write',
 	// Solo se concede a una app conectada (OAuth), marcándolo al autorizar: crear tokens display:connect.
 	'displays:tokens',
+	// Tokens por pantalla (docs/compartir-pantallas/PLAN.md, regla 2): mandar datos o eventos a las pantallas de
+	// `displayIds`, propias o compartidas. En una compartida vale lo que el dueño permita en cada petición.
+	'display:vars',
+	'display:events',
 ] as const
+/** Los scopes de un token por pantalla: nunca se mezclan con otros. */
+export const SCREEN_SCOPES = ['display:vars', 'display:events'] as const satisfies readonly Scope[]
+/** Pantallas por token: las propias y las compartidas cuentan igual. */
+export const MAX_TOKEN_DISPLAYS = 20
 export const Scope = z.enum(SCOPES)
 export type Scope = z.infer<typeof Scope>
 
@@ -151,6 +159,7 @@ export type User = z.infer<typeof User>
 
 // POST /tokens
 const DISPLAY_SCOPES: readonly Scope[] = ['display:connect', 'displays:write']
+export const isScreenScope = (s: Scope) => (SCREEN_SCOPES as readonly Scope[]).includes(s)
 
 export const CreateTokenInput = z
 	.object({
@@ -158,6 +167,8 @@ export const CreateTokenInput = z
 		scopes: z.array(Scope).min(1),
 		deviceId: z.uuid().optional(),
 		displayId: z.uuid().optional(),
+		// token por pantalla: solo con display:vars y/o display:events
+		displayIds: z.array(z.uuid()).min(1).max(MAX_TOKEN_DISPLAYS).optional(),
 		expiresInDays: z.number().int().min(1).max(3650).optional(),
 	})
 	// Un token de dispositivo MetaDisplay nunca debe servir como token de administración (CONTRATO §7).
@@ -172,6 +183,13 @@ export const CreateTokenInput = z
 			issue('un token ligado a un dispositivo no admite scopes de pantallas')
 		if (t.displayId && t.scopes.some((s) => !DISPLAY_SCOPES.includes(s)))
 			issue('un token ligado a una pantalla solo admite display:connect o displays:write')
+		const screen = t.scopes.filter((s) => isScreenScope(s))
+		if (screen.length && screen.length !== t.scopes.length)
+			issue('display:vars y display:events no se mezclan con otros scopes')
+		if (screen.length && !t.displayIds) issue('un token por pantalla exige displayIds')
+		if (screen.length && (t.displayId || t.deviceId))
+			issue('un token por pantalla usa displayIds, no displayId ni deviceId')
+		if (t.displayIds && !screen.length) issue('displayIds solo va con display:vars o display:events')
 	})
 export type CreateTokenInput = z.infer<typeof CreateTokenInput>
 
@@ -183,6 +201,7 @@ export const ApiToken = z.object({
 	scopes: z.array(Scope),
 	deviceId: z.uuid().nullable(),
 	displayId: z.uuid().nullable(),
+	displayIds: z.array(z.uuid()).nullable(), // token por pantalla
 	expiresAt: z.string().nullable(),
 	lastUsedAt: z.string().nullable(),
 	revokedAt: z.string().nullable(),
@@ -768,3 +787,5 @@ export * from './schedule'
 
 export * from './community'
 export * from './sharing'
+export * from './link-scenes'
+export * from './automation'

@@ -254,7 +254,7 @@ function Sections({ data, run }: { data: Plaza; run: Run }) {
 					{data.creators.map((c) => (
 						<li key={c.id} className="flex items-center gap-2 py-2 text-sm">
 							<span className="min-w-0 flex-1">
-								<b>{c.username}</b> · {c.templates} plantillas · ♥ {c.likes} · {c.downloads} descargas
+								<b>{c.username}</b> · {c.templates} escenas · ♥ {c.likes} · {c.downloads} descargas
 							</span>
 							<button
 								type="button"

@@ -7,7 +7,7 @@ import { IconTile } from './ui'
 // con las pestañas (children) debajo. La de las listas es PageHeader, más alta.
 // El bloque es sticky bajo la cabecera de la app en el móvil (top-14) y arriba del todo en lg; los márgenes
 // negativos (los del padding de <main>) hacen que su fondo tape lo que pasa por debajo. La línea inferior es la de
-// .subnav. sticky={false} donde la página ya tiene su propia parte sticky (el editor de plantillas).
+// .subnav. sticky={false} donde la página ya tiene su propia parte sticky (el editor de escenas).
 export function EntityHeader({
 	back,
 	backLabel,

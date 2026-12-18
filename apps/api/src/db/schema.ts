@@ -19,7 +19,7 @@ import { sql } from 'drizzle-orm'
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { DisplayInfo, DisplayTemplate, ScheduleAction, ScheduleResult, ScheduleWhen } from '@atekos/shared'
 import type { ActionBody, TemplateV2, Vars } from '@atekos/shared/v2'
-import type { LibraryAsset, Permission } from '@atekos/shared'
+import type { LibraryAsset, LinkKind, Permission } from '@atekos/shared'
 import type { Constants, Mdp2Info } from '../modules/displays/domain/ports'
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
@@ -191,6 +191,9 @@ export const apiTokens = pgTable('api_tokens', {
 		.references(() => users.id, { onDelete: 'cascade' }),
 	deviceId: uuid('device_id').references(() => devices.id, { onDelete: 'cascade' }), // null = todos mis dispositivos
 	displayId: uuid('display_id').references(() => displays.id, { onDelete: 'cascade' }), // token ligado a una pantalla
+	// token por pantalla (display:vars, display:events): sus pantallas, propias o compartidas. Sin FK: cada petición
+	// comprueba que la pantalla exista y que siga habiendo permiso.
+	displayIds: uuid('display_ids').array(),
 	name: text('name').notNull(), // "ESP cuarto"
 	prefix: text('prefix').notNull(), // "dmt_AbC12": para reconocerlo en la UI
 	tokenHash: text('token_hash').notNull().unique(), // HMAC-SHA256; el token en claro nunca se guarda
@@ -441,4 +444,25 @@ export const roomMessages = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [index('room_messages_room').on(t.roomId, t.createdAt)],
+)
+
+// Enlaces entre pantallas (docs/compartir-pantallas/ENLACES.md): lo que una manda, el servidor lo reenvía a las demás.
+export const displayLinks = pgTable('display_links', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	ownerId: userRef('owner_id'), // quien lo creó; sus pantallas reciben de todas las del enlace
+	name: text('name').notNull(),
+	kind: text('kind').$type<LinkKind>().notNull(),
+	paused: boolean('paused').notNull().default(false),
+	createdAt: createdAt(),
+})
+
+export const displayLinkMembers = pgTable(
+	'display_link_members',
+	{
+		linkId: uuid('link_id')
+			.notNull()
+			.references(() => displayLinks.id, { onDelete: 'cascade' }),
+		displayId: displayRef(),
+	},
+	(t) => [primaryKey({ columns: [t.linkId, t.displayId] }), index('display_link_members_display').on(t.displayId)],
 )

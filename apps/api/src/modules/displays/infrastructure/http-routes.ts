@@ -9,6 +9,7 @@ import {
 	DisplayTemplate,
 	DisplayValues,
 	PatchDisplayInput,
+	SharedMessageInput,
 } from '@atekos/shared'
 import type { Container } from '../../../container'
 import { requireActor, requireUser } from '../../../shared/auth'
@@ -123,10 +124,22 @@ export function displayRoutes(c: Container) {
 		res.status(204).end()
 	})
 
+	// Token por pantalla (display:vars / display:events): solo estas tres rutas, y por la puerta de lo compartido.
+	const screenToken = (req: Request) => (req.actor.kind === 'token' && req.actor.displayIds?.length ? req.actor : null)
+	const writeVars = async (req: Request<{ deviceId: string }>, mode: 'replace' | 'merge') => {
+		const token = screenToken(req)
+		if (token) {
+			await c.sharing.viaToken(token, req.params.deviceId, { vars: req.body, mode })
+			return { ok: true }
+		}
+		return d.v2.setVars.execute(requireActor(req.actor), hardwareId(req), req.body, mode)
+	}
+
 	// /data es el alias 1.x de /vars en una pantalla 2.x.
 	const writeData =
 		(mode: 'replace' | 'merge'): RequestHandler<{ deviceId: string }> =>
 		async (req, res) => {
+			if (screenToken(req)) return void res.json(await writeVars(req, mode))
 			const actor = requireActor(req.actor)
 			if ((await protocolOf(req)) === 2)
 				return void res.json(await d.v2.setVars.execute(actor, hardwareId(req), req.body, mode))
@@ -136,21 +149,24 @@ export function displayRoutes(c: Container) {
 	r.put('/:deviceId/data', writeData('replace'))
 	r.patch('/:deviceId/data', writeData('merge'))
 	r.put('/:deviceId/vars', async (req, res) => {
-		res.json(await d.v2.setVars.execute(requireActor(req.actor), hardwareId(req), req.body, 'replace'))
+		res.json(await writeVars(req, 'replace'))
 	})
 	r.patch('/:deviceId/vars', async (req, res) => {
-		res.json(await d.v2.setVars.execute(requireActor(req.actor), hardwareId(req), req.body, 'merge'))
+		res.json(await writeVars(req, 'merge'))
 	})
 
 	r.get('/:deviceId/events', async (req, res) => {
 		const { limit, kind } = EventsQuery.parse(req.query)
 		const actor = requireActor(req.actor)
-		if ((await protocolOf(req)) === 2) return res.json(await d.v2.listEvents.execute(actor, hardwareId(req), limit, kind))
+		if ((await protocolOf(req)) === 2)
+			return res.json(await d.v2.listEvents.execute(actor, hardwareId(req), limit, kind))
 		res.json(await d.listEvents.execute(actor, hardwareId(req), limit))
 	})
 
 	r.post('/:deviceId/events', async (req, res) => {
-		await d.v2.sendEvent.execute(requireActor(req.actor), hardwareId(req), req.body)
+		const token = screenToken(req)
+		if (token) await c.sharing.viaToken(token, req.params.deviceId, { event: SharedMessageInput.parse(req.body) })
+		else await d.v2.sendEvent.execute(requireActor(req.actor), hardwareId(req), req.body)
 		res.status(202).json({ ok: true })
 	})
 
@@ -207,7 +223,9 @@ export function displayRoutes(c: Container) {
 		res.json(await d.v2.getTemplateDocs.execute(requireActor(req.actor), hardwareId(req), req.params.templateId))
 	})
 	r.put('/:deviceId/templates/:templateId/docs', async (req, res) => {
-		res.json(await d.v2.putTemplateDocs.execute(requireActor(req.actor), hardwareId(req), req.params.templateId, req.body))
+		res.json(
+			await d.v2.putTemplateDocs.execute(requireActor(req.actor), hardwareId(req), req.params.templateId, req.body),
+		)
 	})
 
 	r.post('/:deviceId/validate', async (req, res) => {

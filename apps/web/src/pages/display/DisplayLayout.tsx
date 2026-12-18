@@ -15,9 +15,12 @@ import { useTitle } from '../../hooks/useTitle'
 import { SharedBadge } from '../sharing/People'
 import { ActionsTab } from './ActionsTab'
 import { ActivityTab } from './ActivityTab'
+import { AdvancedTab } from './AdvancedTab'
+import { AutomateTab } from './AutomateTab'
 import type { DetailExtras } from './client'
 import { ScreenTab } from './ScreenTab'
 import { SettingsTab } from './SettingsTab'
+import { ShareTab } from './ShareTab'
 import { EditorPage } from './studio/Editor'
 import { TemplateTab } from './TemplateTab'
 
@@ -38,17 +41,35 @@ const TABS_V1 = [
 	['ajustes', 'Ajustes'],
 ] as const
 
-// MetaDisplay 2: lo que un cliente necesita, en este orden
+// MetaDisplay 2: lo que un cliente necesita, en este orden (lo demás vive en «Avanzado»)
 const TABS_V2 = [
 	['', 'Pantalla'],
-	['plantilla', 'Plantilla'],
-	['acciones', 'Acciones'],
-	['actividad', 'Actividad'],
-	['ajustes', 'Ajustes'],
+	['escena', 'Escena'],
+	['compartir', 'Compartir'],
+	['automatizar', 'Automatizar'],
+	['avanzado', 'Avanzado'],
 ] as const
-const V2 = { '': ScreenTab, plantilla: TemplateTab, acciones: ActionsTab, actividad: ActivityTab, ajustes: SettingsTab }
+const V2 = {
+	'': ScreenTab,
+	escena: TemplateTab,
+	compartir: ShareTab,
+	automatizar: AutomateTab,
+	avanzado: AdvancedTab,
+	acciones: ActionsTab,
+	actividad: ActivityTab,
+	ajustes: SettingsTab,
+}
+// Lo que cuelga de «Avanzado»: la pestaña sigue marcada y hay vuelta atrás
+const UNDER_ADVANCED = new Set(['acciones', 'actividad', 'ajustes', 'plantillas'])
 // Las rutas de antes llevan a su sitio nuevo
-const MOVED: Record<string, string> = { control: '', datos: '', ayuda: '', historial: 'plantilla', personas: 'ajustes' }
+const MOVED: Record<string, string> = {
+	control: '',
+	datos: '',
+	ayuda: '',
+	plantilla: 'escena',
+	historial: 'escena',
+	personas: 'compartir',
+}
 
 // La señal en palabras y en barras (la placa da dBm: –50 es muy buena, –80 floja)
 function signal(rssi: number) {
@@ -74,7 +95,7 @@ function Signal({ rssi }: { rssi: number }) {
 	)
 }
 
-// Plantilla activa, nombre editable y lo que la placa cuenta de sí misma (señal, firmware, desde cuándo está conectada)
+// Escena activa, nombre editable y lo que la placa cuenta de sí misma (señal, firmware, desde cuándo está conectada)
 function Summary({ d }: { d: D }) {
 	const live = useLiveDisplay(d.deviceId)
 	const qc = useQueryClient()
@@ -121,7 +142,7 @@ function Summary({ d }: { d: D }) {
 			) : (
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
 					<p className="min-w-0">
-						Plantilla activa: <strong className="font-medium text-fg">{ui?.title ?? d.template.id}</strong>
+						Escena activa: <strong className="font-medium text-fg">{ui?.title ?? d.template.id}</strong>
 						{short && <> · {short}</>}
 					</p>
 					{online && rssi !== undefined && <Signal rssi={rssi} />}
@@ -139,7 +160,7 @@ function Summary({ d }: { d: D }) {
 
 export function DisplayLayout() {
 	const { deviceId = '' } = useParams()
-	// Sin sondeo: el flujo en vivo (SSE) invalida ['display', id] cuando cambian la plantilla, los datos o la conexión
+	// Sin sondeo: el flujo en vivo (SSE) invalida ['display', id] cuando cambian la escena, los datos o la conexión
 	const display = useQuery({
 		queryKey: ['display', deviceId],
 		queryFn: () => api.getDisplay(deviceId),
@@ -150,6 +171,7 @@ export function DisplayLayout() {
 	const editing = !!useMatch('/displays/:deviceId/plantillas/:templateId')
 	const v2 = (display.data as { protocol?: number } | undefined)?.protocol === 2
 	const tabs: readonly (readonly [string, string])[] = v2 ? TABS_V2 : TABS_V1
+	const under = v2 && UNDER_ADVANCED.has(tab)
 	useTitle(tabs.find(([to]) => to === tab)?.[1], display.data?.name)
 
 	const back = { back: '/displays', backLabel: 'Volver a mis pantallas', icon: 'screen' } as const
@@ -203,7 +225,12 @@ export function DisplayLayout() {
 				<SectionTabs
 					label={`Secciones de «${d.name}»`}
 					tabs={tabs.map(([to, label]) =>
-						to ? { to: `${base}/${to}`, label, dirty: hasDraft(`${base}/${to}`) } : { to: base, label, end: true },
+						// Dentro de «Avanzado» su pestaña apunta a la página abierta, así se ve marcada
+						under && to === 'avanzado'
+							? { to: `${base}/${tab}`, label }
+							: to
+								? { to: `${base}/${to}`, label, dirty: hasDraft(`${base}/${to}`) }
+								: { to: base, label, end: true },
 					)}
 				/>
 			</EntityHeader>
@@ -212,11 +239,18 @@ export function DisplayLayout() {
 				{/* key: al pasar a otra pantalla, las pestañas se montan de cero (sin borradores de la anterior) */}
 				<div key={deviceId}>
 					{Own ? (
-						<Own d={d2} />
+						<>
+							{under && (
+								<Link to={`${base}/avanzado`} className="link mb-4 inline-block">
+									← Avanzado
+								</Link>
+							)}
+							<Own d={d2} />
+						</>
 					) : v2 && tab === 'plantillas' ? (
 						<>
-							<Link to={`${base}/plantilla`} className="link mb-4 inline-block">
-								← Volver a la plantilla (salir del modo avanzado)
+							<Link to={`${base}/escena`} className="link mb-4 inline-block">
+								← Volver a la escena (salir del editor)
 							</Link>
 							<EditorPage d={d2} />
 						</>

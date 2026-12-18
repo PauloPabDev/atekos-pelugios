@@ -26,7 +26,7 @@ export function CommunityTabs() {
 	)
 }
 
-// La plantilla animada en una miniatura: solo corre mientras se ve
+// La escena animada en una miniatura: solo corre mientras se ve
 export function Thumb({
 	template,
 	assets,
@@ -55,7 +55,7 @@ export function Thumb({
 			engine.advance(100)
 			paintFrame(el, engine)
 		} catch {
-			return // una plantilla que el motor no entiende deja la miniatura en negro
+			return // una escena que el motor no entiende deja la miniatura en negro
 		}
 		if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !window.IntersectionObserver) return
 		let timer: ReturnType<typeof setInterval> | undefined

@@ -105,8 +105,8 @@ export function DisplaySettings() {
 					{confirming ? (
 						<>
 							<p className="mt-1 text-sm text-fg">
-								¿Borrar «{name}»? Se borran sus plantillas, sus datos y sus programas, y sus tokens dejan de funcionar
-								al momento. No se puede deshacer.
+								¿Borrar «{name}»? Se borran sus escenas, sus datos y sus programas, y sus tokens dejan de funcionar al
+								momento. No se puede deshacer.
 							</p>
 							<div className="mt-4 flex flex-wrap gap-2">
 								<button
@@ -129,7 +129,7 @@ export function DisplaySettings() {
 					) : (
 						<div className="mt-1 flex flex-wrap items-center justify-between gap-3">
 							<p className="text-sm text-fg-muted">
-								Quita la pantalla de tu cuenta con sus plantillas, datos y programas. Sus tokens dejan de funcionar.
+								Quita la pantalla de tu cuenta con sus escenas, datos y programas. Sus tokens dejan de funcionar.
 							</p>
 							<button type="button" className="btn btn-danger-outline" onClick={() => setConfirming(true)}>
 								<Icon name="trash" size={16} />

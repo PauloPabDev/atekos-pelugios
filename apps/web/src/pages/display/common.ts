@@ -10,9 +10,9 @@ export const fmt = (v: unknown) => JSON.stringify(v, null, 2)
 export const EXPLAIN: Record<string, string> = {
 	// La web ya sube la versión sola: un 409 solo llega si otra pestaña o un script guardó a la vez
 	version_not_incremented:
-		'Se guardó otra versión de esta plantilla mientras editabas: vuelve a guardar y se usará la siguiente.',
-	message_too_large: `La plantilla o los datos superan el tope de la API (DISPLAY_MAX_TEMPLATE_BYTES, ${DISPLAY_MAX_TEMPLATE_BYTES / 1_048_576} MB por defecto): reduce o comprime las imágenes, o quita elementos.`,
-	invalid_template: 'La API rechazó la plantilla:',
+		'Se guardó otra versión de esta escena mientras editabas: vuelve a guardar y se usará la siguiente.',
+	message_too_large: `La escena o los datos superan el tope de la API (DISPLAY_MAX_TEMPLATE_BYTES, ${DISPLAY_MAX_TEMPLATE_BYTES / 1_048_576} MB por defecto): reduce o comprime las imágenes, o quita elementos.`,
+	invalid_template: 'La API rechazó la escena:',
 	invalid_data: 'La API rechazó los datos:',
 	device_offline: 'La pantalla no está conectada: el comando no se envió.',
 	command_not_allowed: 'Ese comando no está permitido.',

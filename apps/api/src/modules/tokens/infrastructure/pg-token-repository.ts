@@ -1,7 +1,7 @@
-import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, gt, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { ApiToken, Scope } from '@atekos/shared'
-import { apiTokens, devices, displays } from '../../../db/schema'
+import { apiTokens, devices, displayMembers, displays } from '../../../db/schema'
 import type { TokenRepository } from '../domain/ports'
 
 // Columnas que ve el cliente: nunca el hash.
@@ -12,6 +12,7 @@ const publicCols = {
 	scopes: apiTokens.scopes,
 	deviceId: apiTokens.deviceId,
 	displayId: apiTokens.displayId,
+	displayIds: apiTokens.displayIds,
 	expiresAt: apiTokens.expiresAt,
 	lastUsedAt: apiTokens.lastUsedAt,
 	revokedAt: apiTokens.revokedAt,
@@ -44,6 +45,23 @@ export const makePgTokenRepository = (db: NodePgDatabase): TokenRepository => ({
 			.where(and(eq(displays.id, displayId), eq(displays.ownerId, userId)))
 		return rows.length > 0
 	},
+	async reachableDisplays(ids, userId) {
+		const shared = db
+			.select({ one: sql`1` })
+			.from(displayMembers)
+			.where(
+				and(
+					eq(displayMembers.displayId, displays.id),
+					eq(displayMembers.userId, userId),
+					eq(displayMembers.status, 'active'),
+				),
+			)
+		const rows = await db
+			.select({ id: displays.id })
+			.from(displays)
+			.where(and(inArray(displays.id, ids), or(eq(displays.ownerId, userId), exists(shared))))
+		return rows.map((r) => r.id)
+	},
 	async create(t) {
 		const [row] = await db.insert(apiTokens).values(t).returning(publicCols)
 		return toApiToken(row!)
@@ -69,7 +87,11 @@ export const makePgTokenRepository = (db: NodePgDatabase): TokenRepository => ({
 			.update(apiTokens)
 			.set({ revokedAt: sql`now()` })
 			.where(
-				and(eq(apiTokens.displayId, displayId), isNull(apiTokens.revokedAt), sql`'display:connect' = any(${apiTokens.scopes})`),
+				and(
+					eq(apiTokens.displayId, displayId),
+					isNull(apiTokens.revokedAt),
+					sql`'display:connect' = any(${apiTokens.scopes})`,
+				),
 			)
 			.returning({ hash: apiTokens.tokenHash })
 		return rows.map((r) => r.hash)
@@ -82,6 +104,7 @@ export const makePgTokenRepository = (db: NodePgDatabase): TokenRepository => ({
 				scopes: apiTokens.scopes,
 				deviceId: apiTokens.deviceId,
 				displayId: apiTokens.displayId,
+				displayIds: apiTokens.displayIds,
 				expiresAt: apiTokens.expiresAt,
 			})
 			.from(apiTokens)

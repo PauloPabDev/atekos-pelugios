@@ -34,7 +34,7 @@ test('enseña el cliente, los scopes en claro y el host de vuelta', async () => 
 	const list = screen.getByRole('list', { name: 'Permisos' })
 	expect(list).toHaveTextContent('Ver tus dispositivos')
 	expect(list).toHaveTextContent('Crear dispositivos y cambiar su estado y sus datos')
-	expect(list).toHaveTextContent('Crear y administrar tus pantallas (plantillas y datos)')
+	expect(list).toHaveTextContent('Crear y administrar tus pantallas (escenas y datos)')
 	expect(screen.getByText(/Después volverás a/)).toHaveTextContent('Después volverás a claude.ai')
 	expect(screen.getByText('Aprueba solo si tú acabas de iniciar esta conexión.')).toBeInTheDocument()
 })

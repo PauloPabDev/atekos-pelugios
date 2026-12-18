@@ -3,6 +3,9 @@ import {
 	AcceptInput,
 	BlockInput,
 	InviteInput,
+	LinkInput,
+	LinkPatchInput,
+	LinkSceneInput,
 	MemberPatchInput,
 	RoomInput,
 	RoomInviteInput,
@@ -152,6 +155,27 @@ export function sharingRoutes(c: Container) {
 		const { text } = RoomMessageInput.parse(req.body)
 		await k.rooms.post(user(req), room(req as Request<{ id: string }>), text)
 		res.status(201).json({ ok: true })
+	})
+
+	// ---------- Enlaces entre pantallas ----------
+	const link = (req: Request) => parseId(req.params.id as string | undefined, 'Enlace')
+	r.get('/links', async (req, res) => {
+		res.json(await k.links.list(user(req)))
+	})
+	r.post('/links', invites, async (req, res) => {
+		res.status(201).json(await k.links.create(user(req), LinkInput.parse(req.body)))
+	})
+	r.patch('/links/:id', actions, async (req, res) => {
+		res.json(await k.links.patch(user(req), link(req), LinkPatchInput.parse(req.body)))
+	})
+	// La escena de un tipo de enlace en una pantalla: la tuya, o una ajena con «plantillas»
+	r.put('/links/scene', actions, async (req, res) => {
+		const { display, kind } = LinkSceneInput.parse(req.body)
+		res.json(await k.sharing.linkScene(user(req), display, kind))
+	})
+	r.delete('/links/:id', async (req, res) => {
+		await k.links.remove(user(req), link(req))
+		res.status(204).end()
 	})
 
 	return r

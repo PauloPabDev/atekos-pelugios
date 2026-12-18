@@ -130,7 +130,7 @@ const NO_ASSETS = {}
 const useShared = (id: string) =>
 	useQuery({ queryKey: ['shared-view', id], queryFn: () => api.getShared(id), refetchInterval: 3000, retry: false })
 
-// La pantalla tal como se ve: simulada con su plantilla y sus datos
+// La pantalla tal como se ve: simulada con su escena y sus datos
 function Screen({ view }: { view: SharedView }) {
 	const assets = useQuery({
 		queryKey: ['shared-assets', view.id, view.rev],
@@ -243,13 +243,13 @@ function Events({ view, run }: Actions) {
 						{name}
 					</button>
 				))}
-				{!events.length && <p className="text-sm text-fg-muted">Esta plantilla no reacciona a eventos.</p>}
+				{!events.length && <p className="text-sm text-fg-muted">Esta escena no reacciona a eventos.</p>}
 			</div>
 		</section>
 	)
 }
 
-// Un campo por cada dato que la plantilla declara; se envían solo los que cambiaron
+// Un campo por cada dato que la escena declara; se envían solo los que cambiaron
 function Data({ view, run }: Actions) {
 	const fields = Object.entries(view.template.vars ?? {}).map(
 		([name, initial]) => [name, (view.vars[name] ?? initial) as Scalar] as const,
@@ -300,7 +300,7 @@ function Templates({ view, run }: Actions) {
 	return (
 		<section className="card flex flex-wrap items-end gap-3 p-4">
 			<label className="field">
-				Plantilla de esta pantalla
+				Escena de esta pantalla
 				<select
 					value={view.template.id}
 					onChange={(e) => run(() => api.sharedTemplate(view.id, { templateId: e.target.value }))}

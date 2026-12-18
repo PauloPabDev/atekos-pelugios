@@ -68,12 +68,15 @@ describe('mcp', () => {
 
 		const tools = (await client.listTools()).tools.map((t) => t.name).sort()
 		expect(tools).toEqual([
+			'automatizar',
+			'compartir',
 			'create_device',
 			'create_display',
 			'create_display_token',
 			'delete_asset_v2',
 			'delete_display_template',
 			'edit_template',
+			'enlazar',
 			'get_device',
 			'get_display',
 			'get_display_asset',
@@ -83,12 +86,17 @@ describe('mcp', () => {
 			'get_display_template',
 			'get_skill',
 			'get_template_docs',
+			'instrucciones',
 			'list_devices',
 			'list_display_events',
 			'list_displays',
 			'list_skills',
 			'manage_actions',
 			'manage_webhooks',
+			'mandar_datos',
+			'mandar_evento',
+			'mis_pantallas',
+			'poner_escena',
 			'press_button',
 			'preview_display',
 			'send_display_command',
@@ -403,19 +411,30 @@ describe('mcp', () => {
 		expect((await call('list_display_events', { deviceId, kind: 'all' })).text).toBe('[]')
 		// 2.4: acciones con token (el secreto no vuelve), botones y documentación
 		expect((await call('manage_actions', { deviceId })).text).toBe('[]')
-		const action = { on: 'venta', name: 'Venta', url: 'https://93.184.215.14/v', auth: { type: 'bearer', secret: 'TOKEN-1' } }
+		const action = {
+			on: 'venta',
+			name: 'Venta',
+			url: 'https://93.184.215.14/v',
+			auth: { type: 'bearer', secret: 'TOKEN-1' },
+		}
 		const saved = await call('manage_actions', { deviceId, actions: [action] })
 		expect(saved.text).not.toContain('TOKEN-1')
 		expect(saved.body).toMatchObject([{ on: 'venta', auth: { type: 'bearer', hasSecret: true } }])
-		expect((await call('manage_actions', { deviceId, actions: [{ ...action, url: 'https://127.0.0.1/x' }] })).body).toMatchObject({
+		expect(
+			(await call('manage_actions', { deviceId, actions: [{ ...action, url: 'https://127.0.0.1/x' }] })).body,
+		).toMatchObject({
 			error: 'invalid_actions',
 		})
 		expect((await call('press_button', { deviceId, press: 'short' })).body).toMatchObject({ error: 'offline' })
-		expect((await call('send_display_command', { deviceId, command: { op: 'reset', mode: 'soft' } })).body).toMatchObject({
+		expect(
+			(await call('send_display_command', { deviceId, command: { op: 'reset', mode: 'soft' } })).body,
+		).toMatchObject({
 			error: 'offline',
 		})
 		expect((await call('get_template_docs', { deviceId })).body).toMatchObject({ vars: expect.any(Array) })
-		expect((await call('set_template_docs', { deviceId, instructions: '# Uso' })).body).toMatchObject({ instructions: '# Uso' })
+		expect((await call('set_template_docs', { deviceId, instructions: '# Uso' })).body).toMatchObject({
+			instructions: '# Uso',
+		})
 		expect((await call('get_display', { deviceId })).body).toMatchObject({ docs: { hasInstructions: true } })
 		// Las herramientas de siempre también valen en una 2: plantilla horizontal, datos e imágenes.
 		const wide = {

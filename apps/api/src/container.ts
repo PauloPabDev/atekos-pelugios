@@ -1,3 +1,4 @@
+import type { DisplayEventHooks } from './modules/displays/domain/ports'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
@@ -59,7 +60,13 @@ import {
 	PreviewAsset,
 	UploadAsset,
 } from './modules/displays/application/mdp2/assets'
-import { ListDeviceEvents, ReceiveAlert, ReceiveEvent, SendCmd, SendEvent } from './modules/displays/application/mdp2/events'
+import {
+	ListDeviceEvents,
+	ReceiveAlert,
+	ReceiveEvent,
+	SendCmd,
+	SendEvent,
+} from './modules/displays/application/mdp2/events'
 import {
 	GetDisplayV2,
 	PutTemplateV2,
@@ -108,6 +115,7 @@ import { CreateSchedule, DeleteSchedule, ListSchedules, PatchSchedule } from './
 import { makeGallery } from './modules/community/gallery'
 import { makeLibrary } from './modules/community/library'
 import { makePlaza } from './modules/community/plaza'
+import { makeLinks, type Links } from './modules/sharing/links'
 import { makeRooms } from './modules/sharing/rooms'
 import { makeSharing } from './modules/sharing/sharing'
 import { RunDueSchedules } from './modules/schedules/application/run-due-schedules'
@@ -175,13 +183,20 @@ export async function createContainer(env: Env, logger: Logger) {
 		cipher: makeCipher(Buffer.from(hkdfSync('sha256', env.TOKEN_PEPPER, '', 'mdp2-webhooks', 32)).toString('base64')),
 	}
 	const deliveries = makeRedisDeliveryLog(redis)
+	const late: { links?: Links } = {}
 	const dispatcher = makeActionDispatcher({ ...wd, setVars, redis, logger, deliveries, ui })
 	const d2 = {
 		...dd,
 		assets: makePgDisplayAssetRepository(db),
 		docs: makePgDisplayDocsRepository(db),
 		state: makeRedisDisplayState(redis),
-		hooks: dispatcher,
+		// las acciones HTTP de la pantalla y, después, los enlaces con otras pantallas (que se crean más abajo)
+		hooks: {
+			dispatch(display, event) {
+				dispatcher.dispatch(display, event)
+				late.links?.forward(display, event).catch((err) => logger.warn({ err, displayId: display.id }, 'enlace'))
+			},
+		} satisfies DisplayEventHooks,
 		converter: makeWorkerImageConverter(),
 	}
 
@@ -218,8 +233,11 @@ export async function createContainer(env: Env, logger: Logger) {
 		patch: new PatchDisplay(dd),
 		setVars,
 		sendEvent: new SendEvent(d2),
+		putTemplate: new PutTemplateV2(d2),
 	})
 	const rooms = makeRooms({ db, repo: dd.repo, setVars, sendEvent: new SendEvent(d2), logger })
+	const linked = makeLinks({ db, repo: dd.repo, redis, setVars, sendEvent: new SendEvent(d2), logger })
+	late.links = linked
 
 	return {
 		env,
@@ -336,6 +354,7 @@ export async function createContainer(env: Env, logger: Logger) {
 		live,
 		sharing,
 		rooms,
+		links: linked,
 		community: { library, gallery: makeGallery({ db, library, env }), plaza: makePlaza({ db }) },
 		close: async () => {
 			live.close()

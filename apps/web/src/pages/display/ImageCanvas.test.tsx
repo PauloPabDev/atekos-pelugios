@@ -18,7 +18,7 @@ test('el lienzo sin canvas 2D avisa, valida el tamaño y carga una imagen del bo
 	expect(dialog.getByRole('button', { name: 'Lápiz' })).toHaveAttribute('aria-pressed', 'true')
 	expect(dialog.getByLabelText('Ancho')).toHaveValue(172)
 	expect(dialog.getByLabelText('Alto')).toHaveValue(320)
-	expect(dialog.getByRole('button', { name: 'Añadir a la plantilla' })).toBeDisabled()
+	expect(dialog.getByRole('button', { name: 'Añadir a la escena' })).toBeDisabled()
 
 	await userEvent.click(dialog.getByRole('button', { name: 'Borrador' }))
 	expect(dialog.getByRole('button', { name: 'Borrador' })).toHaveAttribute('aria-pressed', 'true')

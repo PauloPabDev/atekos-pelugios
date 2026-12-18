@@ -11,6 +11,7 @@ export type Actor =
 			scopes: Scope[]
 			deviceId: string | null
 			displayId?: string | null
+			displayIds?: string[] | null // token por pantalla (display:vars, display:events)
 	  }
 
 type Target = { id: string; ownerId: string; visibility: 'public' | 'private' }

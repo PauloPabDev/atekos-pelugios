@@ -1,13 +1,16 @@
 // Pantallas compartidas (docs/compartir-pantallas/PLAN.md). Denegado por defecto: un invitado no llega a ninguna ruta
 // del dueño. Solo a las de aquí, que comprueban su permiso y llaman al caso de uso en nombre del dueño.
 import { and, count, desc, eq, lt, ne, or, sql } from 'drizzle-orm'
+import { z } from 'zod'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import {
 	DisplayHardwareId,
+	LINK_SCENES,
 	MAX_MEMBERS,
 	MESSAGE_DAYS,
 	Permission,
 	type Activity,
+	type LinkKind,
 	type Members,
 	type SharedList,
 	type SharedView,
@@ -27,6 +30,7 @@ import type { Library } from '../community/library'
 import { findV2 } from '../displays/application/access'
 import { toAssetInput } from '../displays/application/mdp2/assets'
 import type { SendEvent } from '../displays/application/mdp2/events'
+import type { PutTemplateV2 } from '../displays/application/mdp2/template'
 import { quotaExceeded } from '../displays/application/mdp2/issues'
 import { templateAssets } from '../displays/application/mdp2/sync'
 import { deviceVars, templateLists, type SetVars } from '../displays/application/mdp2/vars'
@@ -42,7 +46,9 @@ type Deps = {
 	patch: PatchDisplay
 	setVars: SetVars
 	sendEvent: SendEvent
+	putTemplate: PutTemplateV2
 }
+type Act = { vars: unknown; mode: 'merge' | 'replace' } | { event: { name: string; v?: unknown } }
 type User = Actor & { kind: 'user' }
 
 const asUser = (userId: string): User => ({ kind: 'user', userId })
@@ -69,7 +75,7 @@ export const blocked = async (db: NodePgDatabase, a: string, b: string) => {
 
 export const cannotInvite = () => Unprocessable('cannot_invite', 'No se puede invitar a esa persona')
 
-export function makeSharing({ db, repo, presence, assets, library, patch, setVars, sendEvent }: Deps) {
+export function makeSharing({ db, repo, presence, assets, library, patch, setVars, sendEvent, putTemplate }: Deps) {
 	const member = (displayId: string, userId: string) => and(eq(m.displayId, displayId), eq(m.userId, userId))
 
 	// El registro que ven dueño e invitados; se guarda lo mismo que los mensajes
@@ -108,6 +114,42 @@ export function makeSharing({ db, repo, presence, assets, library, patch, setVar
 		if (!row || row.paused) throw NotFound('Pantalla')
 		if (need && !row.permissions.includes(need)) throw Forbidden()
 		return { d, isOwner: false, permissions: row.permissions }
+	}
+
+	async function message(userId: string, displayId: string, input: { name: string; v?: unknown }) {
+		const { d, permissions } = await gate(userId, displayId, 'mensajes')
+		// un evento puede llevar variables: eso ya es cambiar datos
+		if (input.v !== undefined && !permissions.includes('datos')) throw Forbidden()
+		await sendEvent.execute(asUser(d.ownerId), d.hardwareId, input)
+		await log(d.id, userId, 'envió el evento', input.name)
+	}
+
+	async function setData(userId: string, displayId: string, body: unknown) {
+		const { d } = await gate(userId, displayId, 'datos')
+		await setVars.execute(asUser(d.ownerId), d.hardwareId, body, 'merge')
+		await log(d.id, userId, 'cambió datos', Object.keys(body as object).join(', '))
+	}
+
+	// por hardwareId (md-…) o por id
+	async function byRef(ref: string) {
+		const uuid = z.uuid().safeParse(ref)
+		if (uuid.success) return repo.findById(uuid.data)
+		const id = DisplayHardwareId.safeParse(ref)
+		return id.success ? repo.findByHardwareId(id.data) : null
+	}
+
+	/** Datos o un evento, como dueño o como invitado con el permiso. Un invitado solo combina datos, nunca reemplaza. */
+	async function act(userId: string, displayId: string, what: Act) {
+		if ('vars' in what) {
+			const { d, isOwner } = await gate(userId, displayId, 'datos')
+			if (isOwner) return void (await setVars.execute(asUser(d.ownerId), d.hardwareId, what.vars, what.mode))
+			// reemplazar borraría lo que el dueño puso
+			if (what.mode === 'replace') throw Forbidden()
+			return setData(userId, d.id, what.vars)
+		}
+		const { d, isOwner } = await gate(userId, displayId, 'mensajes')
+		if (isOwner) return void (await sendEvent.execute(asUser(d.ownerId), d.hardwareId, what.event))
+		await message(userId, d.id, what.event)
 	}
 
 	const owned = (userId: string, hardwareId: string) => {
@@ -315,18 +357,40 @@ export function makeSharing({ db, repo, presence, assets, library, patch, setVar
 			return Object.fromEntries(found.flatMap((a) => (a ? [[a.id, toAssetInput(a)]] : [])))
 		},
 
-		async message(userId: string, displayId: string, input: { name: string; v?: unknown }) {
-			const { d, permissions } = await gate(userId, displayId, 'mensajes')
-			// un evento puede llevar variables: eso ya es cambiar datos
-			if (input.v !== undefined && !permissions.includes('datos')) throw Forbidden()
-			await sendEvent.execute(asUser(d.ownerId), d.hardwareId, input)
-			await log(d.id, userId, 'envió el evento', input.name)
+		message,
+		setData,
+
+		// ---------- Una pantalla, propia o compartida (MCP sencillo y tokens por pantalla) ----------
+		/** La pantalla por su md-… o por su id: el invitado solo conoce el id de la ajena. Sin acceso, no existe. */
+		async resolve(userId: string, ref: string) {
+			const d = await byRef(ref)
+			if (!d) throw NotFound('Pantalla')
+			return gate(userId, d.id)
 		},
 
-		async setData(userId: string, displayId: string, body: unknown) {
-			const { d } = await gate(userId, displayId, 'datos')
-			await setVars.execute(asUser(d.ownerId), d.hardwareId, body, 'merge')
-			await log(d.id, userId, 'cambió datos', Object.keys(body as object).join(', '))
+		act,
+
+		// ---------- Token por pantalla (PLAN.md, regla 2) ----------
+		/**
+		 * Manda datos o un evento con un token por pantalla. Vale si la pantalla está en el token, el token tiene el scope
+		 * y quien lo creó sigue siendo dueño, o invitado activo con el permiso, en esta misma petición (sin caché).
+		 */
+		async viaToken(actor: Actor & { kind: 'token' }, ref: string, what: Act) {
+			const d = await byRef(ref)
+			if (!d || !actor.displayIds?.includes(d.id)) throw NotFound('Pantalla')
+			const has = (s: 'display:vars' | 'display:events') => actor.scopes.includes(s)
+			if ('vars' in what ? !has('display:vars') : !has('display:events')) throw Forbidden()
+			if ('event' in what && what.event.v !== undefined && !has('display:vars')) throw Forbidden()
+			await act(actor.userId, d.id, what)
+		},
+
+		/** Pone en la pantalla la escena de un tipo de enlace (LINK_SCENES): el dueño, o un invitado con «plantillas». */
+		async linkScene(userId: string, displayId: string, kind: LinkKind) {
+			const { d } = await gate(userId, displayId, 'plantillas')
+			const scene = LINK_SCENES[kind]
+			await putTemplate.execute(asUser(d.ownerId), d.hardwareId, scene)
+			await log(d.id, userId, 'cambió la plantilla', scene.id)
+			return { templateId: scene.id }
 		},
 
 		async setTemplate(userId: string, displayId: string, input: { templateId: string } | { libraryId: string }) {

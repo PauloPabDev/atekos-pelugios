@@ -75,7 +75,24 @@ El usuario elige en el consentimiento cuáles concede (nunca más de los pedidos
 - **Tokens:** la única excepción a «un token no crea tokens» es `create_display_token` (ver «Seguridad»).
 - Los comandos a la pantalla son `display.refresh`, `display.brightness`, `display.info` y, en 2, `rotate`, `tz`, `reboot` y `clear`, igual que la REST; quedan auditados con el id del grant.
 
-## Herramientas
+## Herramientas de cada día
+
+Ocho herramientas cubren lo que un cliente quiere hacer con su pantalla, sin saber de plantillas ni de protocolos (`apps/api/src/mcp/simple.ts`). Valen igual para las pantallas propias y para las compartidas: todo pasa por la puerta de lo compartido (`c.sharing`), que mira el permiso del invitado en cada llamada. Piden `displays:write`.
+
+| Herramienta | Qué hace |
+|---|---|
+| `instrucciones` | La guía corta (Markdown) de todo lo de abajo. |
+| `mis_pantallas` | Sin `pantalla`: propias, compartidas e invitaciones. Con `pantalla`: escena activa, escenas guardadas, `vars`, eventos que escucha, permisos y actividad. |
+| `poner_escena` | Cambia la escena: una guardada (`escena`), una de la biblioteca (`biblioteca`) o la de un enlace (`enlace`). En una ajena pide «plantillas». |
+| `mandar_datos` | Combina `datos` en las vars. `reemplazar` solo en las propias. En una ajena pide «datos». |
+| `mandar_evento` | Dispara un evento; con `datos` pide también «datos». |
+| `compartir` | Dueño: ver, invitar, permisos, quitar, pausar, reanudar. Invitado: aceptar, salir. |
+| `enlazar` | Enlaces entre 2 y 5 pantallas ([ENLACES.md](compartir-pantallas/ENLACES.md)). Al crear uno pone su escena en las pantallas propias. |
+| `automatizar` | URL, curl, flujo de n8n e instrucciones para otra IA. **No crea ni devuelve tokens**: el token por pantalla se crea en la web y se ve una vez. |
+
+`pantalla` es el `id` (uuid) que devuelve `mis_pantallas`; en las propias vale también el `md-…`. Las herramientas de abajo siguen igual y las instrucciones del servidor las presentan como avanzadas: diseñar escenas y configurar la placa.
+
+## Herramientas avanzadas
 
 Todas devuelven el JSON del caso de uso en `content[0].text`. Un error del dominio vuelve como **resultado con `isError: true`** y el cuerpo `{ error, message, issues }`, con los mismos códigos que la REST (`not_found`, `forbidden`, `conflict`, `invalid_template`…). Un argumento que no cumple el esquema vuelve como `isError` con el detalle de zod. En los dos casos la IA puede corregir y reintentar.
 

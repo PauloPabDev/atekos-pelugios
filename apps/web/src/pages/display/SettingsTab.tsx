@@ -6,7 +6,6 @@ import { Icon } from '../../components/Icon'
 import { Problems } from '../../components/Problems'
 import { Status } from '../../components/Status'
 import { useLiveDisplay } from '../../hooks/useLive'
-import { People } from '../sharing/People'
 import { resetDisplay } from './client'
 import { EXPLAIN } from './common'
 import { Constants } from './Constants'
@@ -26,14 +25,10 @@ export function SettingsTab({ d }: { d: D }) {
 			<General d={d} />
 			<Screen d={d} />
 			<Constants d={d} />
-			<section aria-labelledby="compartir" className="space-y-3">
-				<h2 id="compartir">Compartir</h2>
-				<People d={d} />
-			</section>
 			<section className="card flex flex-wrap items-center gap-3 p-4 sm:p-5">
 				<div className="min-w-0 flex-1 basis-56">
 					<h2>Programas</h2>
-					<p className="mt-1 text-sm text-fg-muted">Cambia de plantilla o de datos a ciertas horas y días.</p>
+					<p className="mt-1 text-sm text-fg-muted">Cambia de escena o de datos a ciertas horas y días.</p>
 				</div>
 				<Link to={`/displays/${d.deviceId}/programas`} className="btn btn-secondary">
 					Ver programas
@@ -135,8 +130,8 @@ function Screen({ d }: { d: D }) {
 					<small id="brillo-ayuda" className="mt-1 block">
 						Como mucho 50 %, para no forzar la pantalla.
 						{fixed !== undefined &&
-							` La plantilla activa pide su propio brillo (${fixed} %) y lo mantiene mientras esté activa; al cambiar de plantilla vuelve a este.`}
-						{fixed === undefined && ' Una plantilla puede fijar el suyo mientras esté activa; al cambiar de plantilla vuelve a este.'}
+							` La escena activa pide su propio brillo (${fixed} %) y lo mantiene mientras esté activa; al cambiar de escena vuelve a este.`}
+						{fixed === undefined && ' Una escena puede fijar el suyo mientras esté activa; al cambiar de escena vuelve a este.'}
 					</small>
 					<button
 						type="button"
@@ -163,7 +158,7 @@ function Screen({ d }: { d: D }) {
 							</option>
 						))}
 					</select>
-					<small>Se aplica ya. Para que quede fijo, cámbialo en la plantilla (modo avanzado).</small>
+					<small>Se aplica ya. Para que quede fijo, cámbialo en la escena (modo avanzado).</small>
 				</label>
 				<div className="flex flex-wrap items-center gap-3">
 					<button
@@ -209,7 +204,7 @@ function Restart({ d }: { d: D }) {
 			</div>
 			<div className="space-y-3 p-4 sm:p-5">
 				<h3 className="text-sm font-medium text-fg">Reiniciar</h3>
-				<p className="text-sm text-fg-muted">Apaga y enciende la pantalla. No borra nada: vuelve con su plantilla y sus datos.</p>
+				<p className="text-sm text-fg-muted">Apaga y enciende la pantalla. No borra nada: vuelve con su escena y sus datos.</p>
 				{confirm === 'reboot' ? (
 					<div className="flex flex-wrap gap-2">
 						<button type="button" className="btn btn-primary" disabled={reboot.isPending} onClick={() => reboot.mutate()}>
@@ -230,7 +225,7 @@ function Restart({ d }: { d: D }) {
 			<div className="space-y-3 p-4 sm:p-5">
 				<h3 className="text-sm font-medium text-fg">Restablecer</h3>
 				<p className="text-sm text-fg-muted">
-					Borra de la pantalla el WiFi, la plantilla, las imágenes y los datos guardados. Conserva su identidad y su
+					Borra de la pantalla el WiFi, la escena, las imágenes y los datos guardados. Conserva su identidad y su
 					vínculo con tu cuenta: al terminar abre su portal para elegir el WiFi y vuelve sola contigo. En el servidor no
 					se borra nada.
 				</p>
@@ -321,7 +316,7 @@ function Danger({ d }: { d: D }) {
 						}}
 					>
 						<p className="text-sm text-fg">
-							Se borran sus plantillas, imágenes, datos, programas y acciones, y sus claves de acceso dejan de funcionar.
+							Se borran sus escenas, imágenes, datos, programas y acciones, y sus claves de acceso dejan de funcionar.
 							La placa se desvincula de tu cuenta y vuelve a enseñar un QR para vincularla de nuevo. No se puede
 							deshacer.
 						</p>
@@ -374,8 +369,8 @@ function Memory({ d }: { d: D }) {
 		['Memoria libre', heap === undefined ? undefined : kb(heap) + (mem && live?.heap === undefined ? ` (bloque mayor: ${kb(mem.block)})` : '')],
 		['Almacenamiento libre', fs === undefined ? undefined : kb(fs)],
 		['Encendida hace', live?.uptime === undefined ? undefined : `${Math.floor(live.uptime / 60)} min`],
-		['Errores de la plantilla', live?.errors === undefined ? undefined : String(live.errors)],
-		['Plantilla máxima', limits?.tpl === undefined ? undefined : kb(limits.tpl)],
+		['Errores de la escena', live?.errors === undefined ? undefined : String(live.errors)],
+		['Escena máxima', limits?.tpl === undefined ? undefined : kb(limits.tpl)],
 		['Imágenes', limits?.assets === undefined ? undefined : `${kb(limits.assets)} como máximo`],
 	]
 	const shown = rows.filter((r): r is [string, string] => r[1] !== undefined)

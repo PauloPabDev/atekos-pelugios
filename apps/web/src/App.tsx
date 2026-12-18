@@ -37,6 +37,7 @@ import { useMeQuery } from './pages/community/common'
 import { Gallery, PublicationPage } from './pages/community/Gallery'
 import { Library, LibraryItemPage } from './pages/community/Library'
 import { PlazaPage } from './pages/community/Plaza'
+import { Links as LinksPage } from './pages/sharing/Links'
 import { RoomPage, Rooms } from './pages/sharing/Rooms'
 import { SharedPage, SharedWithMe } from './pages/sharing/Shared'
 import { PublicDevice } from './pages/PublicDevice'
@@ -91,12 +92,24 @@ export function App() {
 						<Route path="actividad" element={<DisplayActivity />} />
 						<Route path="ajustes" element={<DisplaySettings />} />
 						{/* Solo de MetaDisplay 2 (las pinta DisplayLayout); en una 1.x vuelven al índice */}
-						{['control', 'historial', 'ayuda', 'personas', 'plantilla', 'acciones'].map((path) => (
+						{[
+							'control',
+							'historial',
+							'ayuda',
+							'personas',
+							'plantilla',
+							'acciones',
+							'escena',
+							'compartir',
+							'automatizar',
+							'avanzado',
+						].map((path) => (
 							<Route key={path} path={path} element={<Navigate to=".." relative="path" replace />} />
 						))}
 					</Route>
 					<Route path="/compartidas" element={<SharedWithMe />} />
 					<Route path="/compartidas/:id" element={<SharedPage />} />
+					<Route path="/enlaces" element={<LinksPage />} />
 					<Route path="/salas" element={<Rooms />} />
 					<Route path="/salas/:id" element={<RoomPage />} />
 					<Route path="/plantillas" element={<Library />} />
@@ -112,12 +125,16 @@ export function App() {
 	)
 }
 
-// Las cuatro secciones; `also` son las rutas que cuelgan de cada una (para marcarla activa)
+// Las tres secciones: lo que un cliente hace (Cuenta va en el avatar). `also` son las rutas que cuelgan de cada una
 const TABS: { to: string; label: string; icon: IconName; also: RegExp }[] = [
-	{ to: '/displays', label: 'Pantallas', icon: 'screen', also: /^\/(displays|anadir|compartidas|salas)(\/|$)/ },
-	{ to: '/plantillas', label: 'Plantillas', icon: 'cube', also: /^\/(plantillas|galeria|plaza)(\/|$)/ },
-	{ to: '/conectar', label: 'Conectar IA', icon: 'bot', also: /^\/(conectar|tokens|autorizar)(\/|$)/ },
-	{ to: '/cuenta', label: 'Cuenta', icon: 'user', also: /^\/(cuenta|contrato)(\/|$)/ },
+	{
+		to: '/displays',
+		label: 'Mis pantallas',
+		icon: 'screen',
+		also: /^\/(displays|anadir|compartidas|salas|enlaces)(\/|$)/,
+	},
+	{ to: '/plantillas', label: 'Escenas', icon: 'cube', also: /^\/(plantillas|galeria|plaza)(\/|$)/ },
+	{ to: '/conectar', label: 'Conectar', icon: 'bot', also: /^\/(conectar|tokens|autorizar)(\/|$)/ },
 ]
 
 // Marco común: barra lateral en escritorio; en el móvil, cabecera arriba (56 px) y pestañas abajo (el pulgar llega)
@@ -125,7 +142,7 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 	const tabs = !!user && nav
 	const { pathname } = useLocation()
 	const { status } = useLive()
-	// El editor de plantillas es una tarea enfocada: en el móvil sin pestañas abajo, y su barra de guardar ocupa su sitio
+	// El editor de escenas es una tarea enfocada: en el móvil sin pestañas abajo, y su barra de guardar ocupa su sitio
 	const editor = !!useMatch('/displays/:deviceId/plantillas/:templateId')
 	const onLibrary = !!useMatch('/plantillas/:itemId')
 	// El editor visual de capas necesita más ancho que el resto
@@ -150,7 +167,7 @@ function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
 				{tabs && (
 					<nav
 						aria-label="Principal"
-						className={`fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] lg:static lg:flex lg:flex-col lg:gap-0.5 lg:border-0 lg:p-0 ${editor ? 'max-lg:hidden' : ''}`}
+						className={`fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-line bg-surface px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] lg:static lg:flex lg:flex-col lg:gap-0.5 lg:border-0 lg:p-0 ${editor ? 'max-lg:hidden' : ''}`}
 					>
 						{TABS.map(({ to, label, icon, also }) => (
 							<NavLink
