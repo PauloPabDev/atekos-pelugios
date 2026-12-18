@@ -7,7 +7,7 @@ import { EmptyState, Loading, PageHeader } from '../components/ui'
 import { Revoke, Row, RowError, when } from './Tokens'
 
 // Texto para pegar en la IA, con su botón
-function Copy({ label, text }: { label: string; text: string }) {
+export function Copy({ label, text }: { label: string; text: string }) {
 	const [state, setState] = useState<'idle' | 'ok' | 'error'>('idle')
 	// navigator.clipboard no existe fuera de HTTPS/localhost
 	const copy = () =>

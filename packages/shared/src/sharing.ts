@@ -96,6 +96,7 @@ export const LinkInput = z.object({
 export const LinkPatchInput = z
 	.object({ name: z.string().trim().min(1).max(60), paused: z.boolean(), displays: DisplayIds })
 	.partial()
+export const LinkSceneInput = z.object({ display: z.uuid(), kind: LinkKind })
 export type LinkInput = z.infer<typeof LinkInput>
 export type LinkPatchInput = z.infer<typeof LinkPatchInput>
 export type Link = {

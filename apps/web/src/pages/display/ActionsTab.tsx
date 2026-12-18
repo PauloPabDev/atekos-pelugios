@@ -273,7 +273,7 @@ function ActionItem({
 	onRemove: () => void
 }) {
 	const known = r.on === 'alert:*' || sends.includes(r.on) || (r.on.startsWith('alert:') && SYSTEM_ALERTS.includes(r.on.slice(6)))
-	// «Otro»: lo elegido a mano, o algo que no está en la lista (las opciones de la plantilla llegan después)
+	// «Otro»: lo elegido a mano, o algo que no está en la lista (las opciones de la escena llegan después)
 	const [pickedOther, setCustom] = useState(false)
 	const custom = pickedOther || (!known && r.on !== '')
 	const [changingSecret, setChangingSecret] = useState(false)
@@ -340,7 +340,7 @@ function ActionItem({
 								}}
 							>
 								{sends.length > 0 && (
-									<optgroup label="Lo que manda la plantilla">
+									<optgroup label="Lo que manda la escena">
 										{sends.map((s) => (
 											<option key={s} value={s}>
 												La pantalla manda «{s}»
@@ -378,7 +378,7 @@ function ActionItem({
 								onChange={(e) => onChange({ on: e.target.value })}
 							/>
 							<small>
-								Un evento que manda tu plantilla, o «alert:» y el código de un aviso. «alert:*» son todos los avisos.
+								Un evento que manda tu escena, o «alert:» y el código de un aviso. «alert:*» son todos los avisos.
 							</small>
 						</label>
 					)}

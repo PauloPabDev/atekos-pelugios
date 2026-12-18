@@ -8,7 +8,7 @@ const disp = (deviceId: string) => `/displays/${encodeURIComponent(deviceId)}`
 export type DetailExtras = {
 	rev?: string
 	docs?: { short: string; hasInstructions: boolean }
-	/** solo en la respuesta de guardar una plantilla: las variables que la nueva ya no declara */
+	/** solo en la respuesta de guardar una escena: las variables que la nueva ya no declara */
 	prunedVars?: string[]
 	assets: (AssetMeta & { usedByActive?: boolean })[]
 }

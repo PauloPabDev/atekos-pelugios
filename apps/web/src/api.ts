@@ -10,6 +10,10 @@ import type {
 	DeviceEvent,
 	Display,
 	LibraryDetail,
+	Link,
+	LinkInput,
+	LinkKind,
+	LinkPatchInput,
 	LibraryItem,
 	Plaza,
 	Publication,
@@ -169,7 +173,7 @@ export const getDisplay = (deviceId: string) => request<DisplayDetail>('GET', di
 export const patchDisplay = (deviceId: string, input: PatchDisplayInput) =>
 	request<Display>('PATCH', disp(deviceId), input)
 export const deleteDisplay = (deviceId: string) => request<unknown>('DELETE', disp(deviceId))
-// Guarda la plantilla y la deja activa
+// Guarda la escena y la deja activa
 export const putActiveTemplate = (deviceId: string, t: DisplayTemplate) =>
 	request<DisplayDetail>('PUT', `${disp(deviceId)}/template`, t)
 export const listDisplayTemplates = (deviceId: string) =>
@@ -353,6 +357,20 @@ export const sharedVars = (id: string, vars: Record<string, Scalar>) =>
 	request<void>('PATCH', `${shared(id)}/vars`, vars)
 export const sharedTemplate = (id: string, body: { templateId: string } | { libraryId: string }) =>
 	request<void>('PUT', `${shared(id)}/template`, body)
+
+// ---------- Enlaces entre pantallas ----------
+export const listLinks = () => request<Link[]>('GET', '/links')
+export const createLink = (input: LinkInput) => request<Link>('POST', '/links', input)
+export const patchLink = (id: string, input: LinkPatchInput) =>
+	request<Link>('PATCH', `/links/${encodeURIComponent(id)}`, input)
+export const deleteLink = (id: string) => request<void>('DELETE', `/links/${encodeURIComponent(id)}`)
+export const putLinkScene = (display: string, kind: LinkKind) =>
+	request<{ templateId: string }>('PUT', '/links/scene', { display, kind })
+
+// Token por pantalla para Automatizar: solo datos y eventos de esa pantalla. Se ve una vez.
+export const createScreenToken = (displayId: string, name: string) =>
+	createToken({ name, scopes: ['display:vars', 'display:events'], displayIds: [displayId] })
+
 export const blockUser = (username: string) => request<void>('POST', '/blocks', { username })
 export const unblockUser = (userId: string) => request<void>('DELETE', `/blocks/${userId}`)
 

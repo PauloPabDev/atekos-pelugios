@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 
-// Markdown mínimo para las instrucciones de una plantilla: títulos, listas, código, negrita, cursiva y enlaces https.
+// Markdown mínimo para las instrucciones de una escena: títulos, listas, código, negrita, cursiva y enlaces https.
 // Todo son elementos de React (nada de HTML en crudo): lo que escriba quien sea no puede inyectar nada.
 const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g
 

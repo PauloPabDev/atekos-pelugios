@@ -204,7 +204,7 @@ function ScreenChoice({
 			{deviceId && (
 				<label className="flex items-center gap-1.5 text-sm">
 					<input type="checkbox" checked={withTemplate} onChange={(e) => setWithTemplate(e.target.checked)} />
-					Poner la plantilla Chat
+					Poner la escena Chat
 				</label>
 			)}
 			<button type="button" className="btn btn-primary" onClick={() => run(join)} disabled={!value}>

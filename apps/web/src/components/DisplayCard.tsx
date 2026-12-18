@@ -39,7 +39,7 @@ const fromHistory = (e: Stored | undefined, displayId: string): LiveAlert | unde
 		: undefined
 }
 
-/** Tarjeta de una pantalla en la lista: miniatura, nombre, estado en vivo, plantilla y última alerta */
+/** Tarjeta de una pantalla en la lista: miniatura, nombre, estado en vivo, escena y última alerta */
 export function DisplayCard({ d }: { d: Row }) {
 	const live = useLiveDisplay(d.id)
 	const detail = useDisplayDetail(d.deviceId)
@@ -73,7 +73,7 @@ export function DisplayCard({ d }: { d: Row }) {
 			</div>
 			<div className="min-w-0 space-y-1 text-sm">
 				<p className="text-fg-muted">
-					<span className="sr-only">Plantilla: </span>
+					<span className="sr-only">Escena: </span>
 					<span className="font-medium text-fg wrap-anywhere">{templateId}</span>
 					{d.protocol !== 2 && <span className="badge ml-2">1.x</span>}
 				</p>

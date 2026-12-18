@@ -76,7 +76,7 @@ export const hexRgb = (hex: string): [number, number, number] =>
 
 type Draft = Record<string, unknown>
 
-// Borrador del editor → la plantilla sin validar, o null si no es un objeto JSON
+// Borrador del editor → la escena sin validar, o null si no es un objeto JSON
 export function parseDraft(text: string): Draft | null {
 	try {
 		const t: unknown = JSON.parse(text)
@@ -104,7 +104,7 @@ export function placeImage(
 	at: { replace?: number; background?: boolean } = {},
 ): { text: string } | { error: string } {
 	const t = parseDraft(text)
-	if (!t) return { error: 'El borrador no es una plantilla JSON válida: corrígelo antes de añadir la imagen.' }
+	if (!t) return { error: 'El borrador no es una escena JSON válida: corrígelo antes de añadir la imagen.' }
 	const elements = [...elementsOf(t)]
 	const el = { type: 'image', ...image }
 	if (at.replace !== undefined) elements[at.replace] = { ...(elements[at.replace] as object), ...el }

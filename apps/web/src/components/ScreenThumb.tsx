@@ -7,7 +7,7 @@ import { useAssetData } from '../pages/display/EnginePreview'
 import { DisplayPreview } from './DisplayPreview'
 import { Icon } from './Icon'
 
-// Misma clave que el detalle de la pantalla: comparten caché; el flujo en vivo la invalida cuando cambia la plantilla o los datos
+// Misma clave que el detalle de la pantalla: comparten caché; el flujo en vivo la invalida cuando cambia la escena o los datos
 export const useDisplayDetail = (hardwareId: string) =>
 	useQuery({ queryKey: ['display', hardwareId], queryFn: () => api.getDisplay(hardwareId), staleTime: 15_000 })
 

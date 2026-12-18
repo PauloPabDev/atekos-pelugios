@@ -225,3 +225,21 @@ describe('enlaces entre pantallas', () => {
 		b.close()
 	})
 })
+
+describe('poner la escena de un enlace', () => {
+	it('el dueño la pone en un paso; un invitado necesita «Cambiar escenas»', async () => {
+		const ana = await person()
+		const eva = await person()
+		const deviceId = `md-0000000004${String(++macs).padStart(2, '0')}`
+		const { body } = await ana.agent.post(api('/displays')).send({ deviceId, name: 'Sala' }).expect(201)
+
+		const put = await ana.agent.put(api('/links/scene')).send({ display: body.id, kind: 'latido' }).expect(200)
+		expect(put.body).toEqual({ templateId: 'enlace-latido' })
+		const detail = await ana.agent.get(api(`/displays/${deviceId}`)).expect(200)
+		expect(detail.body.template.id).toBe('enlace-latido')
+
+		await share(ana, deviceId, eva, ['mensajes'], body.id)
+		await eva.agent.put(api('/links/scene')).send({ display: body.id, kind: 'chat' }).expect(403)
+		await ana.agent.put(api('/links/scene')).send({ display: body.id, kind: 'otro' }).expect(400)
+	})
+})

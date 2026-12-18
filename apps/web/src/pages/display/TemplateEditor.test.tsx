@@ -6,7 +6,7 @@ import { base, detail, inicio, mockDisplay, page } from '../../test/display'
 import { renderApp } from '../../test/utils'
 
 async function typeTemplate(t: unknown) {
-	const editor = await screen.findByLabelText('Plantilla (JSON)')
+	const editor = await screen.findByLabelText('Escena (JSON)')
 	await userEvent.clear(editor)
 	await userEvent.paste(typeof t === 'string' ? t : JSON.stringify(t))
 	return editor
@@ -18,7 +18,7 @@ test('el preview sigue al editor si el JSON es válido; si no, muestra los error
 
 	const preview = () => screen.getByRole('img', { name: /Vista previa/ })
 	expect(await screen.findByText('Sin conexión')).toBeInTheDocument()
-	// el editor carga la plantilla de /templates después de la cabecera
+	// el editor carga la escena de /templates después de la cabecera
 	expect(within(await screen.findByRole('img', { name: /Vista previa/ })).getByText('HOLA')).toBeInTheDocument()
 
 	await typeTemplate({ ...inicio, elements: [{ type: 'text', x: 10, y: 10, value: 'NUEVO' }] })
@@ -65,7 +65,7 @@ test('«Guardar y activar» sube la versión sola; un 409 por una carrera se exp
 	expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('una plantilla nueva parte de un id libre y, al guardarla, pasa a su editor con el foco en el título', async () => {
+test('una escena nueva parte de un id libre y, al guardarla, pasa a su editor con el foco en el título', async () => {
 	const templates = [inicio]
 	mockDisplay({
 		[`GET ${base}`]: () => ({
@@ -79,7 +79,7 @@ test('una plantilla nueva parte de un id libre y, al guardarla, pasa a su editor
 	})
 	renderApp(`${page}/plantillas/nueva`)
 
-	expect(await screen.findByLabelText('Plantilla (JSON)')).toHaveValue(
+	expect(await screen.findByLabelText('Escena (JSON)')).toHaveValue(
 		JSON.stringify({ id: 'plantilla-2', version: 1, elements: [], actions: [] }, null, 2),
 	)
 	expect(screen.getByText('Se guardará como v1.')).toBeInTheDocument()

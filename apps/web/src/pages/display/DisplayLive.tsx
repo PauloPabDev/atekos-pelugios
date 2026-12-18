@@ -58,7 +58,7 @@ export function DisplayLive() {
 					<h2 id="ahora" className="mb-3 text-center lg:text-left">
 						Así se ve ahora
 					</h2>
-					{/* Lo guardado (plantilla activa y sus valores), nunca un borrador. Desconectada se ve apagada. */}
+					{/* Lo guardado (escena activa y sus valores), nunca un borrador. Desconectada se ve apagada. */}
 					<div className="relative mx-auto w-fit max-w-full rounded-xl bg-zinc-900 p-2 [&_svg]:h-auto [&_svg]:max-h-[40svh] [&_svg]:w-auto [&_svg]:max-w-full lg:[&_svg]:max-h-[calc(100svh-18rem)]">
 						<div className={offline ? 'opacity-40 grayscale' : undefined}>
 							<DisplayPreview template={d.template} values={d.values} />
@@ -83,7 +83,7 @@ export function DisplayLive() {
 								<p id="offline-hint" className="alert alert-info">
 									La pantalla no está conectada
 									{d.lastSeenAt && <span title={fullDate(d.lastSeenAt)}> ({lastSeen(d.lastSeenAt)})</span>}: el brillo y
-									el refresco no llegarían. Los datos y la plantilla sí se le envían al conectarse.
+									el refresco no llegarían. Los datos y la escena sí se le envían al conectarse.
 								</p>
 							)}
 							<div>

@@ -167,9 +167,9 @@ function Element({ e }: { e: ResolvedElement }) {
 	}
 }
 
-// Vista previa SVG de una plantilla: función pura de sus props (por eso SVG y no canvas: se prueba en jsdom).
+// Vista previa SVG de una escena: función pura de sus props (por eso SVG y no canvas: se prueba en jsdom).
 // `frame` es el fotograma de la animación que se dibuja encima de los elementos.
-// `mini`: miniatura de una lista, sin pie y decorativa (la fila ya dice qué plantilla es).
+// `mini`: miniatura de una lista, sin pie y decorativa (la fila ya dice qué escena es).
 export function DisplayPreview({
 	template,
 	values,

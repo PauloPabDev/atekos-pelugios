@@ -1,4 +1,4 @@
-// Operaciones del editor visual sobre la plantilla (puras: devuelven una copia). El dibujo y el «qué hay bajo el
+// Operaciones del editor visual sobre la escena (puras: devuelven una copia). El dibujo y el «qué hay bajo el
 // ratón» salen del motor de referencia, así que valen con expresiones, repeat, texto y giro sin reimplementar nada.
 import {
 	ID,

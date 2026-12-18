@@ -5,7 +5,7 @@ import { base, detail, mockDisplay, page } from '../../test/display'
 import { FakeSource, live, stubEventSource } from '../../test/live'
 import { renderApp } from '../../test/utils'
 
-// El detalle de una pantalla 2.x (pestañas Pantalla, Plantilla, Acciones, Actividad y Ajustes)
+// El detalle de una pantalla 2.x (pestañas Pantalla, Escena, Acciones, Actividad y Ajustes)
 const template = {
 	id: 'inicio',
 	vars: { mensaje: '', nivel: 5, luz: false, color: '#ff0000', modo: 'a' },
@@ -76,13 +76,13 @@ beforeEach(() => {
 	} as unknown as CanvasRenderingContext2D)
 })
 
-test('la cabecera dice si está en línea, qué plantilla usa y la señal que informa la placa', async () => {
+test('la cabecera dice si está en línea, qué escena usa y la señal que informa la placa', async () => {
 	mock()
 	renderApp(page)
 
 	expect(await screen.findByText('Un mensaje y una luz', { exact: false })).toBeInTheDocument()
 	expect(screen.getByText('En línea')).toBeInTheDocument()
-	for (const tab of ['Pantalla', 'Plantilla', 'Acciones', 'Actividad', 'Ajustes'])
+	for (const tab of ['Pantalla', 'Escena', 'Compartir', 'Automatizar', 'Avanzado'])
 		expect(screen.getByRole('link', { name: tab })).toBeInTheDocument()
 
 	// sin sondeo: el flujo en vivo trae la señal
@@ -173,7 +173,7 @@ test('pulsación simulada: llega a la pantalla conectada y a la vista previa', a
 	expect(sent(fetch, `POST ${base}/buttons`)).toEqual({ button: 0, press: 'long' })
 	await userEvent.click(screen.getByRole('button', { name: 'Pulsación corta' }))
 	await waitFor(() => expect(lastSent(fetch, `POST ${base}/buttons`)).toEqual({ button: 0, press: 'short' }))
-	// la vista previa corrió btn0.short y la plantilla mandó «pulsado»
+	// la vista previa corrió btn0.short y la escena mandó «pulsado»
 	expect(await screen.findByText('Mandó «pulsado»')).toBeInTheDocument()
 	expect(screen.getByText('Corta: Manda «pulsado»')).toBeInTheDocument()
 })
@@ -198,7 +198,7 @@ test('si la placa no sabe pulsar (firmware viejo) lo dice con palabras', async (
 	expect(await screen.findByRole('alert')).toHaveTextContent('necesita el firmware 2.4')
 })
 
-test('Plantilla: instrucciones en Markdown, cambio de plantilla con los datos que se quitan e imágenes sin usar', async () => {
+test('Escena: instrucciones en Markdown, cambio de escena con los datos que se quitan e imágenes sin usar', async () => {
 	const assets = [
 		{ id: 'logo', hash: 'h', w: 8, h: 8, n: 1, fmt: 'idx', bytes: 64, usedByActive: true },
 		{ id: 'viejo', hash: 'h2', w: 8, h: 8, n: 1, fmt: 'idx', bytes: 64, usedByActive: false },
@@ -215,7 +215,7 @@ test('Plantilla: instrucciones en Markdown, cambio de plantilla con los datos qu
 		[`PATCH ${base}`]: () => ({ body: {} }),
 		[`DELETE ${base}/assets?unused=true`]: () => ({ body: { deleted: ['viejo'] } }),
 	})
-	renderApp(`${page}/plantilla`)
+	renderApp(`${page}/escena`)
 
 	// la descripción corta y las instrucciones, ya renderizadas
 	expect(await screen.findByRole('heading', { name: 'inicio' })).toBeInTheDocument()
@@ -231,18 +231,18 @@ test('Plantilla: instrucciones en Markdown, cambio de plantilla con los datos qu
 	await screen.findByText('Instrucciones guardadas.')
 	expect(sent(fetch, `PUT ${base}/templates/inicio/docs`)).toEqual({ instructions: 'Solo `nivel`' })
 
-	// cambiar de plantilla: avisa de los datos que se quitan (mensaje no existe en «noche») antes de hacerlo
+	// cambiar de escena: avisa de los datos que se quitan (mensaje no existe en «noche») antes de hacerlo
 	await userEvent.click(screen.getByRole('button', { name: 'Usar noche' }))
 	expect(await screen.findByRole('alert')).toHaveTextContent('Se quitarán estos datos')
 	expect(screen.getByRole('alert')).toHaveTextContent('mensaje')
 	await userEvent.click(screen.getByRole('button', { name: 'Cambiar a noche' }))
 	await waitFor(() => expect(sent(fetch, `PATCH ${base}`)).toEqual({ activeTemplateId: 'noche' }))
-	expect(await screen.findByText(/Se quitaron los datos que la nueva plantilla no usa/)).toBeInTheDocument()
+	expect(await screen.findByText(/Se quitaron los datos que la nueva escena no usa/)).toBeInTheDocument()
 
 	// imágenes: la que no usa la activa está marcada y se limpia con confirmación
 	expect(screen.getByText('En uso')).toBeInTheDocument()
 	await userEvent.click(screen.getByRole('button', { name: 'Limpiar sin usar' }))
-	expect(screen.getByText(/Las que usa otra plantilla de esta pantalla se quedan/)).toBeInTheDocument()
+	expect(screen.getByText(/Las que usa otra escena de esta pantalla se quedan/)).toBeInTheDocument()
 	await userEvent.click(screen.getByRole('button', { name: 'Sí, borrar' }))
 	expect(await screen.findByText('Borradas: viejo.')).toBeInTheDocument()
 })
@@ -253,7 +253,7 @@ test('subir una imagen la manda sin convertir a JSON y varias no pisan sus nombr
 		[`PUT ${base}/assets/mi-foto`]: () => ({ body: {} }),
 		[`PUT ${base}/assets/mi-foto-2`]: () => ({ body: {} }),
 	})
-	renderApp(`${page}/plantilla`)
+	renderApp(`${page}/escena`)
 
 	const file = (name: string) => new File(['x'], name, { type: 'image/png' })
 	await userEvent.type(await screen.findByLabelText(/^Nombre \(opcional/), 'logo')
@@ -317,7 +317,7 @@ test('Acciones: el secreto guardado no se rellena de vuelta; solo se manda si lo
 	})
 })
 
-test('Acciones: nueva acción con evento de la plantilla, probar con resultado legible y registro en vivo', async () => {
+test('Acciones: nueva acción con evento de la escena, probar con resultado legible y registro en vivo', async () => {
 	let deliveries: object[] = []
 	const fetch = mock({
 		[`GET ${base}/actions`]: () => ({ body: [hook] }),
@@ -334,7 +334,7 @@ test('Acciones: nueva acción con evento de la plantilla, probar con resultado l
 	expect(await screen.findByText('La prueba no funcionó: Tiempo agotado (5 s).')).toBeInTheDocument()
 	expect(sent(fetch, `POST ${base}/actions/a1/test`)).toEqual({})
 
-	// añadir: el evento sale del desplegable (lo que manda la plantilla) y las alertas de sistema están
+	// añadir: el evento sale del desplegable (lo que manda la escena) y las alertas de sistema están
 	await userEvent.click(screen.getByRole('button', { name: 'Añadir acción' }))
 	const when = await screen.findByLabelText('Cuándo')
 	expect(within(when).getByRole('option', { name: 'La pantalla manda «pulsado»' })).toBeInTheDocument()
@@ -396,8 +396,8 @@ test('Ajustes: restablecer pide confirmación y borrar y desvincular, escribir e
 	})
 	renderApp(`${page}/ajustes`)
 
-	// el brillo avisa de que una plantilla puede fijar el suyo
-	expect(await screen.findByText(/Una plantilla puede fijar el suyo/)).toBeInTheDocument()
+	// el brillo avisa de que una escena puede fijar el suyo
+	expect(await screen.findByText(/Una escena puede fijar el suyo/)).toBeInTheDocument()
 	expect(screen.getByRole('slider', { name: 'Brillo base' })).toHaveAttribute('max', '50')
 
 	await userEvent.click(screen.getByRole('button', { name: 'Restablecer la pantalla' }))
@@ -422,4 +422,75 @@ test('las rutas de antes llevan a su sitio y las 1.x conservan su propia vista',
 	mock()
 	renderApp(`${page}/control`)
 	expect(await screen.findByRole('heading', { name: 'Mandar datos' })).toBeInTheDocument()
+})
+
+test('Automatizar: el token es solo de esta pantalla, se ve una vez y no va en las instrucciones para la IA', async () => {
+	const token = 'atk_' + 'x'.repeat(40)
+	const fetch = mock({
+		'GET /api/v1/tokens': () => ({ body: [] }),
+		'POST /api/v1/tokens': () => ({
+			status: 201,
+			body: {
+				id: crypto.randomUUID(),
+				name: 'Automatizar · Meta',
+				scopes: ['display:vars', 'display:events'],
+				displayIds: ['d1'],
+				createdAt: new Date().toISOString(),
+				lastUsedAt: null,
+				token,
+			},
+		}),
+	})
+	renderApp(`${page}/automatizar`)
+
+	await userEvent.click(await screen.findByRole('button', { name: 'Crear token' }))
+	expect(sent(fetch, 'POST /api/v1/tokens')).toMatchObject({
+		scopes: ['display:vars', 'display:events'],
+		displayIds: ['d1'],
+	})
+	expect(await screen.findByText('Tu token. Se ve solo esta vez.')).toBeInTheDocument()
+	expect(screen.queryByRole('button', { name: 'Crear token' })).not.toBeInTheDocument()
+	// el curl lo lleva (para probar); lo que se le pega a otra IA, no
+	expect(screen.getAllByText(token, { exact: false }).length).toBeGreaterThan(0)
+	const ai = screen.getByText(/ATEKOS_TOKEN/, { selector: 'code' })
+	expect(ai.textContent).not.toContain(token)
+})
+
+test('Compartir: las personas y los enlaces de esta pantalla, en una pestaña', async () => {
+	mock({
+		'GET /api/v1/links': () => ({
+			body: [
+				{
+					id: crypto.randomUUID(),
+					name: 'Casa y oficina',
+					kind: 'latido',
+					event: 'latido',
+					owner: 'ana',
+					isOwner: true,
+					paused: false,
+					displays: [{ id: 'd1', name: 'Meta', owner: 'ana', mine: true }],
+				},
+			],
+		}),
+	})
+	renderApp(`${page}/compartir`)
+
+	expect(await screen.findByRole('heading', { name: 'Personas' })).toBeInTheDocument()
+	expect(await screen.findByText('Casa y oficina')).toBeInTheDocument()
+	expect(screen.getByRole('link', { name: /Ver todos/ })).toHaveAttribute('href', '/enlaces')
+})
+
+test('las secciones de «Avanzado» dejan marcada su pestaña y llevan de vuelta', async () => {
+	mock()
+	renderApp(`${page}/ajustes`)
+
+	const back = await screen.findByRole('link', { name: '← Avanzado' })
+	expect(back).toHaveAttribute('href', `${page}/avanzado`)
+	expect(screen.getByRole('link', { name: 'Avanzado' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('las direcciones de antes llevan a su pestaña nueva', async () => {
+	mock({ 'GET /api/v1/links': () => ({ body: [] }) })
+	renderApp(`${page}/personas`)
+	expect(await screen.findByRole('heading', { name: 'Personas' })).toBeInTheDocument()
 })

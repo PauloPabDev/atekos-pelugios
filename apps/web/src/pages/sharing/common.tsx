@@ -5,7 +5,7 @@ import { ago } from '../../labels'
 export const PERMISSIONS: [Permission, string][] = [
 	['mensajes', 'Enviar eventos'],
 	['datos', 'Cambiar datos'],
-	['plantillas', 'Cambiar plantillas'],
+	['plantillas', 'Cambiar escenas'],
 ]
 
 export const canDo = (permissions: Permission[]) =>
@@ -17,7 +17,7 @@ export const ScreenTabs = () => (
 		tabs={[
 			{ to: '/displays', label: 'Mis pantallas', end: true },
 			{ to: '/compartidas', label: 'Compartidas conmigo' },
-			{ to: '/salas', label: 'Salas' },
+			{ to: '/enlaces', label: 'Enlaces' },
 		]}
 	/>
 )

@@ -6,7 +6,7 @@ import { mockFetch, renderApp, user } from '../../test/utils'
 const me = { 'GET /api/v1/auth/me': () => ({ body: user }) }
 const template = { id: 'reloj', layers: [{ id: 'base', items: [] }] }
 
-describe('plantillas sin pantalla', () => {
+describe('escenas sin pantalla', () => {
 	it('la biblioteca deja probar y guardar aunque no haya ninguna', async () => {
 		const item = { id: 'a1', title: 'Mi reloj', template, assets: {}, publicationId: null, updatedAt: '2026-12-14' }
 		mockFetch({
@@ -45,7 +45,7 @@ describe('plantillas sin pantalla', () => {
 			'GET /api/v1/community?sort=recientes&offset=0': () => ({ body: [] }),
 		})
 		renderApp('/galeria')
-		expect(await screen.findByText('No hay plantillas con esa búsqueda')).toBeInTheDocument()
+		expect(await screen.findByText('No hay escenas con esa búsqueda')).toBeInTheDocument()
 		expect(screen.getByRole('link', { name: 'Entrar' })).toBeInTheDocument()
 		expect(screen.queryByRole('link', { name: 'Plaza' })).not.toBeInTheDocument()
 	})

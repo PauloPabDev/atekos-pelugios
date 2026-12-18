@@ -34,7 +34,7 @@ describe('pantallas compartidas', () => {
 		renderApp('/compartidas/p1')
 		const input = await screen.findByRole('textbox', { name: 'msg' })
 		expect(screen.queryByText('Enviar un evento')).not.toBeInTheDocument()
-		expect(screen.queryByText('Plantilla de esta pantalla')).not.toBeInTheDocument()
+		expect(screen.queryByText('Escena de esta pantalla')).not.toBeInTheDocument()
 		await userEvent.clear(input)
 		await userEvent.type(input, 'adiós')
 		await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
@@ -61,5 +61,57 @@ describe('pantallas compartidas', () => {
 		expect(await screen.findByText(/Podrás: ver, enviar eventos/)).toBeInTheDocument()
 		await userEvent.click(screen.getByRole('button', { name: 'Aceptar' }))
 		expect(body).toEqual({})
+	})
+})
+
+describe('enlaces', () => {
+	it('crea un enlace entre una pantalla tuya y una compartida, y pone la escena solo en la tuya', async () => {
+		const calls: string[] = []
+		let created: unknown
+		const mine = { id: 'a1', deviceId: 'md-000000000001', name: 'Sala', protocol: 2 }
+		const link = {
+			id: 'l1',
+			name: 'Nosotros dos',
+			kind: 'latido',
+			event: 'latido',
+			owner: 'ana',
+			isOwner: true,
+			paused: false,
+			displays: [
+				{ id: 'a1', name: 'Sala', owner: 'ana', mine: true },
+				{ id: 'b1', name: 'Escritorio', owner: 'eva', mine: false },
+			],
+		}
+		mockFetch({
+			...me,
+			'GET /api/v1/links': () => ({ body: created ? [link] : [] }),
+			'GET /api/v1/displays': () => ({ body: [mine] }),
+			'GET /api/v1/shared': () => ({
+				body: {
+					invitations: [],
+					displays: [{ id: 'b1', name: 'Escritorio', owner: 'eva', permissions: ['mensajes'], paused: false }],
+				},
+			}),
+			'POST /api/v1/links': (init) => {
+				created = JSON.parse(String(init?.body))
+				return { status: 201, body: link }
+			},
+			'PUT /api/v1/links/scene': (init) => {
+				calls.push(String(init?.body))
+				return { body: { templateId: 'enlace-latido' } }
+			},
+		})
+		renderApp('/enlaces')
+
+		expect(await screen.findByText('Aún no hay enlaces')).toBeInTheDocument()
+		await userEvent.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Nosotros dos')
+		await userEvent.click(screen.getByRole('radio', { name: /Latido/ }))
+		await userEvent.click(await screen.findByRole('checkbox', { name: /Sala/ }))
+		await userEvent.click(screen.getByRole('checkbox', { name: /Escritorio/ }))
+		await userEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
+
+		expect(await screen.findByText('Nosotros dos')).toBeInTheDocument()
+		expect(created).toEqual({ name: 'Nosotros dos', kind: 'latido', displays: ['a1', 'b1'] })
+		expect(calls.map((c) => JSON.parse(c))).toEqual([{ display: 'a1', kind: 'latido' }])
 	})
 })

@@ -15,7 +15,7 @@ import { Markdown } from './Markdown'
 const MAX_DOCS = 16 * 1024
 
 export function TemplateTab({ d }: { d: D }) {
-	// Lo que se quitó la última vez que se cambió de plantilla (se queda a la vista hasta que se cierre)
+	// Lo que se quitó la última vez que se cambió de escena (se queda a la vista hasta que se cierre)
 	const [notice, setNotice] = useState<{ to: string; pruned: string[] }>()
 	return (
 		<div className="space-y-6">
@@ -26,7 +26,7 @@ export function TemplateTab({ d }: { d: D }) {
 						Ahora la pantalla usa «{notice.to}».{' '}
 						{notice.pruned.length > 0 ? (
 							<>
-								Se quitaron los datos que la nueva plantilla no usa: <strong>{notice.pruned.join(', ')}</strong>.
+								Se quitaron los datos que la nueva escena no usa: <strong>{notice.pruned.join(', ')}</strong>.
 							</>
 						) : (
 							'No se quitó ningún dato.'
@@ -44,7 +44,7 @@ export function TemplateTab({ d }: { d: D }) {
 	)
 }
 
-// La plantilla activa: qué hace (corta) y cómo se usa (larga, para personas y para la IA)
+// La escena activa: qué hace (corta) y cómo se usa (larga, para personas y para la IA)
 function Active({ d }: { d: D }) {
 	const qc = useQueryClient()
 	const id = d.activeTemplateId
@@ -69,7 +69,7 @@ function Active({ d }: { d: D }) {
 			<div className="border-b border-line px-4 py-3 sm:px-5">
 				<h2 id="activa">{ui?.title ?? id}</h2>
 				<p className="mt-1 text-sm text-fg-muted">
-					{d.docs?.short ?? ui?.desc ?? 'Esta plantilla no tiene descripción.'}
+					{d.docs?.short ?? ui?.desc ?? 'Esta escena no tiene descripción.'}
 				</p>
 			</div>
 			<div className="space-y-3 p-4 sm:p-5">
@@ -82,7 +82,7 @@ function Active({ d }: { d: D }) {
 					)}
 				</div>
 				<p className="text-xs text-fg-muted">
-					Explica para qué sirve la plantilla y qué datos y botones tiene. Esto no ocupa memoria en la pantalla: lo lee
+					Explica para qué sirve la escena y qué datos y botones tiene. Esto no ocupa memoria en la pantalla: lo lee
 					tu IA vía MCP para saber cómo manejarla.
 				</p>
 				{docs.isPending && <Loading />}
@@ -132,7 +132,7 @@ function Active({ d }: { d: D }) {
 	)
 }
 
-// Las plantillas de la pantalla y el cambio de una a otra
+// Las escenas de la pantalla y el cambio de una a otra
 function Templates({ d, onSwitched }: { d: D; onSwitched: (n: { to: string; pruned: string[] }) => void }) {
 	const qc = useQueryClient()
 	// El cambio pide confirmación porque los datos vuelven a sus valores iniciales: se le dice cuáles se quitarían
@@ -166,12 +166,12 @@ function Templates({ d, onSwitched }: { d: D; onSwitched: (n: { to: string; prun
 	return (
 		<section className="card" aria-labelledby="lista">
 			<div className="border-b border-line px-4 py-3 sm:px-5">
-				<h2 id="lista">Plantillas de esta pantalla</h2>
+				<h2 id="lista">Escenas de esta pantalla</h2>
 				<p className="mt-1 text-sm text-fg-muted">
-					La pantalla muestra una cada vez. Al cambiar, se conservan los datos que la nueva plantilla también usa y se quitan los demás.
+					La pantalla muestra una cada vez. Al cambiar, se conservan los datos que la nueva escena también usa y se quitan los demás.
 				</p>
 			</div>
-			<ul className="divide-y divide-line" aria-label="Plantillas guardadas">
+			<ul className="divide-y divide-line" aria-label="Escenas guardadas">
 				{d.templates.map((t) => {
 					const active = t.id === d.activeTemplateId
 					return (
@@ -212,7 +212,7 @@ function Templates({ d, onSwitched }: { d: D; onSwitched: (n: { to: string; prun
 										Vas a cambiar a «{t.id}».{' '}
 										{target.pruned.length > 0 ? (
 											<>
-												Se quitarán estos datos, que la nueva plantilla no usa: <strong>{target.pruned.join(', ')}</strong>.
+												Se quitarán estos datos, que la nueva escena no usa: <strong>{target.pruned.join(', ')}</strong>.
 											</>
 										) : (
 											'No se quitará ningún dato.'
@@ -239,7 +239,7 @@ function Templates({ d, onSwitched }: { d: D; onSwitched: (n: { to: string; prun
 	)
 }
 
-// Lo de siempre para quien programa plantillas: el editor visual y el de código, y subir plantillas en JSON
+// Lo de siempre para quien programa escenas: el editor visual y el de código, y subir escenas en JSON
 function Advanced({ d }: { d: D }) {
 	const qc = useQueryClient()
 	const base = `/displays/${d.deviceId}/plantillas`
@@ -274,19 +274,19 @@ function Advanced({ d }: { d: D }) {
 			<summary className="cursor-pointer px-4 py-3 text-sm font-medium text-fg sm:px-5">Modo avanzado</summary>
 			<div className="space-y-4 border-t border-line p-4 sm:p-5">
 				<p className="text-sm text-fg-muted">
-					Para quien diseña plantillas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta
+					Para quien diseña escenas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta
 					que guardes.
 				</p>
 				<div className="flex flex-wrap gap-2">
 					<Link to={base} className="btn btn-secondary">
-						Abrir el editor de la plantilla activa
+						Abrir el editor de la escena activa
 					</Link>
 					<Link to={`${base}/nueva`} className="btn btn-secondary">
-						Nueva plantilla
+						Nueva escena
 					</Link>
 				</div>
 				<label className="field">
-					Subir plantillas (.json)
+					Subir escenas (.json)
 					<input
 						type="file"
 						multiple

@@ -14,7 +14,7 @@ import { fieldText, parseInput, type Field } from './studio/control'
 type Value = string | number | boolean | number[] | null
 const text = (v: unknown) => (typeof v === 'boolean' ? v : fieldText(v as never))
 
-// Lo que acepta la plantilla (de /docs) en la forma que entiende parseInput
+// Lo que acepta la escena (de /docs) en la forma que entiende parseInput
 function toField(v: DocVar | DocList): Field {
 	if ('size' in v) return { name: v.name, label: v.label ?? v.name, type: 'numbers' }
 	return {
@@ -30,7 +30,7 @@ function toField(v: DocVar | DocList): Field {
 
 export const useDocs = (d: D) =>
 	useQuery({
-		// empieza por ['display', id]: el flujo en vivo la recarga cuando cambia la plantilla
+		// empieza por ['display', id]: el flujo en vivo la recarga cuando cambia la escena
 		queryKey: ['display', d.deviceId, 'docs', d.activeTemplateId, d.rev],
 		queryFn: () => getDocs(d.deviceId),
 		staleTime: 15_000,
@@ -43,7 +43,7 @@ export function SendData({ d }: { d: D }) {
 			<div className="border-b border-line px-4 py-3 sm:px-5">
 				<h2 id="mandar">Mandar datos</h2>
 				<p className="mt-1 text-sm text-fg-muted">
-					Cambia lo que muestra la plantilla activa. Si la pantalla está desconectada, recibe los datos al conectarse.
+					Cambia lo que muestra la escena activa. Si la pantalla está desconectada, recibe los datos al conectarse.
 				</p>
 			</div>
 			{docs.isPending && (
@@ -53,7 +53,7 @@ export function SendData({ d }: { d: D }) {
 			)}
 			{docs.error && (
 				<div className="space-y-2 p-4 sm:p-5">
-					<Problems lines={['No se pudo leer qué datos acepta la plantilla.', ...api.errorLines(docs.error)]} />
+					<Problems lines={['No se pudo leer qué datos acepta la escena.', ...api.errorLines(docs.error)]} />
 					<button type="button" className="btn btn-secondary" onClick={() => void docs.refetch()}>
 						Reintentar
 					</button>
@@ -109,8 +109,8 @@ function Form({ d, docs }: { d: D; docs: Docs }) {
 	if (!fields.length && !docs.presets.length && !events.length)
 		return (
 			<div className="p-4 sm:p-5">
-				<EmptyState icon="bolt" title="Esta plantilla no recibe datos">
-					Lo que muestra no cambia desde aquí. Puedes elegir otra plantilla en la pestaña «Plantilla».
+				<EmptyState icon="bolt" title="Esta escena no recibe datos">
+					Lo que muestra no cambia desde aquí. Puedes elegir otra escena en la pestaña «Escena».
 				</EmptyState>
 			</div>
 		)
@@ -157,7 +157,7 @@ function Form({ d, docs }: { d: D; docs: Docs }) {
 			{fields.length > 0 && (
 				<form
 					className="space-y-4"
-					aria-label="Datos de la plantilla"
+					aria-label="Datos de la escena"
 					onSubmit={(e) => {
 						e.preventDefault()
 						if (!problems.length && touched.length) send.mutate(values)

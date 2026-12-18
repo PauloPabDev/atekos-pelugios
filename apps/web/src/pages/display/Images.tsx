@@ -83,7 +83,7 @@ export function Images({ d }: { d: D }) {
 		onSuccess: refresh,
 	})
 	const del = useMutation({ mutationFn: (asset: string) => api.deleteAsset(id, asset), onSuccess: refresh })
-	// «Limpiar sin usar» (§8.4): las imágenes que ya no usa ninguna plantilla guardada
+	// «Limpiar sin usar» (§8.4): las imágenes que ya no usa ninguna escena guardada
 	const [cleaning, setCleaning] = useState(false)
 	const clean = useMutation({
 		mutationFn: () => deleteUnusedAssets(id),
@@ -101,8 +101,8 @@ export function Images({ d }: { d: D }) {
 			<div className={CARD_HEAD}>
 				<h2 id="imagenes">Imágenes</h2>
 				<p className="mt-1 text-sm text-fg-muted">
-					Súbelas aquí y la plantilla las usa por su nombre. Llevas {active.length} de 32 imágenes y {kb} de 1024 KB.
-					Al cambiar de plantilla, la pantalla borra de su memoria las que la nueva no usa; aquí se quedan hasta que
+					Súbelas aquí y la escena las usa por su nombre. Llevas {active.length} de 32 imágenes y {kb} de 1024 KB.
+					Al cambiar de escena, la pantalla borra de su memoria las que la nueva no usa; aquí se quedan hasta que
 					las borres.
 				</p>
 			</div>
@@ -192,10 +192,10 @@ export function Images({ d }: { d: D }) {
 				<div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3 sm:px-5">
 					<p className="min-w-0 flex-1 basis-56 text-sm text-fg-muted">
 						{cleaning
-							? 'Se borran las imágenes que no usa ninguna plantilla guardada. Las que usa otra plantilla de esta pantalla se quedan.'
+							? 'Se borran las imágenes que no usa ninguna escena guardada. Las que usa otra escena de esta pantalla se quedan.'
 							: clean.data
-								? `Borradas: ${clean.data.deleted.length ? clean.data.deleted.join(', ') : 'ninguna (otra plantilla las usa)'}.`
-								: `${unused.length} imágenes no las usa la plantilla activa.`}
+								? `Borradas: ${clean.data.deleted.length ? clean.data.deleted.join(', ') : 'ninguna (otra escena las usa)'}.`
+								: `${unused.length} imágenes no las usa la escena activa.`}
 					</p>
 					{cleaning ? (
 						<>

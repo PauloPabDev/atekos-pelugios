@@ -1,11 +1,11 @@
-// Cómo se llama cada aviso en lenguaje llano (SPEC-2.4 §5.1: los de sistema los genera la placa; el resto, la plantilla)
+// Cómo se llama cada aviso en lenguaje llano (SPEC-2.4 §5.1: los de sistema los genera la placa; el resto, la escena)
 const SYSTEM: Record<string, string> = {
 	low_signal: 'Señal WiFi débil',
 	signal_ok: 'Señal WiFi recuperada',
 	low_memory: 'Memoria baja en la pantalla',
 	storage_full: 'Almacenamiento casi lleno',
-	template_error: 'La plantilla dio un error',
-	template_dropped: 'La pantalla descartó la plantilla',
+	template_error: 'La escena dio un error',
+	template_dropped: 'La pantalla descartó la escena',
 	reconnected: 'La pantalla volvió a conectarse',
 }
 
