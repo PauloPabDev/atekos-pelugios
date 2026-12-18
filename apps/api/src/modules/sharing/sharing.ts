@@ -1,6 +1,7 @@
 // Pantallas compartidas (docs/compartir-pantallas/PLAN.md). Denegado por defecto: un invitado no llega a ninguna ruta
 // del dueño. Solo a las de aquí, que comprueban su permiso y llaman al caso de uso en nombre del dueño.
 import { and, count, desc, eq, lt, ne, or, sql } from 'drizzle-orm'
+import { z } from 'zod'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import {
 	DisplayHardwareId,
@@ -339,11 +340,13 @@ export function makeSharing({ db, repo, presence, assets, library, patch, setVar
 		 */
 		async viaToken(
 			actor: Actor & { kind: 'token' },
-			hardwareId: string,
+			hardwareId: string, // o el id de la pantalla
 			what: { vars: unknown; mode: 'merge' | 'replace' } | { event: { name: string; v?: unknown } },
 		) {
+			// por hardwareId (md-…) o por id: el invitado solo conoce el id de la pantalla ajena
+			const uuid = z.uuid().safeParse(hardwareId)
 			const id = DisplayHardwareId.safeParse(hardwareId)
-			const d = id.success ? await repo.findByHardwareId(id.data) : null
+			const d = uuid.success ? await repo.findById(uuid.data) : id.success ? await repo.findByHardwareId(id.data) : null
 			if (!d || !actor.displayIds?.includes(d.id)) throw NotFound('Pantalla')
 			const has = (s: 'display:vars' | 'display:events') => actor.scopes.includes(s)
 			if ('vars' in what) {

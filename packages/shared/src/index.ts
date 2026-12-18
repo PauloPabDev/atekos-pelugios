@@ -787,3 +787,4 @@ export * from './schedule'
 
 export * from './community'
 export * from './sharing'
+export * from './link-scenes'

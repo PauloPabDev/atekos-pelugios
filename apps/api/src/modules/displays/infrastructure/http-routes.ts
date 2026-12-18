@@ -129,7 +129,7 @@ export function displayRoutes(c: Container) {
 	const writeVars = async (req: Request<{ deviceId: string }>, mode: 'replace' | 'merge') => {
 		const token = screenToken(req)
 		if (token) {
-			await c.sharing.viaToken(token, hardwareId(req), { vars: req.body, mode })
+			await c.sharing.viaToken(token, req.params.deviceId, { vars: req.body, mode })
 			return { ok: true }
 		}
 		return d.v2.setVars.execute(requireActor(req.actor), hardwareId(req), req.body, mode)
@@ -165,7 +165,7 @@ export function displayRoutes(c: Container) {
 
 	r.post('/:deviceId/events', async (req, res) => {
 		const token = screenToken(req)
-		if (token) await c.sharing.viaToken(token, hardwareId(req), { event: SharedMessageInput.parse(req.body) })
+		if (token) await c.sharing.viaToken(token, req.params.deviceId, { event: SharedMessageInput.parse(req.body) })
 		else await d.v2.sendEvent.execute(requireActor(req.actor), hardwareId(req), req.body)
 		res.status(202).json({ ok: true })
 	})

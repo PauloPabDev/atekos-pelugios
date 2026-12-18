@@ -25,6 +25,8 @@ it('al arrancar migra PG y crea las colecciones time-series de Mongo', async () 
 		'display_actions',
 		'display_activity',
 		'display_assets',
+		'display_link_members',
+		'display_links',
 		'display_members',
 		'display_template_docs',
 		'display_templates',
