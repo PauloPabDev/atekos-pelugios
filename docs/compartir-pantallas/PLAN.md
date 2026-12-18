@@ -55,7 +55,13 @@ Reglas:
 
 1. **Denegado por defecto.** Los casos de uso siguen siendo solo del dueño; se abren uno a uno con
    `findShared(actor, hardwareId, permiso)`. Una ruta nueva nace privada.
-2. **Solo con sesión.** Los tokens (de dispositivo, de API y MCP) del invitado no alcanzan la pantalla ajena.
+2. **Sesión o token por pantalla.** Los tokens de dispositivo, de API generales y MCP del invitado no alcanzan
+   la pantalla ajena. La excepción es el **token por pantalla** (`display:vars`, `display:events`, con
+   `displayIds`): lo crea cada persona desde su sesión, para pantallas propias o compartidas con ella, y solo
+   sirve para `PATCH /displays/:deviceId/vars` (y `/data`) y `POST /displays/:deviceId/events`. En una pantalla
+   ajena pasa por la misma puerta que la sesión (`gate`): invitado activo, sin pausa y con el permiso (`datos`
+   para variables, `mensajes` para eventos; un evento con `v` pide también `display:vars`). Un invitado nunca
+   reemplaza (`PUT`): solo combina. Lo que hace queda en la actividad con su nombre.
 3. **Revocación inmediata**: se comprueba en cada petición, sin caché.
 4. Las cuotas y los webhooks siguen siendo del dueño.
 5. El invitado ve las variables. Al invitar se avisa: «verá los datos que muestra esta pantalla».

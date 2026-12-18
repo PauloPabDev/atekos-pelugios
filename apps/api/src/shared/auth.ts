@@ -15,6 +15,7 @@ export async function resolveActor(c: Container, authorization?: string, cookieH
 			scopes: t.scopes,
 			deviceId: t.deviceId,
 			displayId: t.displayId ?? null, // ?? null: entradas de tok: cacheadas antes de esta versión
+			displayIds: t.displayIds ?? null,
 		}
 	}
 	const sid = parseCookie(cookieHeader ?? '').sid

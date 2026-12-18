@@ -191,6 +191,9 @@ export const apiTokens = pgTable('api_tokens', {
 		.references(() => users.id, { onDelete: 'cascade' }),
 	deviceId: uuid('device_id').references(() => devices.id, { onDelete: 'cascade' }), // null = todos mis dispositivos
 	displayId: uuid('display_id').references(() => displays.id, { onDelete: 'cascade' }), // token ligado a una pantalla
+	// token por pantalla (display:vars, display:events): sus pantallas, propias o compartidas. Sin FK: cada petición
+	// comprueba que la pantalla exista y que siga habiendo permiso.
+	displayIds: uuid('display_ids').array(),
 	name: text('name').notNull(), // "ESP cuarto"
 	prefix: text('prefix').notNull(), // "dmt_AbC12": para reconocerlo en la UI
 	tokenHash: text('token_hash').notNull().unique(), // HMAC-SHA256; el token en claro nunca se guarda

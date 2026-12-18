@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
-import { CreateTokenInput, SCOPES, type ApiToken, type Scope } from '@atekos/shared'
+import { CreateTokenInput, SCOPES, isScreenScope, type ApiToken, type Scope } from '@atekos/shared'
 import * as api from '../api'
 import { AiTabs } from '../components/AiTabs'
 import { Icon } from '../components/Icon'
@@ -129,8 +129,8 @@ const PURPOSES: { label: string; icon: 'screen' | 'bulb' | 'clock'; scopes: Scop
 	{ label: 'Sensor que envía lecturas', icon: 'clock', scopes: ['telemetry:write'] },
 	{ label: 'Programa que administra pantallas', icon: 'screen', scopes: ['displays:write'] },
 ]
-// displays:tokens solo se concede al autorizar una app: no se ofrece aquí
-const TOKEN_SCOPES = SCOPES.filter((s) => s !== 'displays:tokens')
+// displays:tokens solo se concede al autorizar una app; los tokens por pantalla se crean desde «Automatizar»
+const TOKEN_SCOPES = SCOPES.filter((s) => s !== 'displays:tokens' && !isScreenScope(s))
 
 export function Tokens() {
 	const qc = useQueryClient()

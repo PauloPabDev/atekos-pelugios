@@ -85,6 +85,13 @@
       "when": 1797360944537,
       "tag": "0011_mdp24_drop_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797573148880,
+      "tag": "0012_display_scoped_tokens",
+      "breakpoints": true
     }
   ]
 }

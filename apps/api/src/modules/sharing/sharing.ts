@@ -110,6 +110,20 @@ export function makeSharing({ db, repo, presence, assets, library, patch, setVar
 		return { d, isOwner: false, permissions: row.permissions }
 	}
 
+	async function message(userId: string, displayId: string, input: { name: string; v?: unknown }) {
+		const { d, permissions } = await gate(userId, displayId, 'mensajes')
+		// un evento puede llevar variables: eso ya es cambiar datos
+		if (input.v !== undefined && !permissions.includes('datos')) throw Forbidden()
+		await sendEvent.execute(asUser(d.ownerId), d.hardwareId, input)
+		await log(d.id, userId, 'envió el evento', input.name)
+	}
+
+	async function setData(userId: string, displayId: string, body: unknown) {
+		const { d } = await gate(userId, displayId, 'datos')
+		await setVars.execute(asUser(d.ownerId), d.hardwareId, body, 'merge')
+		await log(d.id, userId, 'cambió datos', Object.keys(body as object).join(', '))
+	}
+
 	const owned = (userId: string, hardwareId: string) => {
 		const id = DisplayHardwareId.safeParse(hardwareId)
 		if (!id.success) throw NotFound('Pantalla')
@@ -315,18 +329,35 @@ export function makeSharing({ db, repo, presence, assets, library, patch, setVar
 			return Object.fromEntries(found.flatMap((a) => (a ? [[a.id, toAssetInput(a)]] : [])))
 		},
 
-		async message(userId: string, displayId: string, input: { name: string; v?: unknown }) {
-			const { d, permissions } = await gate(userId, displayId, 'mensajes')
-			// un evento puede llevar variables: eso ya es cambiar datos
-			if (input.v !== undefined && !permissions.includes('datos')) throw Forbidden()
-			await sendEvent.execute(asUser(d.ownerId), d.hardwareId, input)
-			await log(d.id, userId, 'envió el evento', input.name)
-		},
+		message,
+		setData,
 
-		async setData(userId: string, displayId: string, body: unknown) {
-			const { d } = await gate(userId, displayId, 'datos')
-			await setVars.execute(asUser(d.ownerId), d.hardwareId, body, 'merge')
-			await log(d.id, userId, 'cambió datos', Object.keys(body as object).join(', '))
+		// ---------- Token por pantalla (PLAN.md, regla 2) ----------
+		/**
+		 * Manda datos o un evento con un token por pantalla. Vale si la pantalla está en el token, el token tiene el scope
+		 * y quien lo creó sigue siendo dueño, o invitado activo con el permiso, en esta misma petición (sin caché).
+		 */
+		async viaToken(
+			actor: Actor & { kind: 'token' },
+			hardwareId: string,
+			what: { vars: unknown; mode: 'merge' | 'replace' } | { event: { name: string; v?: unknown } },
+		) {
+			const id = DisplayHardwareId.safeParse(hardwareId)
+			const d = id.success ? await repo.findByHardwareId(id.data) : null
+			if (!d || !actor.displayIds?.includes(d.id)) throw NotFound('Pantalla')
+			const has = (s: 'display:vars' | 'display:events') => actor.scopes.includes(s)
+			if ('vars' in what) {
+				if (!has('display:vars')) throw Forbidden()
+				const { isOwner } = await gate(actor.userId, d.id, 'datos')
+				if (isOwner) return void (await setVars.execute(asUser(d.ownerId), d.hardwareId, what.vars, what.mode))
+				// reemplazar borraría lo que el dueño puso: un invitado solo combina
+				if (what.mode === 'replace') throw Forbidden()
+				return setData(actor.userId, d.id, what.vars)
+			}
+			if (!has('display:events') || (what.event.v !== undefined && !has('display:vars'))) throw Forbidden()
+			const { isOwner } = await gate(actor.userId, d.id, 'mensajes')
+			if (isOwner) return void (await sendEvent.execute(asUser(d.ownerId), d.hardwareId, what.event))
+			await message(actor.userId, d.id, what.event)
 		},
 
 		async setTemplate(userId: string, displayId: string, input: { templateId: string } | { libraryId: string }) {
