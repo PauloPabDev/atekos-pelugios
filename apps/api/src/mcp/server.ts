@@ -37,12 +37,17 @@ import {
 	toDisplayImage,
 	withRefs,
 } from './images'
+import { registerSimpleTools, SIMPLE_INSTRUCTIONS } from './simple'
 import { SKILL_NAMES, SKILLS, skillText, skillUri } from './skills'
 
 const W = DISPLAY_WIDTH
 const H = DISPLAY_HEIGHT
 
-const INSTRUCTIONS = `Servidor de domótica atekos-pelugios: dispositivos (estado on/off y data libre) y pantallas MetaDisplay del usuario que autorizó la conexión.
+const INSTRUCTIONS = `${SIMPLE_INSTRUCTIONS}
+
+---
+
+AVANZADO. Servidor atekos-pelugios: dispositivos (estado on/off y data libre) y pantallas MetaDisplay del usuario que autorizó la conexión. Lo que sigue es para diseñar escenas (plantillas) y configurar la placa; para lo de cada día bastan las ocho de arriba.
 
 set_display_template, get_display_template, update_display_data y upload_display_image sirven para TODAS las pantallas: en una 2 aceptan el formato 2.
 La placa va en una base, en horizontal: diseña las plantillas 2 con screen.rot 90 (320×172) salvo que el usuario pida otra cosa. Antes de mandar una plantilla grande o muchas imágenes, consulta get_display.info: limits (lo que admite la placa) y mem (firmware 2.3: RAM y almacenamiento libres, en bytes).
@@ -91,6 +96,9 @@ export function buildMcpServer(c: Container, actor: Extract<Actor, { kind: 'toke
 			return fail({ error: 'internal', message: 'Error interno' })
 		}
 	}
+	// Primero las ocho de cada día; las de siempre quedan como avanzadas.
+	registerSimpleTools(server, c, actor, run)
+
 	const guide = displayGuide(c.env.DISPLAY_MAX_TEMPLATE_BYTES)
 	// Las plantillas salen con las imágenes por referencia (la IA no copia el base64) y con las variables que nombran.
 	const detail = <T extends { template: DisplayTemplate }>(v: T) => ({

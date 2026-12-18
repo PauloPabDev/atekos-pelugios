@@ -233,6 +233,7 @@ export async function createContainer(env: Env, logger: Logger) {
 		patch: new PatchDisplay(dd),
 		setVars,
 		sendEvent: new SendEvent(d2),
+		putTemplate: new PutTemplateV2(d2),
 	})
 	const rooms = makeRooms({ db, repo: dd.repo, setVars, sendEvent: new SendEvent(d2), logger })
 	const linked = makeLinks({ db, repo: dd.repo, redis, setVars, sendEvent: new SendEvent(d2), logger })
