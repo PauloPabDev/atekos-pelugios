@@ -113,21 +113,27 @@ describe('biblioteca', () => {
 })
 
 describe('galería y plaza', () => {
-	it('publica directo, cuenta sin repetir, remezcla con crédito y modera después', async () => {
+	it('publica, cuenta sin repetir, remezcla con crédito y modera después', async () => {
 		const boss = await registered(true)
 		const ana = await registered()
 		const eva = await registered()
+		const approve = (id: string) =>
+			boss.agent
+				.post(api(`/plaza/review/${id}`))
+				.send({ status: 'published' })
+				.expect(204)
 		const item = await ana.agent
 			.post(api('/library'))
 			.send({ template: template('pomodoro') })
 			.expect(201)
 		const pub = await publish(ana.agent, item.body.id, 'Pomodoro Árbol').expect(201)
-		expect(pub.body.status).toBe('published')
+		expect(pub.body.status).toBe('pending')
 		await eva.agent.get(api('/plaza')).expect(404)
 		await eva.agent
 			.post(api(`/plaza/review/${pub.body.id}`))
 			.send({ status: 'hidden' })
 			.expect(404)
+		await approve(pub.body.id)
 
 		// pública y sin correos; la búsqueda no distingue tildes
 		const found = await request(s.url).get(api('/community?q=arbol%20pomo')).expect(200)
@@ -157,6 +163,8 @@ describe('galería y plaza', () => {
 			.send({ template: template('pomodoro', 'mejorado') })
 			.expect(200)
 		const remix = await publish(eva.agent, got.body.id, 'Pomodoro de Eva').expect(201)
+		expect(remix.body.status).toBe('pending') // también es la primera de Eva
+		await approve(remix.body.id)
 		const shown = await request(s.url)
 			.get(api(`/community/${remix.body.id}`))
 			.expect(200)
@@ -218,5 +226,65 @@ describe('galería y plaza', () => {
 		expect((await boss.agent.get(api('/auth/me')).expect(200)).body.admin).toBe(true)
 		await request(s.url).get(api('/skills/juegos')).expect(200)
 		await request(s.url).get(api('/skills/..%2F..%2FREADME')).expect(404)
+	})
+})
+
+describe('revisión y favoritas', () => {
+	it('la primera publicación de cada cuenta espera revisión; aprobada una, las siguientes salen directas', async () => {
+		const boss = await registered(true)
+		const ana = await registered()
+		const add = async (who: Agent, id: string) =>
+			(
+				await who
+					.post(api('/library'))
+					.send({ template: template(id) })
+					.expect(201)
+			).body.id as string
+
+		const first = await publish(ana.agent, await add(ana.agent, 'reloj'), 'Reloj de Ana').expect(201)
+		expect(first.body).toMatchObject({ status: 'pending', official: false })
+		await request(s.url)
+			.get(api(`/community/${first.body.id}`))
+			.expect(404)
+		expect((await request(s.url).get(api('/community?q=reloj%20de%20ana')).expect(200)).body).toHaveLength(0)
+		await ana.agent.get(api(`/community/${first.body.id}`)).expect(200) // su autora sí la ve
+
+		// mientras no haya ninguna aprobada, la segunda también espera
+		const second = await publish(ana.agent, await add(ana.agent, 'tablero'), 'Tablero de Ana').expect(201)
+		expect(second.body.status).toBe('pending')
+		const queue = await boss.agent.get(api('/plaza/review')).expect(200)
+		expect(queue.body.pending.map((p: { id: string }) => p.id)).toEqual(
+			expect.arrayContaining([first.body.id, second.body.id]),
+		)
+
+		await boss.agent
+			.post(api(`/plaza/review/${first.body.id}`))
+			.send({ status: 'published' })
+			.expect(204)
+		await request(s.url)
+			.get(api(`/community/${first.body.id}`))
+			.expect(200)
+		const third = await publish(ana.agent, await add(ana.agent, 'mascota'), 'Mascota de Ana').expect(201)
+		expect(third.body.status).toBe('published')
+
+		// las de un administrador salen directas y con sello de oficiales
+		const official = await publish(boss.agent, await add(boss.agent, 'flappy'), 'Flappy').expect(201)
+		expect(official.body).toMatchObject({ status: 'published', official: true })
+		const listed = await request(s.url).get(api('/community?q=flappy')).expect(200)
+		expect(listed.body[0]).toMatchObject({ id: official.body.id, official: true })
+	})
+
+	it('favoritas: solo las que me gustan', async () => {
+		const boss = await registered(true)
+		const eva = await registered()
+		const item = await boss.agent
+			.post(api('/library'))
+			.send({ template: template('orbita') })
+			.expect(201)
+		const pub = await publish(boss.agent, item.body.id, 'Órbita favorita').expect(201)
+		expect((await eva.agent.get(api('/community?liked=true')).expect(200)).body).toHaveLength(0)
+		await eva.agent.put(api(`/community/${pub.body.id}/like`)).expect(204)
+		const mine = await eva.agent.get(api('/community?liked=true')).expect(200)
+		expect(mine.body.map((p: { id: string }) => p.id)).toEqual([pub.body.id])
 	})
 })

@@ -1,3 +1,4 @@
+import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import * as api from '../api'
@@ -72,6 +73,7 @@ export function Account() {
 					<Problems lines={api.errorLines(logout.error)} />
 				</div>
 			</section>
+			<MyData />
 			<p className="text-sm text-fg-muted">
 				¿Eres desarrollador?{' '}
 				<Link className="link" to="/contrato">
@@ -79,5 +81,84 @@ export function Account() {
 				</Link>
 			</p>
 		</div>
+	)
+}
+
+// «Mis datos»: lo que tienes en la comunidad, descargarlo todo y borrar la cuenta
+function MyData() {
+	const qc = useQueryClient()
+	const navigate = useNavigate()
+	const [confirming, setConfirming] = useState(false)
+	const remove = useMutation({
+		mutationFn: api.deleteAccount,
+		onSuccess: () => {
+			qc.removeQueries()
+			navigate('/login', { replace: true })
+		},
+	})
+	const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+		e.preventDefault()
+		remove.mutate(String(new FormData(e.currentTarget).get('password')))
+	}
+
+	return (
+		<section className="card divide-y divide-line" aria-labelledby="mis-datos">
+			<div className="space-y-2 p-4 sm:p-5">
+				<h2 id="mis-datos" className="text-sm">
+					Mis datos
+				</h2>
+				<ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+					<li>
+						<Link className="link" to="/galeria?mine=true">
+							Mis publicaciones
+						</Link>
+					</li>
+					<li>
+						<Link className="link" to="/galeria?liked=true">
+							Mis favoritas
+						</Link>
+					</li>
+					<li>
+						<Link className="link" to="/plantillas">
+							Mi biblioteca
+						</Link>
+					</li>
+				</ul>
+				<p className="text-sm text-fg-muted">
+					Tu correo nunca se muestra a otras personas: en la galería solo sale tu nombre de usuario.
+				</p>
+				<a className="btn btn-secondary" href={api.EXPORT_URL} download>
+					Descargar mis datos
+				</a>
+			</div>
+			<div className="space-y-3 p-4 sm:p-5">
+				{confirming ? (
+					<form className="space-y-3" onSubmit={onSubmit}>
+						<p className="alert alert-warning">
+							Se borran tu cuenta, tus pantallas y dispositivos (las placas quedan desvinculadas), tu biblioteca, tus
+							publicaciones, comentarios y me gusta. No se puede deshacer. Las copias que otras personas guardaron de
+							tus publicaciones siguen en sus bibliotecas.
+						</p>
+						<label className="field">
+							Escribe tu contraseña para confirmar
+							<input name="password" type="password" required autoComplete="current-password" />
+						</label>
+						<div className="flex flex-wrap gap-2">
+							<button className="btn btn-danger" disabled={remove.isPending} aria-busy={remove.isPending}>
+								Borrar mi cuenta
+							</button>
+							<button type="button" className="btn btn-ghost" onClick={() => setConfirming(false)}>
+								Cancelar
+							</button>
+						</div>
+						<Problems lines={api.errorLines(remove.error, { wrong_password: 'La contraseña no es correcta.' })} />
+					</form>
+				) : (
+					<button type="button" className="btn btn-ghost" onClick={() => setConfirming(true)}>
+						Borrar mi cuenta…
+					</button>
+				)}
+			</div>
+		</section>
 	)
 }

@@ -36,6 +36,8 @@ export const GalleryQuery = z.object({
 	sort: z.enum(['recientes', 'likes', 'descargas', 'uso']).default('recientes'),
 	author: z.string().max(40).default(''),
 	mine: z.enum(['true', 'false']).default('false'),
+	/** Solo las que me gustan (mis favoritas). Sin sesión no filtra nada. */
+	liked: z.enum(['true', 'false']).default('false'),
 	offset: z.coerce.number().int().min(0).max(10_000).default(0),
 })
 export const CommentInput = z.object({ body: z.string().trim().min(1).max(500) })
@@ -76,6 +78,8 @@ export type Publication = {
 	version: number
 	status: 'pending' | 'published' | 'hidden'
 	hidden: boolean
+	/** Publicada por un administrador: las plantillas oficiales de Atekos. */
+	official: boolean
 	likes: number
 	downloads: number
 	inUse: number

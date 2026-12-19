@@ -16,7 +16,7 @@ de otros.
 | Retos | Propuesta con fecha de cierre; participa quien publica con su etiqueta | Los crea un admin |
 | Creadores | Perfiles con sus cifras y «Seguir» | Se calcula; seguir se guarda |
 | Colecciones | Selecciones de publicaciones | Las crea un admin |
-| Aprende | Las 7 guías que ya sirve el MCP | `docs/metadisplay2/skills` |
+| Aprende | Las 7 guías que ya sirve el MCP (también públicas en `/aprende`) | `docs/metadisplay2/skills` |
 | Revisión | Publicaciones pendientes y reportes | La galería |
 
 ## Arranque (contenido inicial)

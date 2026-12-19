@@ -135,6 +135,9 @@ export const me = () => request<User>('GET', '/auth/me')
 export const login = (input: LoginInput) => request<unknown>('POST', '/auth/login', input)
 export const register = (input: RegisterInput) => request<unknown>('POST', '/auth/register', input)
 export const logout = () => request<unknown>('POST', '/auth/logout')
+// «Mis datos»: la descarga es un enlace normal (la API responde con attachment); borrar pide la contraseña
+export const EXPORT_URL = '/api/v1/auth/me/export'
+export const deleteAccount = (password: string) => request<unknown>('DELETE', '/auth/me', { password })
 
 export const listDevices = () => request<Device[]>('GET', '/devices')
 export const createDevice = (input: CreateDeviceInput) => request<Device>('POST', '/devices', input)
@@ -299,8 +302,14 @@ export const applyLibraryItem = (id: string, deviceId: string) =>
 	request<{ deviceId: string; templateId: string }>('POST', `${lib(id)}/apply`, { deviceId })
 
 const pub = (id: string) => `/community/${encodeURIComponent(id)}`
-export const listGallery = (q: { q?: string; tag?: string; sort?: string; mine?: string; offset?: number }) =>
-	request<Publication[]>('GET', `/community${qs(q)}`)
+export const listGallery = (q: {
+	q?: string
+	tag?: string
+	sort?: string
+	mine?: string
+	liked?: string
+	offset?: number
+}) => request<Publication[]>('GET', `/community${qs(q)}`)
 export const getPublication = (id: string) => request<PublicationDetail>('GET', pub(id))
 export const publish = (input: PublishInput) => request<PublicationDetail>('POST', '/community', input)
 export const hidePublication = (id: string, hidden: boolean) => request<unknown>('PATCH', pub(id), { hidden })
@@ -315,6 +324,12 @@ export const reportPublication = (id: string, reason: string) =>
 
 export type Skill = { name: string; title: string; description: string }
 export const listSkills = () => request<Skill[]>('GET', '/skills')
+// Las guías son Markdown servido como texto
+export async function getSkillText(name: string) {
+	const res = await fetch(`/api/v1/skills/${encodeURIComponent(name)}`, { credentials: 'same-origin' })
+	if (!res.ok) throw new HttpError(res.status, { error: res.status === 404 ? 'not_found' : `http_${res.status}` })
+	return res.text()
+}
 
 export const getPlaza = () => request<Plaza>('GET', '/plaza')
 export const getReview = () => request<Review>('GET', '/plaza/review')

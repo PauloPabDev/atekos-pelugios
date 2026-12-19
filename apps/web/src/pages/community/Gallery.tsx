@@ -32,7 +32,10 @@ export function PublicationCard({ p }: { p: Publication }) {
 		<li>
 			<Link to={`/galeria/${p.id}`} className="card flex h-full flex-col gap-2 p-2.5 hover:border-line-strong">
 				<Thumb template={p.template} assets={detail.data?.assets} label={`Vista de ${p.title}`} />
-				<span className="truncate font-medium text-fg">{p.title}</span>
+				<span className="flex min-w-0 items-center gap-1.5">
+					<span className="truncate font-medium text-fg">{p.title}</span>
+					{p.official && <span className="badge shrink-0">Oficial</span>}
+				</span>
 				<span className="text-xs text-fg-muted">
 					por {p.author} · {counts(p)}
 				</span>
@@ -61,16 +64,18 @@ export function Gallery() {
 	const tag = params.get('tag') ?? ''
 	const sort = params.get('sort') ?? 'recientes'
 	const mine = params.get('mine') === 'true'
+	const liked = params.get('liked') === 'true'
 	const [page, setPage] = useState(0)
 	const search = useDeferredValue(q)
 	const list = useQuery({
-		queryKey: ['gallery', search, tag, sort, mine, page],
+		queryKey: ['gallery', search, tag, sort, mine, liked, page],
 		queryFn: () =>
 			api.listGallery({
 				...(search && { q: search }),
 				...(tag && { tag }),
 				sort,
 				...(mine && { mine: 'true' }),
+				...(liked && { liked: 'true' }),
 				offset: page * PAGE,
 			}),
 		placeholderData: (prev) => prev,
@@ -110,6 +115,12 @@ export function Gallery() {
 					<label className="check">
 						<input type="checkbox" checked={mine} onChange={(e) => set('mine', e.target.checked ? 'true' : '')} />
 						Solo mis publicaciones
+					</label>
+				)}
+				{me && (
+					<label className="check">
+						<input type="checkbox" checked={liked} onChange={(e) => set('liked', e.target.checked ? 'true' : '')} />
+						Mis favoritas
 					</label>
 				)}
 				{tag && (
@@ -173,6 +184,14 @@ function Detail({ p }: { p: PublicationDetail }) {
 			navigate(`/plantillas/${item.id}`)
 		},
 	})
+	// Remezclar: tu copia editable, que al publicarla dice de quién viene
+	const remix = useMutation({
+		mutationFn: () => api.installPublication(p.id),
+		onSuccess: async (item) => {
+			await qc.invalidateQueries({ queryKey: ['library'] })
+			navigate(`/plantillas/${item.id}?tab=editar`)
+		},
+	})
 	const hide = useMutation({ mutationFn: () => api.hidePublication(p.id, !p.hidden), onSuccess: refresh })
 	const remove = useMutation({
 		mutationFn: () => api.deletePublication(p.id),
@@ -201,6 +220,7 @@ function Detail({ p }: { p: PublicationDetail }) {
 				title={p.title}
 				description={
 					<>
+						{p.official && <span className="badge mr-1.5">Oficial</span>}
 						por {p.author} · {counts(p)} · v{p.version} · {fullDate(p.updatedAt)}
 					</>
 				}
@@ -238,6 +258,17 @@ function Detail({ p }: { p: PublicationDetail }) {
 							>
 								Guardar en mi biblioteca
 							</button>
+							{!p.mine && (
+								<button
+									type="button"
+									className="btn btn-secondary"
+									onClick={() => remix.mutate()}
+									disabled={remix.isPending}
+									title="Haz tu versión: al publicarla saldrá como remezcla, con crédito a quien la hizo"
+								>
+									Remezclar
+								</button>
+							)}
 							<button
 								type="button"
 								className="btn btn-secondary"
@@ -256,7 +287,9 @@ function Detail({ p }: { p: PublicationDetail }) {
 							para guardarla, comentar o dar me gusta.
 						</p>
 					)}
-					<Problems lines={[...api.errorLines(install.error), ...api.errorLines(like.error)]} />
+					<Problems
+						lines={[...api.errorLines(install.error), ...api.errorLines(remix.error), ...api.errorLines(like.error)]}
+					/>
 				</div>
 				<div className="min-w-0 space-y-4">
 					<section className="card space-y-3 p-4">

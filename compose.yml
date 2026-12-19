@@ -54,6 +54,7 @@ services:
       TOKEN_PEPPER: ${TOKEN_PEPPER}
       PUBLIC_URL: ${PUBLIC_URL:-}
       ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      REGISTER_PER_HOUR: ${REGISTER_PER_HOUR:-10}
       DISPLAY_MAX_TEMPLATE_BYTES: ${DISPLAY_MAX_TEMPLATE_BYTES:-}
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/api/v1/health']

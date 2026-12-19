@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 import { App } from '../App'
 
-type Reply = { status?: number; body?: unknown }
+// text: cuerpo tal cual, sin JSON (p. ej. las guías en Markdown)
+type Reply = { status?: number; body?: unknown; text?: string }
 
 // fetch simulado: las claves son "MÉTODO /ruta"; una ruta sin handler hace fallar el test
 export function mockFetch(routes: Record<string, (init?: RequestInit) => Reply>) {
@@ -12,8 +13,8 @@ export function mockFetch(routes: Record<string, (init?: RequestInit) => Reply>)
 		const key = `${init?.method ?? 'GET'} ${url}`
 		const handler = routes[key]
 		if (!handler) throw new Error(`fetch no simulado: ${key}`)
-		const { status = 200, body } = handler(init)
-		return new Response(body === undefined ? null : JSON.stringify(body), { status })
+		const { status = 200, body, text } = handler(init)
+		return new Response(text ?? (body === undefined ? null : JSON.stringify(body)), { status })
 	})
 	vi.stubGlobal('fetch', fn)
 	return fn

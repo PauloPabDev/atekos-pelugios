@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { PublishInput, type LibraryDetail, type LibraryItem } from '@atekos/shared'
 import type { TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
@@ -116,7 +116,12 @@ export function LibraryItemPage() {
 function Item({ item }: { item: LibraryDetail }) {
 	const qc = useQueryClient()
 	const navigate = useNavigate()
-	const [tab, setTab] = useState<'usar' | 'editar' | 'publicar'>('usar')
+	// ?tab=editar llega desde «Remezclar» en la galería
+	const [params] = useSearchParams()
+	const [tab, setTab] = useState<'usar' | 'editar' | 'publicar'>(() => {
+		const t = params.get('tab')
+		return t === 'editar' || t === 'publicar' ? t : 'usar'
+	})
 	const [confirming, setConfirming] = useState(false)
 	const remove = useMutation({
 		mutationFn: () => api.deleteLibraryItem(item.id),
@@ -340,7 +345,9 @@ function Publish({ item }: { item: LibraryDetail }) {
 			<div className="flex flex-wrap items-center justify-end gap-3">
 				{send.data && (
 					<p role="status" className="mr-auto text-sm">
-						{send.data.status === 'published' ? 'Publicada.' : 'Enviada a revisión.'}{' '}
+						{send.data.status === 'published'
+							? 'Publicada.'
+							: 'Enviada a revisión: la primera publicación de cada cuenta la aprueba un administrador antes de salir en la galería.'}{' '}
 						<Link className="link" to={`/galeria/${send.data.id}`}>
 							Verla
 						</Link>

@@ -38,6 +38,16 @@ const matches = (word: string) =>
 export function makeGallery({ db, library, env }: Deps) {
 	const isAdmin = (userId: string | null) => !!userId && env.ADMIN_USER_IDS.has(userId)
 	const visible = and(eq(p.status, 'published'), eq(p.hidden, false))!
+	// Publica directo quien es administrador o ya tiene alguna publicación aprobada (docs/comunidad/BIBLIOTECA-Y-GALERIA.md)
+	const trusted = async (tx: Pick<NodePgDatabase, 'select'>, userId: string) => {
+		if (isAdmin(userId)) return true
+		const [one] = await tx
+			.select({ id: p.id })
+			.from(p)
+			.where(and(eq(p.ownerId, userId), eq(p.status, 'published')))
+			.limit(1)
+		return !!one
+	}
 
 	const columns = (userId: string | null) => ({
 		row: p,
@@ -68,6 +78,7 @@ export function makeGallery({ db, library, env }: Deps) {
 		version: row.version,
 		status: row.status,
 		hidden: row.hidden,
+		official: isAdmin(row.ownerId),
 		mine: row.ownerId === userId,
 		updatedAt: row.updatedAt.toISOString(),
 		...counts,
@@ -89,8 +100,12 @@ export function makeGallery({ db, library, env }: Deps) {
 
 		async list(userId: string | null, q: z.output<typeof GalleryQuery>) {
 			const mine = q.mine === 'true' && userId
+			const liked = q.liked === 'true' && userId
 			const where = [
 				mine ? eq(p.ownerId, userId) : visible,
+				...(liked
+					? [sql`exists(select 1 from publication_likes l where l.publication_id = ${p.id} and l.user_id = ${userId})`]
+					: []),
 				...(q.tag ? [sql`${q.tag} = any(${p.tags})`] : []),
 				...(q.author ? [eq(users.username, q.author)] : []),
 				...q.q.split(/\s+/).filter(Boolean).map(matches),
@@ -175,8 +190,13 @@ export function makeGallery({ db, library, env }: Deps) {
 							.returning({ id: p.id })
 					: await tx
 							.insert(p)
-							// publicar es libre; moderar es retirar después (reportes en Plaza → Revisión)
-							.values({ ...values, ownerId: userId, status: 'published', remixOf: source?.id ?? null })
+							// La primera de cada cuenta pasa por revisión; aprobada una, las siguientes salen directas
+							.values({
+								...values,
+								ownerId: userId,
+								status: (await trusted(tx, userId)) ? 'published' : 'pending',
+								remixOf: source?.id ?? null,
+							})
 							.returning({ id: p.id })
 				await tx.update(libraryTemplates).set({ publicationId: row!.id }).where(eq(libraryTemplates.id, item.id))
 				return row!.id
