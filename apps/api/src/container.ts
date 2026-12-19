@@ -10,6 +10,7 @@ import type { Logger } from 'pino'
 import type { Env } from './config/env'
 import { ensureMongo } from './db/mongo'
 import { makeCipher, makeTokenHasher } from './shared/crypto'
+import { makeAccount } from './modules/auth/application/account'
 import { Login } from './modules/auth/application/login'
 import { Logout } from './modules/auth/application/logout'
 import { Me } from './modules/auth/application/me'
@@ -205,6 +206,7 @@ export async function createContainer(env: Env, logger: Logger) {
 	const createToken = new CreateToken({ repo, hasher })
 	const verifyToken = new VerifyToken({ repo, redis, hasher })
 	const deleteDisplay = new DeleteDisplay({ ...dd, redis })
+	const deleteDevice = new DeleteDevice({ repo: deviceRepo, cache, eventLog, redis, logger })
 	const enrollment = makeEnrollment({
 		db,
 		redis,
@@ -253,6 +255,7 @@ export async function createContainer(env: Env, logger: Logger) {
 			login: new Login({ users, sessions }),
 			logout: new Logout({ sessions }),
 			me: new Me({ users }),
+			account: makeAccount({ db, mongo, redis, deleteDisplay, deleteDevice }),
 		},
 		tokens: {
 			create: createToken,
@@ -274,7 +277,7 @@ export async function createContainer(env: Env, logger: Logger) {
 			deleteDataKey: new DeleteDataKey({ repo: deviceRepo, onChanged }),
 			getDataKey: new GetDataKey({ get: getDevice }),
 			listEvents: new ListEvents({ get: getDevice, eventLog }),
-			delete: new DeleteDevice({ repo: deviceRepo, cache, eventLog, redis, logger }),
+			delete: deleteDevice,
 		},
 		// MetaDisplay (docs/metadisplay/DISENO.md). repo/presence/outbox/eventLog los usa también /ws/device.
 		displays: {

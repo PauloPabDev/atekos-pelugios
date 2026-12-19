@@ -32,6 +32,8 @@ const Env = z.object({
 						.filter(Boolean),
 				),
 		),
+	// Cuentas nuevas por IP y hora (la galería es pública: frena registros en masa). 0 = sin tope.
+	REGISTER_PER_HOUR: z.coerce.number().int().min(0).default(10),
 	// Tope en bytes de una plantilla (cuerpo REST y mensaje a la pantalla, que viaja troceado en frag). '' = por defecto.
 	DISPLAY_MAX_TEMPLATE_BYTES: z.preprocess(
 		(v) => (v === '' ? undefined : v),

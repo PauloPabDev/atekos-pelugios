@@ -27,6 +27,7 @@ export async function startStack() {
 		REDIS_URL: redis.getConnectionUrl(),
 		TOKEN_PEPPER: 'test-pepper-'.padEnd(40, 'x'),
 		PUBLIC_URL: url,
+		REGISTER_PER_HOUR: '0', // las pruebas registran muchas cuentas desde la misma IP; la del límite lo sube a mano
 	})
 	const c = await createContainer(env, pino({ level: 'silent' }))
 	server.on('request', buildApp(c))

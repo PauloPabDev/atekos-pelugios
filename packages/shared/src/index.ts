@@ -145,6 +145,8 @@ export type RegisterInput = z.infer<typeof RegisterInput>
 // POST /auth/login
 export const LoginInput = z.object({ email: Email, password: z.string().min(1).max(200) })
 export type LoginInput = z.infer<typeof LoginInput>
+// Borrar la cuenta pide la contraseña otra vez
+export const DeleteAccountInput = z.object({ password: z.string().min(1).max(200) })
 
 // GET /auth/me
 export const User = z.object({
