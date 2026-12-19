@@ -8,6 +8,7 @@ import { Loading, PageHeader } from '../../components/ui'
 import { useTitle } from '../../hooks/useTitle'
 import { fullDate } from '../../labels'
 import { CommunityTabs, useMe } from './common'
+import { EXAMPLES } from '../display/studio/Editor'
 import { Cards } from './Gallery'
 
 const KIND = { publicacion: 'publicó', remezcla: 'remezcló', comentario: 'comentó' }
@@ -46,6 +47,7 @@ function Admin() {
 			/>
 			{(plaza.isPending || review.isPending) && <Loading />}
 			{review.data && <Moderation data={review.data} run={run} />}
+			<Officials run={run} />
 			{plaza.data && <Sections data={plaza.data} run={run} />}
 			<section className="card p-4">
 				<h2>Aprende</h2>
@@ -65,6 +67,58 @@ function Admin() {
 }
 
 type Run = (fn: () => Promise<unknown>) => void
+
+const OFFICIAL_TITLES: Record<string, string> = {
+	reloj: 'Reloj',
+	pomodoro: 'Pomodoro',
+	flappy: 'Flappy',
+	mascota: 'Mascota',
+	tablero: 'Tablero',
+	orbita: 'Órbita',
+	ventas: 'Ventas del día',
+	mensaje: 'Mensaje',
+	bici: 'Bici',
+	capas: 'Capas',
+	cartel: 'Cartel',
+	chat: 'Chat',
+}
+
+// Para no abrir la galería vacía: los ejemplos de Atekos, publicados por un administrador, salen con sello «Oficial»
+function Officials({ run }: { run: Run }) {
+	const mine = useQuery({ queryKey: ['gallery', 'mine-officials'], queryFn: () => api.listGallery({ mine: 'true' }) })
+	const done = new Set(mine.data?.map((p) => p.title))
+	const publish = (name: string, title: string) => async () => {
+		const item = await api.addToLibrary({ title, template: EXAMPLES[name] })
+		await api.publish({ libraryId: item.id, title, tags: ['ejemplo'] })
+	}
+	return (
+		<section className="card space-y-3 p-4" aria-labelledby="oficiales">
+			<h2 id="oficiales">Plantillas oficiales</h2>
+			<p className="text-sm text-fg-muted">
+				Publica los ejemplos de Atekos para que la galería no arranque vacía. Después puedes añadirles descripción y
+				«cómo está hecha» desde tu biblioteca.
+			</p>
+			<ul className="flex flex-wrap gap-2">
+				{Object.entries(OFFICIAL_TITLES).map(([name, title]) => (
+					<li key={name}>
+						{done.has(title) ? (
+							<span className="badge">{title}: publicada</span>
+						) : (
+							<button
+								type="button"
+								className="btn btn-secondary"
+								disabled={mine.isPending}
+								onClick={() => run(publish(name, title))}
+							>
+								Publicar «{title}»
+							</button>
+						)}
+					</li>
+				))}
+			</ul>
+		</section>
+	)
+}
 
 function Moderation({ data, run }: { data: Review; run: Run }) {
 	return (

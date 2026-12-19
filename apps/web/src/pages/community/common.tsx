@@ -20,6 +20,7 @@ export function CommunityTabs() {
 			tabs={[
 				...(me ? [{ to: '/plantillas', label: 'Mi biblioteca', end: true }] : []),
 				{ to: '/galeria', label: 'Galería' },
+				{ to: '/aprende', label: 'Aprende' },
 				...(me?.admin ? [{ to: '/plaza', label: 'Plaza' }] : []),
 			]}
 		/>

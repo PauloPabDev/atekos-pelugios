@@ -35,6 +35,7 @@ import { Connect } from './pages/Connect'
 import { Tokens } from './pages/Tokens'
 import { useMeQuery } from './pages/community/common'
 import { Gallery, PublicationPage } from './pages/community/Gallery'
+import { GuidePage, Learn } from './pages/community/Learn'
 import { Library, LibraryItemPage } from './pages/community/Library'
 import { PlazaPage } from './pages/community/Plaza'
 import { Links as LinksPage } from './pages/sharing/Links'
@@ -52,6 +53,8 @@ export function App() {
 				<Route element={<Visitor />}>
 					<Route path="/galeria" element={<Gallery />} />
 					<Route path="/galeria/:id" element={<PublicationPage />} />
+					<Route path="/aprende" element={<Learn />} />
+					<Route path="/aprende/:name" element={<GuidePage />} />
 				</Route>
 				{/* Vincular una pantalla: un solo paso, sin pestañas; funciona con o sin sesión */}
 				<Route element={<Open nav={false} />}>
@@ -133,7 +136,7 @@ const TABS: { to: string; label: string; icon: IconName; also: RegExp }[] = [
 		icon: 'screen',
 		also: /^\/(displays|anadir|compartidas|salas|enlaces)(\/|$)/,
 	},
-	{ to: '/plantillas', label: 'Escenas', icon: 'cube', also: /^\/(plantillas|galeria|plaza)(\/|$)/ },
+	{ to: '/plantillas', label: 'Escenas', icon: 'cube', also: /^\/(plantillas|galeria|aprende|plaza)(\/|$)/ },
 	{ to: '/conectar', label: 'Conectar', icon: 'bot', also: /^\/(conectar|tokens|autorizar)(\/|$)/ },
 ]
 
