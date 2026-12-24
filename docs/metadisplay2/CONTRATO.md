@@ -527,7 +527,7 @@ Firmware ≥ 2.4.0, `hello.caps.ext = 2`, `hello.limits.brightness = 50`. Nada d
 
 ### 20.3 `ui.desc`, `ui.frase` y resumen derivado (solo servidor)
 
-`ui.frase` (texto ≤ 240 caracteres, opcional) es la plantilla dicha en una frase, con datos entre llaves (`{total}`): cada llave nombra una variable o una lista de la plantilla; otra cosa → `bad_value`. El panel la muestra y cada dato se cambia tocándolo. Como el resto de `ui`, no llega a la pantalla.
+`ui.frase` (texto ≤ 240 caracteres, opcional) es la plantilla dicha en una frase, con datos entre llaves (`{total}`): cada llave nombra una variable o una lista de la plantilla; otra cosa → `bad_value`. Se sigue aceptando, pero la web ya no la muestra. Como el resto de `ui`, no llega a la pantalla.
 
 `ui.desc` (texto ≤ 160 caracteres) y `ui.inputs[x].desc` (≤ 80) describen la plantilla y cada control para personas y para IA; el servidor quita `ui` antes de enviar (§18.9), así que no pesan en la pantalla. Superarlos → `limit`. Las instrucciones largas (markdown ≤ 16 KB, ligadas al `id` de plantilla) viven en el servidor y **nunca** van a la pantalla.
 
