@@ -76,7 +76,7 @@ export function DisplayData() {
 					{used.length > 0 ? (
 						<>
 							<h3 id="vars" className={SUBHEAD}>
-								Variables que usa la escena activa
+								Variables que usa la plantilla activa
 							</h3>
 							<ul aria-labelledby="vars" className="divide-y divide-line">
 								{rows(used)}
@@ -86,17 +86,17 @@ export function DisplayData() {
 						<div className="p-4 sm:p-5">
 							<EmptyState
 								icon="screen"
-								title="Esta escena no usa variables"
+								title="Esta plantilla no usa variables"
 								action={
 									<Link
 										to={`/displays/${id}/plantillas/${encodeURIComponent(template.id)}`}
 										className="btn btn-secondary"
 									>
-										Editar escena
+										Editar plantilla
 									</Link>
 								}
 							>
-								Nómbralas en la escena con bind o format para editarlas aquí.
+								Nómbralas en la plantilla con bind o format para editarlas aquí.
 							</EmptyState>
 						</div>
 					)}
@@ -104,7 +104,7 @@ export function DisplayData() {
 						<>
 							<div className={`${SUBHEAD} border-t`}>
 								<h3 id="otras">Otras variables</h3>
-								<p className="text-xs text-fg-muted">No las usa la escena activa; quizá otras.</p>
+								<p className="text-xs text-fg-muted">No las usa la plantilla activa; quizá otras.</p>
 							</div>
 							<ul aria-labelledby="otras" className="divide-y divide-line">
 								{rows(others)}

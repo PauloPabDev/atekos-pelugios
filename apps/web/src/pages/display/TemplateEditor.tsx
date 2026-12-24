@@ -15,7 +15,7 @@ import { EXPLAIN, fmt, nextVersion, validate } from './common'
 import { useDisplay } from './DisplayLayout'
 import { ImageCanvas } from './ImageCanvas'
 
-// Una vacía con un id libre: así «Guardar» no pisa por descuido una escena que ya existe
+// Una vacía con un id libre: así «Guardar» no pisa por descuido una plantilla que ya existe
 function blank(taken: { id: string }[]): DisplayTemplate {
 	let n = taken.length + 1
 	while (taken.some((t) => t.id === `plantilla-${n}`)) n++
@@ -40,10 +40,10 @@ export function TemplateEditor() {
 		return (
 			<EmptyState
 				icon="screen"
-				title="Esta escena no existe"
+				title="Esta plantilla no existe"
 				action={
 					<Link to={`/displays/${d.deviceId}/plantillas`} className="btn btn-secondary">
-						Ver las escenas
+						Ver las plantillas
 					</Link>
 				}
 			/>
@@ -51,7 +51,7 @@ export function TemplateEditor() {
 	return <Editor key={t.id} d={d} initial={t} saved={t.id} />
 }
 
-// saved: el id de la escena guardada que se edita; sin él, es una nueva
+// saved: el id de la plantilla guardada que se edita; sin él, es una nueva
 function Editor({ d, initial, saved }: { d: DisplayDetail; initial: DisplayTemplate; saved?: string }) {
 	const id = d.deviceId
 	const base = `/displays/${id}/plantillas`
@@ -64,7 +64,7 @@ function Editor({ d, initial, saved }: { d: DisplayDetail; initial: DisplayTempl
 		if (created) title.current?.focus()
 	}, [created])
 
-	// Memo: el timer de la animación re-renderiza cada 50 ms y una escena puede pesar 1 MB
+	// Memo: el timer de la animación re-renderiza cada 50 ms y una plantilla puede pesar 1 MB
 	const initialText = useMemo(() => fmt(initial), [initial])
 	// Textarea controlado y en borrador: ni el polling ni cambiar de pestaña lo pisan
 	const [text, setText, draft] = useDraft(`${base}/${saved ?? 'nueva'}`, initialText)
@@ -104,12 +104,12 @@ function Editor({ d, initial, saved }: { d: DisplayDetail; initial: DisplayTempl
 	return (
 		<section>
 			<div className="mb-3 flex items-center gap-2">
-				<Link to={base} aria-label="Volver a las escenas" className="btn btn-icon btn-ghost -ml-3 sm:-ml-2">
+				<Link to={base} aria-label="Volver a las plantillas" className="btn btn-icon btn-ghost -ml-3 sm:-ml-2">
 					<Icon name="back" size={20} />
 				</Link>
 				<div className="min-w-0 flex-1">
 					<h2 ref={title} tabIndex={-1} className="truncate">
-						{saved ? `Editar «${saved}»` : 'Nueva escena'}
+						{saved ? `Editar «${saved}»` : 'Nueva plantilla'}
 					</h2>
 					<p className="truncate text-sm text-fg-muted">
 						{next === undefined
@@ -201,7 +201,7 @@ function Editor({ d, initial, saved }: { d: DisplayDetail; initial: DisplayTempl
 					</div>
 					<div className="flex flex-col gap-1.5">
 						<label className="field">
-							Escena (JSON)
+							Plantilla (JSON)
 							<textarea
 								value={text}
 								onChange={(e) => setText(e.target.value)}
@@ -226,7 +226,7 @@ function Editor({ d, initial, saved }: { d: DisplayDetail; initial: DisplayTempl
 				<Problems lines={api.errorLines(save.error, EXPLAIN)} />
 				{discarding ? (
 					<div className="flex flex-wrap items-center gap-2">
-						<p className="mr-auto text-sm text-fg">¿Descartar los cambios de «{saved ?? 'la escena nueva'}»?</p>
+						<p className="mr-auto text-sm text-fg">¿Descartar los cambios de «{saved ?? 'la plantilla nueva'}»?</p>
 						<button
 							type="button"
 							className="btn btn-danger"

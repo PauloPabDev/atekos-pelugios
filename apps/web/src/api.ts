@@ -173,7 +173,7 @@ export const getDisplay = (deviceId: string) => request<DisplayDetail>('GET', di
 export const patchDisplay = (deviceId: string, input: PatchDisplayInput) =>
 	request<Display>('PATCH', disp(deviceId), input)
 export const deleteDisplay = (deviceId: string) => request<unknown>('DELETE', disp(deviceId))
-// Guarda la escena y la deja activa
+// Guarda la plantilla y la deja activa
 export const putActiveTemplate = (deviceId: string, t: DisplayTemplate) =>
 	request<DisplayDetail>('PUT', `${disp(deviceId)}/template`, t)
 export const listDisplayTemplates = (deviceId: string) =>

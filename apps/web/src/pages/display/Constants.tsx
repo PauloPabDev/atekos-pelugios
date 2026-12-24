@@ -41,7 +41,7 @@ export function Constants({ d }: { d: D }) {
 			<div className={CARD_HEAD}>
 				<h2>Datos fijos de esta pantalla</h2>
 				<p className="mt-1 text-sm text-fg-muted">
-					Valores que no cambian y que la escena puede usar (nombre del sitio, número de mesa…). Son de esta pantalla: no se pierden al cambiar de escena.
+					Valores que no cambian y que la plantilla puede usar (nombre del sitio, número de mesa…). Son de esta pantalla: no se pierden al cambiar de plantilla.
 				</p>
 			</div>
 			{query.isPending && (

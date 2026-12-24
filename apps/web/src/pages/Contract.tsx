@@ -166,7 +166,7 @@ function TypeLabel({ s }: { s: Schema }) {
 	return s.type ?? (s.properties ? 'object' : 'cualquiera')
 }
 
-// Las variantes de la escena se distinguen por su campo const (type en elementos, kind en local)
+// Las variantes de la plantilla se distinguen por su campo const (type en elementos, kind en local)
 const variantName = (s: Schema, i: number) =>
 	String(Object.values(s.properties ?? {}).find((p) => 'const' in p)?.const ?? `variante ${i + 1}`)
 
@@ -238,7 +238,7 @@ export function Contract() {
 
 const DOWNLOADS_V2: [file: string, text: string][] = [
 	['mdp2.md', 'El contrato completo (Markdown)'],
-	['template.schema.json', 'Escena (JSON Schema)'],
+	['template.schema.json', 'Plantilla (JSON Schema)'],
 	['messages.schema.json', 'Mensajes del WebSocket (JSON Schema)'],
 	['fonts/FORMAT.md', 'Formato de las fuentes'],
 ]

@@ -94,8 +94,8 @@ export function ActivityTab({ d }: { d: D }) {
 			{history.data && items.length === 0 && (
 				<EmptyState icon="alert" title={filter === 'alert' ? 'Sin alertas' : 'Sin actividad todavía'}>
 					{filter === 'alert'
-						? 'Aquí salen los avisos de la pantalla: señal débil, poca memoria o los que mande tu escena.'
-						: 'Aparece cuando la escena manda un evento, la pantalla avisa de algo o se conecta.'}
+						? 'Aquí salen los avisos de la pantalla: señal débil, poca memoria o los que mande tu plantilla.'
+						: 'Aparece cuando la plantilla manda un evento, la pantalla avisa de algo o se conecta.'}
 				</EmptyState>
 			)}
 			{groupByDay(items, (i) => i.ts).map((g) => (

@@ -52,7 +52,7 @@ const TOOLS: [Tool, string][] = [
 	['image', 'Imagen'],
 ]
 
-// Una escena nueva no pisa una guardada: si el id ya existe, se le añade un número
+// Una plantilla nueva no pisa una guardada: si el id ya existe, se le añade un número
 function fresh(t: TemplateV2, taken: { id: string }[]): TemplateV2 {
 	let id = t.id
 	for (let n = 2; taken.some((s) => s.id === id); n++) id = `${t.id}-${n}`
@@ -74,12 +74,12 @@ export function EditorPage({ d }: { d: api.DisplayDetailV2 }) {
 	const initial = id === 'nueva' ? blank : saved ? query.data : d.template
 
 	if (!initial)
-		return query.error ? <Problems lines={api.errorLines(query.error)} /> : <Loading text="Cargando la escena…" />
+		return query.error ? <Problems lines={api.errorLines(query.error)} /> : <Loading text="Cargando la plantilla…" />
 	const path = `/displays/${d.deviceId}/plantillas${id ? `/${id}` : ''}`
 	return <Editor key={path} d={d} initial={initial} draftKey={path} />
 }
 
-/** Cuando se edita una escena de la biblioteca: no hay pantalla, se guarda en otro sitio. */
+/** Cuando se edita una plantilla de la biblioteca: no hay pantalla, se guarda en otro sitio. */
 type Standalone = { data: Record<string, AssetInput>; save: (t: TemplateV2) => Promise<unknown> }
 
 export function Editor({
@@ -256,7 +256,7 @@ export function Editor({
 						}}
 					>
 						<option value="" disabled>
-							Nueva escena desde…
+							Nueva plantilla desde…
 						</option>
 						<option value="blank">En blanco</option>
 						{Object.keys(EXAMPLES).map((name) => (
@@ -271,7 +271,7 @@ export function Editor({
 			{view === 'code' ? (
 				<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
 					<label className="field">
-						Escena (JSON)
+						Plantilla (JSON)
 						<textarea
 							value={text}
 							onChange={(e) => write(e.target.value, 'code')}
@@ -402,7 +402,7 @@ export function Editor({
 								)}
 								{!parsed.template && (
 									<p className="alert alert-warning">
-										La escena tiene errores: se ve la última versión válida. Corrígelos o deshaz para seguir dibujando.
+										La plantilla tiene errores: se ve la última versión válida. Corrígelos o deshaz para seguir dibujando.
 									</p>
 								)}
 								{/* inert: ni ratón ni teclado editan sobre una versión que ya no es la del código */}
@@ -432,7 +432,7 @@ export function Editor({
 			{size !== undefined &&
 				(maxSize !== undefined && size > maxSize ? (
 					<p className="alert alert-warning">
-						La escena ocupa {size.toLocaleString('es')} B y la placa admite {maxSize.toLocaleString('es')} B: redúcela.
+						La plantilla ocupa {size.toLocaleString('es')} B y la placa admite {maxSize.toLocaleString('es')} B: redúcela.
 					</p>
 				) : (
 					<p className="text-right text-xs text-fg-muted">

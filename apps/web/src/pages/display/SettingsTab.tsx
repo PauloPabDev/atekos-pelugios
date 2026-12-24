@@ -232,7 +232,7 @@ function Restart({ d }: { d: D }) {
 			<div className="space-y-3 p-4 sm:p-5">
 				<h3 className="text-sm font-medium text-fg">Reiniciar</h3>
 				<p className="text-sm text-fg-muted">
-					Apaga y enciende la pantalla. No borra nada: vuelve con su escena y sus datos.
+					Apaga y enciende la pantalla. No borra nada: vuelve con su plantilla y sus datos.
 				</p>
 				{confirm === 'reboot' ? (
 					<div className="flex flex-wrap gap-2">
@@ -259,7 +259,7 @@ function Restart({ d }: { d: D }) {
 			<div className="space-y-3 p-4 sm:p-5">
 				<h3 className="text-sm font-medium text-fg">Restablecer</h3>
 				<p className="text-sm text-fg-muted">
-					Borra de la pantalla el WiFi, la escena, las imágenes y los datos guardados. Conserva su identidad y su
+					Borra de la pantalla el WiFi, la plantilla, las imágenes y los datos guardados. Conserva su identidad y su
 					vínculo con tu cuenta: al terminar abre su portal para elegir el WiFi y vuelve sola contigo. En el servidor no
 					se borra nada.
 				</p>
@@ -360,7 +360,7 @@ function Danger({ d }: { d: D }) {
 						}}
 					>
 						<p className="text-sm text-fg">
-							Se borran sus escenas, imágenes, datos, programas y acciones, y sus claves de acceso dejan de funcionar.
+							Se borran sus plantillas, imágenes, datos, programas y acciones, y sus claves de acceso dejan de funcionar.
 							La placa se desvincula de tu cuenta y vuelve a enseñar un QR para vincularla de nuevo. No se puede
 							deshacer.
 						</p>
@@ -424,8 +424,8 @@ function Memory({ d }: { d: D }) {
 		],
 		['Almacenamiento libre', fs === undefined ? undefined : kb(fs)],
 		['Encendida hace', live?.uptime === undefined ? undefined : `${Math.floor(live.uptime / 60)} min`],
-		['Errores de la escena', live?.errors === undefined ? undefined : String(live.errors)],
-		['Escena máxima', limits?.tpl === undefined ? undefined : kb(limits.tpl)],
+		['Errores de la plantilla', live?.errors === undefined ? undefined : String(live.errors)],
+		['Plantilla máxima', limits?.tpl === undefined ? undefined : kb(limits.tpl)],
 		['Imágenes', limits?.assets === undefined ? undefined : `${kb(limits.assets)} como máximo`],
 	]
 	const shown = rows.filter((r): r is [string, string] => r[1] !== undefined)

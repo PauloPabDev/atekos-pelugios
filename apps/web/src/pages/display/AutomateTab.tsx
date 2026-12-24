@@ -47,7 +47,7 @@ export function AutomateTab({ d }: { d: D }) {
 				<h2 id="auto">Mándale datos desde otro sitio</h2>
 				<p className="text-sm text-fg-muted">
 					Con un token de esta pantalla, n8n, un script u otra IA pueden cambiar sus datos y mandarle eventos. No sirve
-					para nada más: ni ver tus otras pantallas, ni cambiar la escena, ni borrar.
+					para nada más: ni ver tus otras pantallas, ni cambiar la plantilla, ni borrar.
 				</p>
 				{fresh ? (
 					<div className="space-y-2 rounded-md border border-amber-400 bg-amber-50 p-3 dark:bg-amber-950/30">

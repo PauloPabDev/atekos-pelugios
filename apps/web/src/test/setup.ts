@@ -7,7 +7,7 @@ configure({ asyncUtilTimeout: 5000 })
 
 // jsdom no implementa scrollIntoView (SectionTabs centra la pestaña activa)
 Element.prototype.scrollIntoView = () => {}
-// Ni <dialog> modal (el Lienzo del editor de escenas): basta con abrirlo y avisar al cerrarlo
+// Ni <dialog> modal (el Lienzo del editor de plantillas): basta con abrirlo y avisar al cerrarlo
 HTMLDialogElement.prototype.showModal = function () {
 	this.open = true
 }

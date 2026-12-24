@@ -36,7 +36,7 @@ test('el editor muestra los issues con ruta y pista, parte de un ejemplo y guard
 	renderApp(`${page}/plantillas`)
 
 	await userEvent.click(await screen.findByRole('button', { name: 'Código' }))
-	const editor = await screen.findByLabelText('Escena (JSON)')
+	const editor = await screen.findByLabelText('Plantilla (JSON)')
 	fireEvent.change(editor, { target: { value: '{"id":"x","layers":[{"id":"a","items":[{"type":"nada"}]}]}' } })
 	expect(screen.getByRole('alert')).toHaveTextContent(/\/layers\/0\/items\/0\/type: .+ \(.+\)/)
 	expect(screen.getByRole('button', { name: 'Guardar y enviar a la pantalla' })).toBeDisabled()

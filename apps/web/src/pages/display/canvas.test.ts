@@ -100,7 +100,7 @@ describe('la imagen en el borrador', () => {
 	})
 
 	test('un borrador que no es JSON se explica', () => {
-		expect(placeImage('{ roto', pixel)).toEqual({ error: expect.stringMatching('no es una escena JSON válida') })
+		expect(placeImage('{ roto', pixel)).toEqual({ error: expect.stringMatching('no es una plantilla JSON válida') })
 		expect(placeImage('[]', pixel)).toHaveProperty('error')
 	})
 })

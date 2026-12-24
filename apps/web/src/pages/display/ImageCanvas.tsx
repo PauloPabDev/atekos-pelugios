@@ -47,7 +47,7 @@ type Box = Record<'x' | 'y' | 'w' | 'h', string>
 const kb = (bytes: number) => `${(bytes / 1024).toLocaleString('es', { maximumFractionDigits: 1 })} KB`
 
 // Editor de imagen y dibujo en un <dialog> modal: fondo + foto encajada + capa de dibujo → un elemento image del
-// borrador (nuevo, o en lugar del que se edita). text/setText son los del editor de escenas.
+// borrador (nuevo, o en lugar del que se edita). text/setText son los del editor de plantillas.
 export function ImageCanvas({
 	text,
 	setText,
@@ -549,7 +549,7 @@ export function ImageCanvas({
 					<Problems lines={error ? [error] : []} />
 					{result && result.data.length > BIG && (
 						<p className="alert alert-warning">
-							Ocupa {kb(result.data.length)}: la escena tardará más en llegar a la pantalla. Reduce el tamaño o usa
+							Ocupa {kb(result.data.length)}: la plantilla tardará más en llegar a la pantalla. Reduce el tamaño o usa
 							colores planos, que se comprimen mejor.
 						</p>
 					)}
@@ -557,7 +557,7 @@ export function ImageCanvas({
 						<p className="mr-auto text-sm text-fg-muted" aria-live="polite">
 							{result && (
 								<>
-									<code>{result.encoding}</code> · {kb(result.data.length)} en la escena
+									<code>{result.encoding}</code> · {kb(result.data.length)} en la plantilla
 								</>
 							)}
 						</p>
@@ -572,7 +572,7 @@ export function ImageCanvas({
 								Cancelar
 							</button>
 							<button type="button" className="btn btn-primary" disabled={!layer || !!problem} onClick={insert}>
-								{editing === null ? 'Añadir a la escena' : 'Reemplazar imagen'}
+								{editing === null ? 'Añadir a la plantilla' : 'Reemplazar imagen'}
 							</button>
 						</div>
 					</div>

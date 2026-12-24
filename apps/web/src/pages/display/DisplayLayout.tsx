@@ -44,7 +44,7 @@ const TABS_V1 = [
 // MetaDisplay 2: lo que un cliente necesita, en este orden (lo demás vive en «Avanzado»)
 const TABS_V2 = [
 	['', 'Pantalla'],
-	['escena', 'Escena'],
+	['escena', 'Plantillas'],
 	['compartir', 'Compartir'],
 	['automatizar', 'Automatizar'],
 	['avanzado', 'Avanzado'],
@@ -95,7 +95,7 @@ function Signal({ rssi }: { rssi: number }) {
 	)
 }
 
-// Escena activa, nombre editable y lo que la placa cuenta de sí misma (señal, firmware, desde cuándo está conectada)
+// Plantilla activa, nombre editable y lo que la placa cuenta de sí misma (señal, firmware, desde cuándo está conectada)
 function Summary({ d }: { d: D }) {
 	const live = useLiveDisplay(d.deviceId)
 	const qc = useQueryClient()
@@ -142,7 +142,7 @@ function Summary({ d }: { d: D }) {
 			) : (
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
 					<p className="min-w-0">
-						Escena activa: <strong className="font-medium text-fg">{ui?.title ?? d.template.id}</strong>
+						Plantilla activa: <strong className="font-medium text-fg">{ui?.title ?? d.template.id}</strong>
 						{short && <> · {short}</>}
 					</p>
 					{online && rssi !== undefined && <Signal rssi={rssi} />}
@@ -160,7 +160,7 @@ function Summary({ d }: { d: D }) {
 
 export function DisplayLayout() {
 	const { deviceId = '' } = useParams()
-	// Sin sondeo: el flujo en vivo (SSE) invalida ['display', id] cuando cambian la escena, los datos o la conexión
+	// Sin sondeo: el flujo en vivo (SSE) invalida ['display', id] cuando cambian la plantilla, los datos o la conexión
 	const display = useQuery({
 		queryKey: ['display', deviceId],
 		queryFn: () => api.getDisplay(deviceId),
@@ -249,7 +249,7 @@ export function DisplayLayout() {
 					) : v2 && tab === 'plantillas' ? (
 						<>
 							<Link to={`${base}/escena`} className="link mb-4 inline-block">
-								← Volver a la escena (salir del editor)
+								← Volver a la plantilla (salir del editor)
 							</Link>
 							<EditorPage d={d2} />
 						</>

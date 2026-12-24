@@ -5,7 +5,7 @@ import { base, detail, mockDisplay, page } from '../../test/display'
 import { FakeSource, live, stubEventSource } from '../../test/live'
 import { renderApp } from '../../test/utils'
 
-// El detalle de una pantalla 2.x (pestañas Pantalla, Escena, Acciones, Actividad y Ajustes)
+// El detalle de una pantalla 2.x (pestañas Pantalla, Plantilla, Acciones, Actividad y Ajustes)
 const template = {
 	id: 'inicio',
 	vars: { mensaje: '', nivel: 5, luz: false, color: '#ff0000', modo: 'a' },
@@ -95,7 +95,7 @@ beforeEach(() => {
 	} as unknown as CanvasRenderingContext2D)
 })
 
-test('la cabecera dice si está en línea, qué escena usa y la señal que informa la placa', async () => {
+test('la cabecera dice si está en línea, qué plantilla usa y la señal que informa la placa', async () => {
 	mock()
 	renderApp(page)
 
@@ -248,7 +248,7 @@ test('pulsación simulada: llega a la pantalla conectada y a la vista previa', a
 	expect(sent(fetch, `POST ${base}/buttons`)).toEqual({ button: 0, press: 'long' })
 	await userEvent.click(screen.getByRole('button', { name: 'Pulsación corta' }))
 	await waitFor(() => expect(lastSent(fetch, `POST ${base}/buttons`)).toEqual({ button: 0, press: 'short' }))
-	// la vista previa corrió btn0.short y la escena mandó «pulsado»
+	// la vista previa corrió btn0.short y la plantilla mandó «pulsado»
 	expect(await screen.findByText('Mandó «pulsado»')).toBeInTheDocument()
 	expect(screen.getByText('Corta: Manda «pulsado»')).toBeInTheDocument()
 })
@@ -273,7 +273,7 @@ test('si la placa no sabe pulsar (firmware viejo) lo dice con palabras', async (
 	expect(await screen.findByRole('alert')).toHaveTextContent('necesita el firmware 2.4')
 })
 
-test('Escena: instrucciones en Markdown, cambio de escena con los datos que se quitan e imágenes sin usar', async () => {
+test('Plantilla: instrucciones en Markdown, cambio de plantilla con los datos que se quitan e imágenes sin usar', async () => {
 	const assets = [
 		{ id: 'logo', hash: 'h', w: 8, h: 8, n: 1, fmt: 'idx', bytes: 64, usedByActive: true },
 		{ id: 'viejo', hash: 'h2', w: 8, h: 8, n: 1, fmt: 'idx', bytes: 64, usedByActive: false },
@@ -324,7 +324,7 @@ test('Escena: instrucciones en Markdown, cambio de escena con los datos que se q
 	// imágenes: la que no usa la activa está marcada y se limpia con confirmación
 	expect(screen.getByText('En uso')).toBeInTheDocument()
 	await userEvent.click(screen.getByRole('button', { name: 'Limpiar sin usar' }))
-	expect(screen.getByText(/Las que usa otra escena de esta pantalla se quedan/)).toBeInTheDocument()
+	expect(screen.getByText(/Las que usa otra plantilla de esta pantalla se quedan/)).toBeInTheDocument()
 	await userEvent.click(screen.getByRole('button', { name: 'Sí, borrar' }))
 	expect(await screen.findByText('Borradas: viejo.')).toBeInTheDocument()
 })
@@ -405,7 +405,7 @@ test('Acciones: el secreto guardado no se rellena de vuelta; solo se manda si lo
 	})
 })
 
-test('Acciones: nueva acción con evento de la escena, probar con resultado legible y registro en vivo', async () => {
+test('Acciones: nueva acción con evento de la plantilla, probar con resultado legible y registro en vivo', async () => {
 	let deliveries: object[] = []
 	const fetch = mock({
 		[`GET ${base}/actions`]: () => ({ body: [hook] }),
@@ -422,7 +422,7 @@ test('Acciones: nueva acción con evento de la escena, probar con resultado legi
 	expect(await screen.findByText('La prueba no funcionó: Tiempo agotado (5 s).')).toBeInTheDocument()
 	expect(sent(fetch, `POST ${base}/actions/a1/test`)).toEqual({})
 
-	// añadir: el evento sale del desplegable (lo que manda la escena) y las alertas de sistema están
+	// añadir: el evento sale del desplegable (lo que manda la plantilla) y las alertas de sistema están
 	await userEvent.click(screen.getByRole('button', { name: 'Añadir acción' }))
 	const when = await screen.findByLabelText('Cuándo')
 	expect(within(when).getByRole('option', { name: 'La pantalla manda «pulsado»' })).toBeInTheDocument()

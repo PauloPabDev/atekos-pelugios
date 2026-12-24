@@ -25,7 +25,7 @@ function useCandidates(kind: LinkKind) {
 	]
 }
 
-/** Pone la escena del enlace en las pantallas tuyas; las ajenas las decide su dueño. */
+/** Pone la plantilla del enlace en las pantallas tuyas; las ajenas las decide su dueño. */
 const putScenes = (link: Link) =>
 	Promise.allSettled(link.displays.filter((d) => d.mine).map((d) => api.putLinkScene(d.id, link.kind)))
 
@@ -91,7 +91,7 @@ function NewLink({ onDone }: { onDone: () => void }) {
 				))}
 			</fieldset>
 			<p className="text-sm text-fg-muted">
-				Tus pantallas pasan a mostrar la escena del enlace. En las de otra persona, la pone ella.
+				Tus pantallas pasan a mostrar la plantilla del enlace. En las de otra persona, la pone ella.
 			</p>
 			<Problems lines={api.errorLines(create.error)} />
 			<button className="btn btn-primary" disabled={create.isPending || picked.length < 2}>
@@ -132,7 +132,7 @@ export function LinkCard({ link }: { link: Link }) {
 			</p>
 			<div className="flex flex-wrap gap-2">
 				<button type="button" className="btn btn-secondary" disabled={scenes.isPending} onClick={() => scenes.mutate()}>
-					Poner la escena en mis pantallas
+					Poner la plantilla en mis pantallas
 				</button>
 				<button
 					type="button"
@@ -143,7 +143,7 @@ export function LinkCard({ link }: { link: Link }) {
 					{link.isOwner ? 'Borrar' : 'Sacar mis pantallas'}
 				</button>
 			</div>
-			{scenes.isSuccess && <p className="text-sm text-fg-muted">Escena puesta.</p>}
+			{scenes.isSuccess && <p className="text-sm text-fg-muted">Plantilla puesta.</p>}
 			<Problems lines={api.errorLines(act.error)} />
 		</li>
 	)

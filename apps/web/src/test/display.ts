@@ -1,7 +1,7 @@
 import type { DisplayDetail, DisplayEvent, DisplayTemplate } from '@atekos/shared'
 import { mockFetch, user } from './utils'
 
-// Una pantalla «Meta» desconectada con la escena «inicio» activa: lo que usan los tests de sus pestañas
+// Una pantalla «Meta» desconectada con la plantilla «inicio» activa: lo que usan los tests de sus pestañas
 const now = new Date().toISOString()
 export const inicio: DisplayTemplate = {
 	id: 'inicio',
@@ -9,7 +9,7 @@ export const inicio: DisplayTemplate = {
 	elements: [{ type: 'text', x: 10, y: 10, size: 2, bind: 'mensaje' }],
 	actions: [],
 }
-// Otra escena guardada, no activa
+// Otra plantilla guardada, no activa
 export const noche: DisplayTemplate = {
 	id: 'noche',
 	version: 2,

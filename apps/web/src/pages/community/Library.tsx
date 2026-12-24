@@ -31,10 +31,10 @@ export function Library() {
 			<CommunityTabs />
 			<PageHeader
 				title="Mi biblioteca"
-				description="Tus escenas, con o sin pantalla. Envíalas a la que quieras o publícalas."
+				description="Tus plantillas, con o sin pantalla. Envíalas a la que quieras o publícalas."
 			/>
 			<label className="field max-w-xs">
-				<span className="sr-only">Nueva escena desde</span>
+				<span className="sr-only">Nueva plantilla desde</span>
 				<select
 					value=""
 					disabled={add.isPending}
@@ -47,7 +47,7 @@ export function Library() {
 					}}
 				>
 					<option value="" disabled>
-						Nueva escena desde…
+						Nueva plantilla desde…
 					</option>
 					<option value="blank">En blanco</option>
 					{Object.keys(EXAMPLES).map((name) => (
@@ -210,7 +210,7 @@ function Use({ item }: { item: LibraryDetail }) {
 					</>
 				) : (
 					<p className="text-sm text-fg-muted">
-						Aún no tienes pantalla. La escena queda aquí guardada para cuando la conectes en{' '}
+						Aún no tienes pantalla. La plantilla queda aquí guardada para cuando la conectes en{' '}
 						<Link className="link" to="/displays">
 							Pantallas
 						</Link>
@@ -301,7 +301,7 @@ function Publish({ item }: { item: LibraryDetail }) {
 	return (
 		<form className="card space-y-4 p-4 sm:p-5" onSubmit={onSubmit}>
 			<p className="alert alert-info">
-				Se hará público: la escena con sus textos e imágenes, tu nombre de usuario y lo que escribas aquí, con licencia
+				Se hará público: la plantilla con sus textos e imágenes, tu nombre de usuario y lo que escribas aquí, con licencia
 				CC BY 4.0. No se publican tus datos en vivo, constantes ni tokens.
 				{source.data && !mine && ` Saldrá como remezcla de «${source.data.title}» de ${source.data.author}.`}
 			</p>

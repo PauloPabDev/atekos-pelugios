@@ -25,7 +25,7 @@ export function useDraft<T>(key: string, initial: T) {
 			if (edited === undefined) sessionStorage.removeItem(PREFIX + key)
 			else sessionStorage.setItem(PREFIX + key, JSON.stringify(edited))
 		} catch {
-			// Sin sitio (una escena puede pesar 1 MB) o sin storage: el borrador vive solo en memoria,
+			// Sin sitio (una plantilla puede pesar 1 MB) o sin storage: el borrador vive solo en memoria,
 			// y se quita la copia vieja para no recuperarla al recargar
 			try {
 				sessionStorage.removeItem(PREFIX + key)

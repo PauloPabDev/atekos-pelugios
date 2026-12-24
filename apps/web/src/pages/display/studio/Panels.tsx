@@ -349,7 +349,7 @@ const LAYER_FIELDS: FieldDef[] = [
 	['clip', 'Recorte {"type":…}', 'json'],
 ]
 
-// Lo tecleado → lo que va en la escena; si no vale, lo dirá la validación
+// Lo tecleado → lo que va en la plantilla; si no vale, lo dirá la validación
 export function parseProp(kind: Kind, raw: string): unknown {
 	if (raw === '') return undefined
 	if (kind === 'value') {
@@ -514,10 +514,10 @@ export function TemplateProps({ doc, commit }: Pick<PanelProps, 'doc' | 'commit'
 	}
 	return (
 		<details className="card px-3 py-1" open>
-			<summary>Escena y pantalla</summary>
+			<summary>Plantilla y pantalla</summary>
 			<div className="grid grid-cols-2 gap-3 pb-3">
 				<Prop
-					label="Id de la escena"
+					label="Id de la plantilla"
 					kind="line"
 					value={doc.id}
 					onCommit={(v) => commit({ ...doc, id: v as string })}

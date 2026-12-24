@@ -123,7 +123,7 @@ export function TemplateTab({ d }: { d: D }) {
 
 const NO_VARS = {}
 
-// La escena activa: qué hace (corta) y cómo se usa (larga, para personas y para la IA)
+// La plantilla activa: qué hace (corta) y cómo se usa (larga, para personas y para la IA)
 function Active({ d }: { d: D }) {
 	const qc = useQueryClient()
 	const id = d.activeTemplateId
@@ -147,7 +147,7 @@ function Active({ d }: { d: D }) {
 		<section className="card" aria-labelledby="activa">
 			<div className="border-b border-line px-4 py-3 sm:px-5">
 				<h2 id="activa">{ui?.title ?? id}</h2>
-				<p className="mt-1 text-sm text-fg-muted">{d.docs?.short ?? ui?.desc ?? 'Esta escena no tiene descripción.'}</p>
+				<p className="mt-1 text-sm text-fg-muted">{d.docs?.short ?? ui?.desc ?? 'Esta plantilla no tiene descripción.'}</p>
 			</div>
 			<div className="space-y-3 p-4 sm:p-5">
 				<div className="flex flex-wrap items-center justify-between gap-2">
@@ -159,7 +159,7 @@ function Active({ d }: { d: D }) {
 					)}
 				</div>
 				<p className="text-xs text-fg-muted">
-					Explica para qué sirve la escena y qué datos y botones tiene. Esto no ocupa memoria en la pantalla: lo lee tu
+					Explica para qué sirve la plantilla y qué datos y botones tiene. Esto no ocupa memoria en la pantalla: lo lee tu
 					IA vía MCP para saber cómo manejarla.
 				</p>
 				{docs.isPending && <Loading />}
@@ -211,7 +211,7 @@ function Active({ d }: { d: D }) {
 	)
 }
 
-// Lo de siempre para quien programa escenas: el editor visual y el de código, y subir escenas en JSON
+// Lo de siempre para quien programa plantillas: el editor visual y el de código, y subir plantillas en JSON
 function Advanced({ d }: { d: D }) {
 	const qc = useQueryClient()
 	const base = `/displays/${d.deviceId}/plantillas`
@@ -255,19 +255,19 @@ function Advanced({ d }: { d: D }) {
 			<summary className="cursor-pointer px-4 py-3 text-sm font-medium text-fg sm:px-5">Modo avanzado</summary>
 			<div className="space-y-4 border-t border-line p-4 sm:p-5">
 				<p className="text-sm text-fg-muted">
-					Para quien diseña escenas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta que
+					Para quien diseña plantillas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta que
 					guardes.
 				</p>
 				<div className="flex flex-wrap gap-2">
 					<Link to={base} className="btn btn-secondary">
-						Abrir el editor de la escena activa
+						Abrir el editor de la plantilla activa
 					</Link>
 					<Link to={`${base}/nueva`} className="btn btn-secondary">
-						Nueva escena
+						Nueva plantilla
 					</Link>
 				</div>
 				<label className="field">
-					Subir escenas (.json)
+					Subir plantillas (.json)
 					<input
 						type="file"
 						multiple

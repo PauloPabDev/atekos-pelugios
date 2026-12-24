@@ -13,7 +13,7 @@ const conVariables: DisplayTemplate = {
 	],
 }
 
-test('una fila por variable que usa la escena, con el control de su tipo; las demás, aparte', async () => {
+test('una fila por variable que usa la plantilla, con el control de su tipo; las demás, aparte', async () => {
 	mockDisplay({
 		[`GET ${base}`]: () => ({
 			body: { ...detail, template: conVariables, values: { mensaje: 'HOLA', temp: 21, alarma: true, otra: 'x' } },
@@ -21,7 +21,7 @@ test('una fila por variable que usa la escena, con el control de su tipo; las de
 	})
 	renderApp(`${page}/datos`)
 
-	const list = within(await screen.findByRole('list', { name: 'Variables que usa la escena activa' }))
+	const list = within(await screen.findByRole('list', { name: 'Variables que usa la plantilla activa' }))
 	expect(list.getAllByRole('listitem')).toHaveLength(3)
 	expect(list.getByRole('textbox', { name: 'mensaje' })).toHaveValue('HOLA')
 	expect(list.getByRole('textbox', { name: 'temp' })).toHaveAccessibleDescription('Número')

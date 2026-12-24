@@ -42,7 +42,7 @@ export function paintFrame(el: HTMLCanvasElement | null, engine: Engine) {
 // Para quien quiera pulsar los botones de la vista previa desde fuera (la pestaña «Pantalla»)
 export type PreviewApi = { press(button: number, kind: 'short' | 'long'): void; event(name: string): void }
 
-// La escena (ya validada) corriendo en el navegador con el motor de referencia. Con `controls`, botones, eventos y
+// La plantilla (ya validada) corriendo en el navegador con el motor de referencia. Con `controls`, botones, eventos y
 // variables de prueba: nada de eso llega a la pantalla.
 export function EnginePreview({
 	deviceId,
@@ -69,7 +69,7 @@ export function EnginePreview({
 	label?: string
 	/** manejo desde fuera: pulsaciones y eventos simulados */
 	sim?: Ref<PreviewApi>
-	/** lo que la escena mandó (`send`) o avisó (`alert`) al correr aquí */
+	/** lo que la plantilla mandó (`send`) o avisó (`alert`) al correr aquí */
 	onOutput?: (o: { sends: Send[]; alerts: TemplateAlert[] }) => void
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null)
@@ -203,7 +203,7 @@ export function EnginePreview({
 						</label>
 						<button className="btn btn-secondary">Probar</button>
 					</form>
-					{sent.length > 0 && <p className="text-xs break-words text-fg-muted">La escena mandó: {sent.join(' · ')}</p>}
+					{sent.length > 0 && <p className="text-xs break-words text-fg-muted">La plantilla mandó: {sent.join(' · ')}</p>}
 					<p className="text-center text-xs text-fg-muted">
 						Simulada en tu navegador: ni los botones ni los eventos llegan a la pantalla.
 					</p>

@@ -22,7 +22,7 @@ const PAGE = 24
 const counts = (p: Publication) => `♥ ${p.likes} · ${p.downloads} descargas · ${p.inUse} en uso`
 
 export function PublicationCard({ p }: { p: Publication }) {
-	// las imágenes solo se piden si la escena las tiene
+	// las imágenes solo se piden si la plantilla las tiene
 	const detail = useQuery({
 		queryKey: ['publication', p.id],
 		queryFn: () => api.getPublication(p.id),
@@ -90,7 +90,7 @@ export function Gallery() {
 	return (
 		<div className="space-y-4">
 			<CommunityTabs />
-			<PageHeader title="Galería" description="Escenas compartidas por la comunidad. Gratis." />
+			<PageHeader title="Galería" description="Plantillas compartidas por la comunidad. Gratis." />
 			<div className="flex flex-wrap items-end gap-3">
 				<label className="field min-w-0 flex-1 basis-56">
 					Buscar
@@ -121,7 +121,7 @@ export function Gallery() {
 			<Problems lines={api.errorLines(list.error)} />
 			{list.isPending && <Loading />}
 			{list.data?.length === 0 && (
-				<EmptyState icon="search" title="No hay escenas con esa búsqueda">
+				<EmptyState icon="search" title="No hay plantillas con esa búsqueda">
 					Prueba otra palabra, o publica la primera desde tu biblioteca.
 				</EmptyState>
 			)}

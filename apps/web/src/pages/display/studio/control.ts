@@ -20,7 +20,7 @@ const typeOfValue = (v: unknown): Field['type'] =>
 				? 'color'
 				: 'text'
 
-// Con ui.inputs, esos; si no, todas las variables y listas de la escena
+// Con ui.inputs, esos; si no, todas las variables y listas de la plantilla
 export function formFields(t: TemplateV2): Field[] {
 	const inputs = Object.entries(t.ui?.inputs ?? {})
 	if (inputs.length)
@@ -39,7 +39,7 @@ export function formFields(t: TemplateV2): Field[] {
 	]
 }
 
-// El valor que tiene ahora: el guardado en el servidor o el inicial de la escena
+// El valor que tiene ahora: el guardado en el servidor o el inicial de la plantilla
 export function currentValue(t: TemplateV2, vars: Record<string, VarsValue>, name: string): VarsValue {
 	if (Object.hasOwn(vars, name)) return vars[name]!
 	const list = t.lists?.[name]
@@ -101,7 +101,7 @@ export function capabilities(t: TemplateV2) {
 	}
 }
 
-// La escena para dibujar el estado que informa la placa: sin lógica propia (las variables ya vienen hechas) y con
+// La plantilla para dibujar el estado que informa la placa: sin lógica propia (las variables ya vienen hechas) y con
 // el orden de capas que fijaron sus acciones
 export function mirrorTemplate(t: TemplateV2, z: Record<string, number>): TemplateV2 {
 	return {

@@ -35,7 +35,7 @@ export function DisplayTemplates() {
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0 flex-1 basis-64">
 					<h2 ref={title} tabIndex={-1}>
-						Escenas
+						Plantillas
 					</h2>
 					<p className="mt-1 text-sm text-fg-muted">
 						La pantalla muestra la activa. Las demás sirven para cambiar con un toque (evento {'«screen.<id>»'}).
@@ -43,16 +43,16 @@ export function DisplayTemplates() {
 				</div>
 				<Link to={`/displays/${id}/plantillas/nueva`} className="btn btn-primary">
 					<Icon name="plus" size={16} />
-					Nueva escena
+					Nueva plantilla
 				</Link>
 			</div>
 			<div className="flex flex-col items-start gap-2">
-				<Status m={activate} text="Escena activada." />
+				<Status m={activate} text="Plantilla activada." />
 				<Problems lines={api.errorLines(activate.error, EXPLAIN)} />
 			</div>
 			{templates.isPending && <Loading />}
 			{templates.error && (
-				<Problems lines={['No se pudieron cargar las escenas.', ...api.errorLines(templates.error)]} />
+				<Problems lines={['No se pudieron cargar las plantillas.', ...api.errorLines(templates.error)]} />
 			)}
 			{templates.data && (
 				// Móvil: filas en una tarjeta; desde sm, rejilla de tarjetas con la miniatura grande
@@ -94,7 +94,7 @@ function TemplateItem({
 
 	return (
 		<li className="flex gap-3 p-3 sm:flex-col sm:rounded-lg sm:border sm:border-line sm:bg-surface">
-			{/* content-visibility: las miniaturas fuera de la vista no se pintan (una escena puede pesar 1 MB) */}
+			{/* content-visibility: las miniaturas fuera de la vista no se pintan (una plantilla puede pesar 1 MB) */}
 			<div className="grid h-20 w-12 shrink-0 place-items-center overflow-hidden rounded-md bg-zinc-900 p-0.5 [content-visibility:auto] sm:h-44 sm:w-full sm:p-1.5 [&_svg]:h-auto [&_svg]:max-h-full [&_svg]:w-auto [&_svg]:max-w-full">
 				<DisplayPreview template={t} values={d.values} mini />
 			</div>
@@ -111,7 +111,7 @@ function TemplateItem({
 				</p>
 				{confirming ? (
 					<div className="space-y-2">
-						<p className="text-sm text-fg">¿Borrar la escena «{t.id}»? No se puede deshacer.</p>
+						<p className="text-sm text-fg">¿Borrar la plantilla «{t.id}»? No se puede deshacer.</p>
 						<div className="flex flex-wrap gap-2">
 							<button
 								type="button"

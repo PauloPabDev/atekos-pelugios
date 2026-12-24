@@ -145,8 +145,8 @@ export function ScreenTab({ d }: { d: D }) {
 					</div>
 
 					{out.length > 0 && (
-						<div className="card p-4" aria-label="Lo que mandó la escena en la vista previa">
-							<h3 className="text-sm font-medium text-fg">En la vista previa, la escena…</h3>
+						<div className="card p-4" aria-label="Lo que mandó la plantilla en la vista previa">
+							<h3 className="text-sm font-medium text-fg">En la vista previa, la plantilla…</h3>
 							<ul className="mt-2 space-y-1 text-sm">
 								{out.map((o) => (
 									<li key={o.id} className="flex items-center gap-2 break-words">

@@ -65,7 +65,7 @@ describe('pantallas compartidas', () => {
 })
 
 describe('enlaces', () => {
-	it('crea un enlace entre una pantalla tuya y una compartida, y pone la escena solo en la tuya', async () => {
+	it('crea un enlace entre una pantalla tuya y una compartida, y pone la plantilla solo en la tuya', async () => {
 		const calls: string[] = []
 		let created: unknown
 		const mine = { id: 'a1', deviceId: 'md-000000000001', name: 'Sala', protocol: 2 }

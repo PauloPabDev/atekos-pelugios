@@ -42,7 +42,7 @@ const ARROWS: Record<string, [number, number]> = {
 
 let drags = 0
 
-// El lienzo quieto (t = 0) donde se dibuja y se mueve con el ratón. `doc` es una escena válida.
+// El lienzo quieto (t = 0) donde se dibuja y se mueve con el ratón. `doc` es una plantilla válida.
 export function Canvas({
 	doc,
 	assets,
@@ -187,7 +187,7 @@ export function Canvas({
 					<canvas
 						ref={canvas}
 						role="img"
-						aria-label="Lienzo de la escena"
+						aria-label="Lienzo de la plantilla"
 						className={`block w-full touch-none [image-rendering:pixelated] ${tool === 'select' ? '' : 'cursor-crosshair'}`}
 						onPointerDown={down}
 						onPointerMove={move}

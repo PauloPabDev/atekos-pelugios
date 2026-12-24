@@ -38,7 +38,7 @@ test('dibujar, mover con el teclado, deshacer, y guardar lo que se ve', async ()
 	const fetch = mock({ [`PUT ${base}/template`]: () => ({ body: v2 }) })
 	renderApp(`${page}/plantillas`)
 
-	const canvas = await screen.findByRole('img', { name: 'Lienzo de la escena' })
+	const canvas = await screen.findByRole('img', { name: 'Lienzo de la plantilla' })
 	const at = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number, y: number) =>
 		fireEvent[type](canvas, { clientX: x, clientY: y, pointerId: 1, button: 0 })
 	// jsdom no mide ni manda coordenadas en PointerEvent
@@ -85,20 +85,20 @@ test('las capas y las propiedades se editan y llegan al código; lo que no vale 
 	expect(screen.getByRole('alert')).toHaveTextContent('/layers/0/items/0/size')
 
 	await userEvent.click(screen.getByRole('button', { name: 'Código' }))
-	const code = JSON.parse((screen.getByLabelText('Escena (JSON)') as HTMLTextAreaElement).value)
+	const code = JSON.parse((screen.getByLabelText('Plantilla (JSON)') as HTMLTextAreaElement).value)
 	expect(code.layers.map((l: { id: string }) => l.id)).toEqual(['cielo', 'fondo'])
 	expect(code.layers[0]).toMatchObject({ show: false, items: [{ type: 'text', size: 999 }] })
 })
 
-test('un ejemplo no pisa una escena guardada con el mismo id', async () => {
+test('un ejemplo no pisa una plantilla guardada con el mismo id', async () => {
 	mock()
 	renderApp(`${page}/plantillas`)
 
 	await userEvent.selectOptions(await screen.findByLabelText('Partir de un ejemplo'), 'flappy')
-	expect(screen.getByLabelText('Id de la escena')).toHaveValue('flappy-2')
+	expect(screen.getByLabelText('Id de la plantilla')).toHaveValue('flappy-2')
 })
 
-test('el modo avanzado desactiva una escena y sube varios archivos sin activarlos ni pisar ids', async () => {
+test('el modo avanzado desactiva una plantilla y sube varios archivos sin activarlos ni pisar ids', async () => {
 	const fetch = mock({
 		[`PATCH ${base}/templates/flappy`]: () => ({ body: {} }),
 		[`PUT ${base}/template?activate=false`]: () => ({ body: v2 }),
@@ -110,7 +110,7 @@ test('el modo avanzado desactiva una escena y sube varios archivos sin activarlo
 
 	const file = (name: string, id: string) =>
 		new File([JSON.stringify({ id, layers: [] })], name, { type: 'application/json' })
-	await userEvent.upload(screen.getByLabelText('Subir escenas (.json)'), [
+	await userEvent.upload(screen.getByLabelText('Subir plantillas (.json)'), [
 		file('a.json', 'flappy'),
 		file('b.json', 'nueva'),
 		new File(['{'], 'rota.json', { type: 'application/json' }),
@@ -119,7 +119,7 @@ test('el modo avanzado desactiva una escena y sube varios archivos sin activarlo
 	expect(screen.getByText(/rota\.json/)).toBeInTheDocument()
 })
 
-test('la memoria de la placa sale en Ajustes y el tamaño de la escena en el editor', async () => {
+test('la memoria de la placa sale en Ajustes y el tamaño de la plantilla en el editor', async () => {
 	const info = {
 		limits: { tpl: 40, msg: 1000, assets: 1_048_576, vars: 128, nodes: 4096, keys: 512 },
 		mem: { heap: 102_400, block: 65_536, fs: 1_536_000, arena: 40_960, state: 8192 },
@@ -132,7 +132,7 @@ test('la memoria de la placa sale en Ajustes y el tamaño de la escena en el edi
 	expect(within(card).getByText('1500 KB')).toBeInTheDocument()
 })
 
-test('el editor avanzado enseña el tope de la escena que admite la placa', async () => {
+test('el editor avanzado enseña el tope de la plantilla que admite la placa', async () => {
 	const info = { limits: { tpl: 40, msg: 1000, assets: 1_048_576, vars: 128, nodes: 4096, keys: 512 } }
 	mock({ [`GET ${base}`]: () => ({ body: { ...v2, info } }) })
 	renderApp(`${page}/plantillas`)
