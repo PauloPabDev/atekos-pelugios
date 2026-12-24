@@ -233,7 +233,7 @@ export function DisplayLayout() {
 					/>
 				</EntityHeader>
 			)}
-			{v2 && tab !== 'plantillas' && <Summary d={d2} />}
+			{v2 && tab === 'ajustes' && <Summary d={d2} />}
 			<div className="mt-4 space-y-6">
 				{/* key: al pasar a otra pantalla, las pestañas se montan de cero (sin borradores de la anterior) */}
 				<div key={deviceId}>

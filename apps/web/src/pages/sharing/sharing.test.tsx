@@ -32,7 +32,8 @@ describe('pantallas compartidas', () => {
 			},
 		})
 		renderApp('/compartidas/p1')
-		const input = await screen.findByRole('textbox', { name: 'msg' })
+		await userEvent.click(await screen.findByRole('button', { name: /^Msg:/ }))
+		const input = screen.getByRole('textbox', { name: 'Msg' })
 		expect(screen.queryByText('Atajos')).not.toBeInTheDocument()
 		expect(screen.queryByText('Plantilla de esta pantalla')).not.toBeInTheDocument()
 		await userEvent.clear(input)

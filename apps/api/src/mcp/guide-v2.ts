@@ -222,6 +222,7 @@ Texto: caja superior en y. Fuentes y tamaños (px): ${FONTS.map((f) => `${f} ${s
 - Las constantes de cada pantalla (set_display_constants) llegan como variables.
 
 ## Novedades 2.4 (piden firmware 2.4: info.caps.ext ≥ 2; si no, unsupported_by_device)
+- Escribe siempre ui.frase (≤ ${LIMITS.uiFrase} caracteres): la plantilla dicha en una frase natural, con cada dato entre llaves con el nombre de su variable, p. ej. «Hoy van {total} en {pedidos} pedidos.». La web muestra esa frase y la persona toca cada dato para cambiarlo. Un sí/no se ve como «sí», tachado cuando está apagado: escribe «Luz encendida: {luz}.».
 - Documenta cada plantilla que hagas: ui.desc (≤ 160 caracteres, qué hace) y ui.inputs por variable (label, desc, tipo), y guarda las instrucciones largas con set_template_docs (Markdown ≤ 16 KB: variables y valores, eventos que acepta, botones, ejemplos). get_template_docs las lee junto con el resumen derivado de la plantilla: léelo antes de tocar una plantilla ajena. Las instrucciones nunca llegan a la placa.
 - Alertas: {"alert":"low_signal","level":"warn","msg":"WiFi {rssi} dBm"} (code [a-z0-9_]{1,24}, level info|warn|error, msg ≤ ${LIMITS.alertMsgBytes} B, ≤ ${LIMITS.alerts} por plantilla). Llegan al servidor y al historial (list_display_events con kind "alert"); como mucho una por code cada 60 s. La placa también avisa sola (WiFi débil, poca memoria…).
 - Brillo: screen.brightness (1–100, tope ${LIMITS.brightness} % por defecto) y la variable $brightness (lectura) además de {"brightness":40}.

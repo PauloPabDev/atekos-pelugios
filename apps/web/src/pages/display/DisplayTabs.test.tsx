@@ -99,8 +99,7 @@ test('la cabecera dice si está en línea, qué escena usa y la señal que infor
 	mock()
 	renderApp(page)
 
-	expect(await screen.findByText('Un mensaje y una luz', { exact: false })).toBeInTheDocument()
-	expect(screen.getByText('En línea')).toBeInTheDocument()
+	expect(await screen.findByText('En línea')).toBeInTheDocument()
 	const bar = screen.getByRole('navigation', { name: 'Esta pantalla' })
 	expect(
 		within(bar)
@@ -108,16 +107,20 @@ test('la cabecera dice si está en línea, qué escena usa y la señal que infor
 			.map((a) => a.textContent),
 	).toEqual(['Ahora', 'Plantillas', 'Compartir', 'Conectar', 'Ajustes'])
 	expect(within(bar).getByRole('link', { name: 'Ahora' })).toHaveAttribute('aria-current', 'page')
+	await userEvent.click(within(bar).getByRole('link', { name: 'Ajustes' }))
+	expect(await screen.findByText('Un mensaje y una luz', { exact: false })).toBeInTheDocument()
 
 	// sin sondeo: el flujo en vivo trae la señal
-	await screen.findByRole('heading', { name: 'Datos en vivo' })
 	FakeSource.last.emit('snapshot', { displays: [live({ id: 'd1', fw: '2.4.0' })] })
 	FakeSource.last.emit('info', { displayId: 'd1', rssi: -84 })
 	expect(await screen.findByRole('img', { name: 'Señal WiFi débil' })).toBeInTheDocument()
 	expect(screen.getByText('Firmware 2.4.0')).toBeInTheDocument()
 })
 
-test('Datos en vivo: un control por tipo, con rango; cada cambio sale solo y avisa que llegó', async () => {
+// Una palabra de la frase, por el nombre de su dato
+const word = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}:`) })
+
+test('Datos en vivo: la frase dice cada dato; la palabra lo cambia, sale solo y avisa que llegó', async () => {
 	const patched: Record<string, unknown>[] = []
 	const fetch = mock({
 		// lo guardado sigue a lo que se manda, como en la API
@@ -133,15 +136,17 @@ test('Datos en vivo: un control por tipo, con rango; cada cambio sale solo y avi
 	})
 	renderApp(page)
 
-	// número con rango
-	const nivel = await screen.findByLabelText('Nivel')
-	expect(nivel).toHaveAttribute('type', 'number')
-	expect(nivel).toHaveAttribute('max', '10')
-	expect(screen.getByRole('switch', { name: 'Luz' })).toHaveAttribute('aria-checked', 'false')
-	expect(screen.getByLabelText('Color')).toHaveAttribute('type', 'color')
-	expect(screen.getByLabelText('Modo').tagName).toBe('SELECT')
-	expect(screen.getByLabelText('Mensaje')).toHaveValue('HOLA')
+	// sin frase propia, se arma con las etiquetas
+	await screen.findByRole('button', { name: 'Nivel: 5. Toca para cambiar' })
+	expect(word('Mensaje')).toHaveTextContent('HOLA')
+	expect(word('Luz')).toHaveAttribute('aria-pressed', 'false')
+	expect(word('Color')).toHaveTextContent('#FF0000')
 	expect(screen.queryByRole('button', { name: /Enviar (Nivel|todo)/ })).not.toBeInTheDocument()
+
+	// número con rango, en la bandeja
+	await userEvent.click(word('Nivel'))
+	const nivel = screen.getByRole('spinbutton', { name: 'Nivel' })
+	expect(nivel).toHaveAttribute('max', '10')
 
 	// fuera de rango: no se envía y se explica
 	await userEvent.clear(nivel)
@@ -153,24 +158,37 @@ test('Datos en vivo: un control por tipo, con rango; cada cambio sale solo y avi
 	await userEvent.type(nivel, '7')
 	expect(await screen.findByText('✓ Llegó a la pantalla', {}, { timeout: 3000 })).toBeInTheDocument()
 	expect(patched).toEqual([{ nivel: 7 }])
+	// el ejemplo listo para copiar sigue ahí
+	expect(screen.getByText(/curl -X PATCH/)).toHaveTextContent('"nivel":6')
+	await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
+	expect(word('Nivel')).toHaveFocus()
 
-	// varios seguidos salen juntos, sin pasar de un envío por segundo
-	await userEvent.click(screen.getByRole('switch', { name: 'Luz' }))
-	await userEvent.selectOptions(screen.getByLabelText('Modo'), 'b')
-	await userEvent.clear(screen.getByLabelText('Mensaje'))
-	await userEvent.type(screen.getByLabelText('Mensaje'), 'Adiós')
+	// varios seguidos: la palabra sí/no, las opciones y el texto, sin pasar de un envío por segundo
+	await userEvent.click(word('Luz'))
+	await userEvent.click(word('Modo'))
+	await userEvent.click(within(screen.getByRole('group', { name: 'Modo' })).getByRole('button', { name: 'b' }))
+	await userEvent.click(word('Mensaje'))
+	const mensaje = screen.getByRole('textbox', { name: 'Mensaje' })
+	await userEvent.clear(mensaje)
+	await userEvent.type(mensaje, 'Adiós{Enter}')
 	await waitFor(
 		() => expect(Object.assign({}, ...patched)).toEqual({ nivel: 7, luz: true, modo: 'b', mensaje: 'Adiós' }),
-		{
-			timeout: 4000,
-		},
+		{ timeout: 4000 },
 	)
 	expect(patched.length).toBeLessThanOrEqual(3)
-
-	// el ejemplo listo para copiar sigue ahí
-	expect(screen.getAllByText(/curl -X PATCH/)[0]).toHaveTextContent('"mensaje":"Hola"')
 	expect(fetch).toHaveBeenCalled()
 }, 15_000)
+
+test('con frase propia la pantalla se dice así, y lo que no nombra va debajo', async () => {
+	const t = { ...template, ui: { ...template.ui, frase: 'Dice {mensaje} con {nivel}.' } }
+	mock({ [`GET ${base}`]: () => ({ body: { ...v2, template: t } }) })
+	renderApp(page)
+
+	await screen.findByRole('button', { name: 'Mensaje: HOLA. Toca para cambiar' })
+	expect(screen.getByText(/Dice/).textContent).toBe('Dice HOLA con 5.')
+	const rest = screen.getByRole('list', { name: 'Más datos' })
+	expect(within(rest).getAllByRole('listitem')).toHaveLength(3)
+})
 
 test('si el envío falla lo dice y «Reintentar» lo manda', async () => {
 	let fail = true
@@ -180,9 +198,9 @@ test('si el envío falla lo dice y «Reintentar» lo manda', async () => {
 	})
 	renderApp(page)
 
-	await userEvent.click(await screen.findByRole('switch', { name: 'Luz' }))
+	await userEvent.click(await screen.findByRole('button', { name: /^Luz:/ }))
 	expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo enviar el cambio.')
-	expect(screen.getByRole('switch', { name: 'Luz' })).toHaveAttribute('aria-checked', 'true')
+	expect(word('Luz')).toHaveAttribute('aria-pressed', 'true')
 	fail = false
 	await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
 	expect(
@@ -209,7 +227,8 @@ test('lo que llega en vivo actualiza los campos sin pisar lo que estás escribie
 	mock({ [`GET ${base}`]: () => ({ body: { ...v2, vars } }) })
 	renderApp(page)
 
-	const mensaje = await screen.findByLabelText('Mensaje')
+	await userEvent.click(await screen.findByRole('button', { name: /^Mensaje:/ }))
+	const mensaje = screen.getByRole('textbox', { name: 'Mensaje' })
 	await userEvent.clear(mensaje)
 	await userEvent.type(mensaje, 'a medias')
 	vars = { mensaje: 'OTRO', nivel: 9 }
@@ -217,8 +236,8 @@ test('lo que llega en vivo actualiza los campos sin pisar lo que estás escribie
 	FakeSource.last.emit('vars', { displayId: 'd1', keys: ['mensaje', 'nivel'] })
 
 	// el que no tocaste sigue al valor nuevo; el que escribes, no
-	await waitFor(() => expect(screen.getByLabelText('Nivel')).toHaveValue(9))
-	expect(screen.getByLabelText('Mensaje')).toHaveValue('a medias')
+	await waitFor(() => expect(word('Nivel')).toHaveTextContent('9'))
+	expect(mensaje).toHaveValue('a medias')
 })
 
 test('pulsación simulada: llega a la pantalla conectada y a la vista previa', async () => {

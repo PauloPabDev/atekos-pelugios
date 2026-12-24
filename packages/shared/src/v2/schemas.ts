@@ -63,6 +63,7 @@ export const LIMITS = {
 	uiPresets: 16,
 	uiDesc: 160, // 2.4 (§9): ui.desc, en caracteres
 	uiInputDesc: 80,
+	uiFrase: 240, // la plantilla dicha en una frase (solo panel)
 	brightness: 50, // 2.4 (§6.3): tope de brillo (= hello.limits.brightness)
 	alerts: 8, // 2.4 (§5.2): acciones `alert` escritas por plantilla
 	alertMsgBytes: 80,
@@ -630,6 +631,8 @@ export const initialList = (def: number[] | { size: number; fill?: number | unde
 export const Ui = z.strictObject({
 	title: str.optional(),
 	desc: strMax(LIMITS.uiDesc).optional(), // 2.4 (§9)
+	/** La plantilla dicha en una frase con sus datos entre llaves: «Hoy van {total} en {pedidos} pedidos.» */
+	frase: strMax(LIMITS.uiFrase).optional(),
 	inputs: z
 		.record(
 			z.string(),

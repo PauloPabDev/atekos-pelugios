@@ -37,13 +37,16 @@ export function useAutoSend(target: Target) {
 		batch: 0,
 	}).current
 
-	const schedule = (delay: number) => {
+	// `keep`: mientras se arrastra no se vuelve a empezar la espera; si no, no saldría nada hasta soltar
+	const schedule = (delay: number, keep = false) => {
+		if (keep && c.timer !== undefined) return
 		clearTimeout(c.timer)
 		c.timer = setTimeout(() => void flush(), Math.max(delay, c.sentAt + MIN_GAP_MS - Date.now()))
 	}
 
 	async function flush() {
 		clearTimeout(c.timer)
+		c.timer = undefined
 		if (c.busy || !Object.keys(c.queue).length) return
 		const batch = c.queue
 		c.queue = {}
@@ -95,12 +98,12 @@ export function useAutoSend(target: Target) {
 		drafts,
 		status,
 		/** `value` ausente: lo escrito todavía no vale y no se envía */
-		edit(name: string, draft: Draft, value: Value | undefined, delay: number) {
+		edit(name: string, draft: Draft, value: Value | undefined, delay: number, live = false) {
 			setDrafts((old) => ({ ...old, [name]: draft }))
 			if (value === undefined) delete c.queue[name]
 			else {
 				c.queue[name] = { value, draft }
-				schedule(delay)
+				schedule(delay, live)
 			}
 		},
 		/** Sin borrador: un atajo o «Volver al valor inicial» */

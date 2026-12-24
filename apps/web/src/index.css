@@ -484,6 +484,8 @@
 	.bandeja {
 		@apply fixed inset-x-0 z-20 max-h-[60dvh] animate-sube overflow-y-auto rounded-t-[1.375rem] px-4 pt-3 pb-5 lg:static lg:mt-6 lg:max-h-none lg:rounded-[1.375rem] lg:px-6 lg:pt-4;
 		bottom: var(--barra, 0px);
+		/* fija en el móvil: el espaciado entre hermanos no la puede levantar */
+		margin-bottom: 0 !important;
 		background: var(--ink);
 		color: var(--g);
 	}
@@ -493,6 +495,14 @@
 		--ink: var(--bandeja-tinta);
 		--g: var(--bandeja-papel);
 		color: var(--ink);
+	}
+
+	/* El número se sube y se baja con − y +: sin las flechitas del navegador */
+	.bandeja input[type='number'] {
+		appearance: textfield;
+	}
+	.bandeja input[type='number']::-webkit-inner-spin-button {
+		display: none;
 	}
 
 	/* La placa: la vista en vivo */

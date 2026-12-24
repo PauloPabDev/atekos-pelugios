@@ -34,7 +34,7 @@ La acción `{ "send": "nombre", "data": { "k": "=a" } }` crea un evento (≤16 c
     { "on": "event", "name": "aviso", "do": [ { "set": { "ver": true } }, { "after": 8000, "id": "fin", "do": [ { "set": { "ver": false } } ] } ] },
     { "on": "btn0.short", "do": [ { "inc": "turno" }, { "send": "pedido", "data": { "turno": "=turno", "placa": "=$id" } } ] }
   ],
-  "ui": { "title": "Turnos",
+  "ui": { "title": "Turnos", "frase": "Vamos en el turno {turno}. Dice {msg} en {color}.",
     "inputs": {
       "turno": { "label": "Turno", "type": "number", "min": 0, "max": 999, "step": 1 },
       "msg": { "label": "Mensaje", "type": "text" },
@@ -54,4 +54,4 @@ La acción `{ "send": "nombre", "data": { "k": "=a" } }` crea un evento (≤16 c
 
 ## ui: los controles del panel
 
-`ui` no llega a la placa; solo pone etiquetas y atajos en la web. `inputs` (≤32): `type` `number|text|bool|color|list`, con `min`, `max`, `step` u `options`. `presets` (≤16): `name` y `event` y/o `vars`. `buttons`: etiqueta por `btnN.short|long|down|up`. Lo que la pantalla recibe y manda se deduce de la plantilla.
+`ui` no llega a la placa; solo pone la frase, las etiquetas y los atajos en la web. Escribe siempre `frase`: la plantilla dicha en una frase con sus datos entre llaves (el nombre de la variable o lista), p. ej. «Vamos en el turno {turno}.» `inputs` (≤32): `type` `number|text|bool|color|list`, con `min`, `max`, `step` u `options`. `presets` (≤16): `name` y `event` y/o `vars`. `buttons`: etiqueta por `btnN.short|long|down|up`. Lo que la pantalla recibe y manda se deduce de la plantilla.

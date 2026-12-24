@@ -25,12 +25,23 @@ export function Bandeja({
 		const typing = field instanceof HTMLInputElement && field.type === 'text' && field.inputMode !== 'numeric'
 		if (field && (typing || window.matchMedia?.('(hover: hover)').matches)) field.focus({ preventScroll: true })
 		else node.focus({ preventScroll: true })
-		return () => opener?.focus?.({ preventScroll: true })
+		return () => {
+			// si ya se tocó otra cosa, el foco se queda donde está
+			if (document.activeElement === document.body) opener?.focus?.({ preventScroll: true })
+		}
+	}, [])
+
+	// Escape la cierra esté donde esté el foco
+	const latest = useRef(onClose)
+	latest.current = onClose
+	useEffect(() => {
+		const onEscape = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && latest.current()
+		window.addEventListener('keydown', onEscape)
+		return () => window.removeEventListener('keydown', onEscape)
 	}, [])
 
 	const onKeyDown = (e: KeyboardEvent) => {
-		const enter = e.key === 'Enter' && e.target instanceof HTMLInputElement
-		if (e.key !== 'Escape' && !enter) return
+		if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return
 		e.preventDefault()
 		onClose()
 	}

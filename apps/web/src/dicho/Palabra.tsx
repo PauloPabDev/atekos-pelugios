@@ -70,7 +70,9 @@ export function Palabra({
 			onPointerMove={onPointerMove}
 			onPointerCancel={() => (drag.current = null)}
 			onKeyDown={onKeyDown}
-			onClick={() => {
+			onClick={(e) => {
+				// Safari no enfoca un botón al tocarlo y la bandeja debe saber adónde volver
+				e.currentTarget.focus({ preventScroll: true })
 				// soltar tras arrastrar no abre la bandeja
 				const moved = drag.current?.moved
 				drag.current = null

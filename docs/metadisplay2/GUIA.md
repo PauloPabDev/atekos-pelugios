@@ -60,6 +60,8 @@ Son guías por tema que la IA lee para hacerlo bien. Están en la carpeta [`skil
 
 Se declaran en `vars` con su valor inicial y se cambian sin reenviar la plantilla (panel, `set_vars` o `PATCH /api/v1/displays/:deviceId/vars`). Mandar `null` devuelve el valor inicial. Las listas reciben un arreglo de números. Con `ui.inputs` la plantilla pone etiqueta y tipo de control a cada una.
 
+Con `ui.frase` (≤ 240 caracteres) la plantilla se dice en una frase con sus datos entre llaves: «Hoy van {total} en {pedidos} pedidos.» La web la muestra así y cada dato se toca y se cambia; lo que la frase no nombra sale debajo. Sin frase, la web la arma con las etiquetas. Quien crea una plantilla (persona o IA) debe escribirla.
+
 ## Botones
 
 La plantilla decide qué hace cada uno con reglas `btn0.short`, `btn0.long`, `btn0.down`… El caso típico, «la capa de arriba baja y aparece la anterior», es la acción `cycle`. Con `send` el botón avisa al servidor y, con un webhook, a tu sistema.

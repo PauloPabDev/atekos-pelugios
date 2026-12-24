@@ -563,7 +563,15 @@ class Walker {
 	}
 
 	private ui() {
-		const { inputs = {}, presets = [], buttons = {} } = this.t.ui ?? {}
+		const { inputs = {}, presets = [], buttons = {}, frase = '' } = this.t.ui ?? {}
+		for (const [, name = ''] of frase.matchAll(/\{([^{}]*)\}/g))
+			if (!Object.hasOwn(this.t.vars ?? {}, name) && !Object.hasOwn(this.t.lists ?? {}, name))
+				this.issues.add(
+					['ui', 'frase'],
+					'bad_value',
+					`La frase nombra «${name}», que no es un dato de la plantilla`,
+					'Entre llaves va el nombre de una variable o de una lista',
+				)
 		if (Object.keys(inputs).length > LIMITS.uiInputs)
 			this.issues.add(['ui', 'inputs'], 'limit', `Máximo ${LIMITS.uiInputs} inputs`, 'Quita alguno')
 		for (const name of Object.keys(inputs))

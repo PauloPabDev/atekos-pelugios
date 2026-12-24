@@ -402,3 +402,18 @@ it('un texto que pasa del tope se rechaza sin evaluarlo (no bloquea el event loo
 	expect(first(tpl([{ type: 'text', text, repeat: 64 }]))).toBe('limit /layers/0/items/0/text')
 	expect(performance.now() - started).toBeLessThan(500)
 })
+
+describe('ui.frase', () => {
+	const con = (frase: string) =>
+		validateTemplate(tpl([], { vars: { total: 1 }, lists: { horas: [1, 2] }, ui: { frase } }))
+
+	it('nombra variables y listas de la plantilla', () => {
+		expect(con('Hoy van {total} a las {horas}.').ok).toBe(true)
+	})
+
+	it('nombrar otra cosa es un error que dice cuál', () => {
+		const r = con('Hoy van {ventas}.')
+		expect(r.ok).toBe(false)
+		expect(JSON.stringify(r)).toContain('ventas')
+	})
+})

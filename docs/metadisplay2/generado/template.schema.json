@@ -891,6 +891,9 @@
 				"desc": {
 					"description": "Debe ser un texto. Usa comillas"
 				},
+				"frase": {
+					"description": "Debe ser un texto. Usa comillas"
+				},
 				"inputs": {
 					"type": "object",
 					"propertyNames": {

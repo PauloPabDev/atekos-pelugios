@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { Permission, SharedList, SharedView } from '@atekos/shared'
 import type { ServerVars } from '@atekos/shared/v2'
 import * as api from '../../api'
+import { Antes, lastSender } from '../../dicho/Antes'
 import { Placa } from '../../dicho/Placa'
 import { Problems } from '../../components/Problems'
 import { EmptyState, Loading, PageHeader } from '../../components/ui'
@@ -11,11 +12,11 @@ import { useTitle } from '../../hooks/useTitle'
 import { NO_DEVICE } from '../community/common'
 import { EXPLAIN } from '../display/common'
 import { EnginePreview } from '../display/EnginePreview'
-import { colorOf, LiveData, preview, templateDocs } from '../screen/LiveData'
+import { colorOf, LiveData, preview, sendNote, templateDocs } from '../screen/LiveData'
 import { ScreenPage } from '../screen/ScreenPage'
 import { useAutoSend } from '../screen/useAutoSend'
 import { Online } from '../Displays'
-import { ActivityList, canDo, PermissionChecks, ScreenTabs } from './common'
+import { canDo, PermissionChecks, ScreenTabs } from './common'
 
 export function SharedWithMe() {
 	useTitle('Compartidas conmigo')
@@ -135,7 +136,7 @@ const useShared = (id: string) =>
 	useQuery({ queryKey: ['shared-view', id], queryFn: () => api.getShared(id), refetchInterval: 5000, retry: false })
 
 // La pantalla tal como se ve: simulada con su plantilla y sus datos
-function Screen({ view, vars }: { view: SharedView; vars?: ServerVars }) {
+function Screen({ view, vars, note }: { view: SharedView; vars?: ServerVars; note?: string | undefined }) {
 	const assets = useQuery({
 		queryKey: ['shared-assets', view.id, view.rev],
 		queryFn: () => api.getSharedAssets(view.id),
@@ -146,7 +147,7 @@ function Screen({ view, vars }: { view: SharedView; vars?: ServerVars }) {
 			<figcaption className="flex flex-wrap items-center justify-center gap-2 text-sm">
 				<strong>{view.name}</strong> de {view.owner} <Online online={view.online} />
 			</figcaption>
-			<Placa online={view.online}>
+			<Placa online={view.online} note={note} last={lastSender(view.activity)}>
 				<EnginePreview
 					deviceId={NO_DEVICE}
 					template={view.template}
@@ -247,11 +248,12 @@ function Home({ view, run }: Actions) {
 	return (
 		<ScreenPage
 			color={colorOf(docs, vars)}
-			screen={<Screen view={view} vars={vars} />}
+			screen={<Screen view={view} vars={vars} note={sendNote(auto.status)} />}
 			data={
 				<>
 					<LiveData
 						docs={docs}
+						frase={view.template.ui?.frase}
 						vars={view.vars}
 						online={view.online}
 						auto={auto}
@@ -260,7 +262,7 @@ function Home({ view, run }: Actions) {
 							onEvent: (e: { name: string; v?: Record<string, unknown> }) => event.mutate(e),
 						})}
 					/>
-					<div className="px-4 pb-4 empty:hidden sm:px-5">
+					<div className="mt-3 empty:hidden">
 						<p role="status" className="text-sm font-medium text-success-fg empty:hidden">
 							{event.isSuccess && '✓ Evento enviado'}
 						</p>
@@ -274,7 +276,7 @@ function Home({ view, run }: Actions) {
 			extra={
 				<>
 					{view.permissions.includes('plantillas') && <Templates view={view} run={run} />}
-					<ActivityList items={view.activity} />
+					<Antes items={view.activity} />
 				</>
 			}
 		/>

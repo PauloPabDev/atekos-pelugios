@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Send, ServerVars, TemplateAlert } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
+import { Antes, lastSender } from '../../dicho/Antes'
 import { Placa } from '../../dicho/Placa'
 import { useLiveDisplay } from '../../hooks/useLive'
-import { colorOf, LiveData, preview, templateDocs } from '../screen/LiveData'
+import { colorOf, LiveData, preview, sendNote, templateDocs } from '../screen/LiveData'
 import { ScreenPage } from '../screen/ScreenPage'
 import { useAutoSend } from '../screen/useAutoSend'
 import { LEVEL_BADGE, LEVEL_LABEL } from './alerts'
@@ -42,6 +43,8 @@ export function ScreenTab({ d }: { d: D }) {
 		mutationFn: (e: { name: string; v?: Record<string, unknown> }) => api.sendEvent(d.deviceId, e),
 		onSuccess: refresh,
 	})
+	const members = useQuery({ queryKey: ['members', d.deviceId], queryFn: () => api.getMembers(d.deviceId) })
+	const history = members.data?.activity ?? []
 	const [out, setOut] = useState<Out[]>([])
 	const next = useRef(0)
 	// La vista previa corre la plantilla con los datos de la pantalla y lo que se está escribiendo
@@ -76,7 +79,7 @@ export function ScreenTab({ d }: { d: D }) {
 		<ScreenPage
 			color={colorOf(docs, vars)}
 			screen={
-				<Placa online={online}>
+				<Placa online={online} note={sendNote(auto.status)} last={lastSender(history)}>
 					<EnginePreview
 						deviceId={d.deviceId}
 						template={d.template}
@@ -92,13 +95,14 @@ export function ScreenTab({ d }: { d: D }) {
 				<>
 					<LiveData
 						docs={docs}
+						frase={d.template.ui?.frase}
 						vars={d.vars}
 						online={online}
 						auto={auto}
 						onEvent={(e) => event.mutate(e)}
 						example={(v) => varsExample(d.deviceId, v)}
 					/>
-					<div className="px-4 pb-4 empty:hidden sm:px-5">
+					<div className="mt-3 empty:hidden">
 						<p role="status" className="text-sm font-medium text-success-fg empty:hidden">
 							{event.isSuccess && '✓ Evento enviado'}
 						</p>
@@ -108,8 +112,8 @@ export function ScreenTab({ d }: { d: D }) {
 			}
 			controls={
 				<>
-					<div className="card p-4">
-						<h3 className="text-sm font-medium text-fg">Botón de la pantalla</h3>
+					<div className="border-t-2 border-line pt-3">
+						<h3>Botón de la pantalla</h3>
 						<div className="mt-3 grid grid-cols-2 gap-2">
 							<button type="button" className="btn btn-secondary" onClick={() => onPress('short')}>
 								Pulsación corta
@@ -156,12 +160,15 @@ export function ScreenTab({ d }: { d: D }) {
 				</>
 			}
 			extra={
-				<details>
-					<summary className="cursor-pointer text-sm font-medium text-fg">Avanzado: mandar un mensaje a mano</summary>
-					<div className="mt-3">
-						<ManualEvent d={d} />
-					</div>
-				</details>
+				<>
+					<Antes items={history} />
+					<details>
+						<summary>Avanzado: mandar un mensaje a mano</summary>
+						<div className="mt-3">
+							<ManualEvent d={d} />
+						</div>
+					</details>
+				</>
 			}
 		/>
 	)
