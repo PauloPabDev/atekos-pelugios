@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { CreateTokenInput, SCOPES, isScreenScope, type ApiToken, type Scope } from '@atekos/shared'
 import * as api from '../api'
-import { AiTabs } from '../components/AiTabs'
 import { Icon } from '../components/Icon'
 import { Problems } from '../components/Problems'
 import { EmptyState, Loading, PageHeader } from '../components/ui'
@@ -263,13 +262,15 @@ export function Tokens() {
 
 	return (
 		<>
-			<AiTabs />
+			<Link className="btn btn-ghost -ml-3" to="/conectar">
+				← Conectar
+			</Link>
 			<PageHeader
 				title="Claves de acceso"
 				description={
 					<>
 						Una clave (token) deja que un programa, un dispositivo o una pantalla con servidor propio use tu cuenta, sin
-						tu contraseña. Casi nadie la necesita: para conectar una IA usa «Conectar una IA».
+						tu contraseña. Casi nadie la necesita: para conectar una IA usa «Conectar».
 					</>
 				}
 			/>
@@ -298,7 +299,7 @@ export function Tokens() {
 						<p className="text-sm text-fg-muted">
 							Para conectar ChatGPT, Claude u otra IA no hace falta una clave: ve a{' '}
 							<Link className="underline" to="/conectar">
-								Conectar IA
+								Conectar
 							</Link>
 							.
 						</p>

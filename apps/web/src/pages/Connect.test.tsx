@@ -10,6 +10,7 @@ test('enseña la dirección del MCP y los enlaces de instalación', async () => 
 		'GET /api/v1/oauth/grants': () => ({ body: [] }),
 	})
 	renderApp('/conectar')
+	await userEvent.click(await screen.findByRole('button', { name: /Otro agente/ }))
 	const url = `${location.origin}/api/v1/mcp`
 
 	expect(await screen.findByText(url)).toBeInTheDocument()

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import * as api from '../../api'
@@ -6,6 +6,9 @@ import { Icon } from '../../components/Icon'
 import { Problems } from '../../components/Problems'
 import { Status } from '../../components/Status'
 import { useLiveDisplay } from '../../hooks/useLive'
+import { Bandeja } from '../../dicho/Bandeja'
+import { Palabra } from '../../dicho/Palabra'
+import { useScreenColor } from '../../dicho/useScreenColor'
 import { resetDisplay } from './client'
 import { EXPLAIN } from './common'
 import { AdvancedTab } from './AdvancedTab'
@@ -13,40 +16,53 @@ import { Constants } from './Constants'
 import { useCopy } from './copy'
 import type { D } from './DisplayLayout'
 
-const CARD_FOOT = 'flex flex-wrap items-center justify-end gap-3 border-t border-line px-4 py-3 sm:px-5'
 const RESET_EXPLAIN: Record<string, string> = {
-	offline: 'La pantalla no está conectada: no se puede restablecer desde aquí. Mantén pulsado su botón BOOT 5 segundos.',
+	offline:
+		'La pantalla no está conectada: no se puede restablecer desde aquí. Mantén pulsado su botón BOOT 5 segundos.',
 	unsupported_by_device: 'Esta pantalla necesita el firmware 2.4 para restablecerse desde aquí.',
 	...EXPLAIN,
 }
 
 export function SettingsTab({ d }: { d: D }) {
 	return (
-		<div className="space-y-8">
+		<div className="mx-auto max-w-2xl space-y-8">
+			<Phrase d={d} />
 			<AdvancedTab d={d} />
-			<General d={d} />
-			<Screen d={d} />
 			<Constants d={d} />
-			<section className="card flex flex-wrap items-center gap-3 p-4 sm:p-5">
-				<div className="min-w-0 flex-1 basis-56">
-					<h2>Programas</h2>
-					<p className="mt-1 text-sm text-fg-muted">Cambia de escena o de datos a ciertas horas y días.</p>
-				</div>
-				<Link to={`/displays/${d.deviceId}/programas`} className="btn btn-secondary">
-					Ver programas
-					<Icon name="chevron" size={16} />
-				</Link>
-			</section>
-			<Restart d={d} />
 			<Memory d={d} />
 			<Advanced d={d} />
+			{/* lo delicado, al final y con palabras */}
+			<Restart d={d} />
 			<Danger d={d} />
 		</div>
 	)
 }
 
-function General({ d }: { d: D }) {
+const TURNS = ['derecha', 'de lado', 'al revés', 'de lado, al otro lado']
+
+// «Se llama X, brilla al N % y está derecha.» El nombre se escribe en la frase; brillo y giro se mandan a la pantalla
+// al momento, así que necesitan que esté conectada
+function Phrase({ d }: { d: D }) {
 	const qc = useQueryClient()
+	const live = useLiveDisplay(d.deviceId)
+	const online = live?.online ?? d.online
+	useScreenColor(undefined)
+	// Una sola lectura de lo que informa la pantalla (brillo y giro actuales); después manda el flujo en vivo
+	const state = useQuery({
+		queryKey: ['display', d.deviceId, 'state'],
+		queryFn: () => api.getDisplayState(d.deviceId),
+		staleTime: 60_000,
+	})
+	const reported = state.data?.state
+	const [tray, setTray] = useState<'brillo' | 'giro'>()
+	const [brightness, setBrightness] = useState<number>()
+	const [turned, setTurned] = useState<number>()
+	const percent = brightness ?? reported?.brightness ?? 25
+	const fixed = d.template.screen?.brightness
+	const base = Number(d.template.screen?.rot ?? 0) || 0
+	const rot = turned ?? reported?.rot
+	const turn = rot === undefined ? 'como la puso su plantilla' : TURNS[((rot - base + 360) % 360) / 90]!
+
 	const rename = useMutation({
 		mutationFn: (name: string) => api.patchDisplay(d.deviceId, { name }),
 		onSuccess: () =>
@@ -55,69 +71,69 @@ function General({ d }: { d: D }) {
 				qc.invalidateQueries({ queryKey: ['displays'] }),
 			]),
 	})
-	return (
-		<form
-			className="card"
-			aria-labelledby="general-title"
-			onSubmit={(e) => {
-				e.preventDefault()
-				rename.mutate(String(new FormData(e.currentTarget).get('name')).trim())
-			}}
-		>
-			<div className="space-y-4 p-4 sm:p-5">
-				<h2 id="general-title">General</h2>
-				<label className="field sm:max-w-sm">
-					Nombre
-					<input name="name" required maxLength={80} defaultValue={d.name} />
-				</label>
-				<Problems lines={api.errorLines(rename.error)} />
-			</div>
-			<div className={CARD_FOOT}>
-				<Status m={rename} text="Guardado." />
-				<button className="btn btn-primary" disabled={rename.isPending} aria-busy={rename.isPending}>
-					Guardar nombre
-				</button>
-			</div>
-		</form>
-	)
-}
-
-// Brillo, giro y hora: se mandan a la pantalla al momento, así que necesita estar conectada
-function Screen({ d }: { d: D }) {
-	const live = useLiveDisplay(d.deviceId)
-	const online = live?.online ?? d.online
-	// Una sola lectura de lo que informa la pantalla (brillo y giro actuales); después manda el flujo en vivo
-	const state = useQuery({
-		queryKey: ['display', d.deviceId, 'state'],
-		queryFn: () => api.getDisplayState(d.deviceId),
-		staleTime: 60_000,
+	const command = useMutation({
+		mutationFn: (c: Parameters<typeof api.sendDisplayCommand>[1]) => api.sendDisplayCommand(d.deviceId, c),
 	})
-	const reported = state.data?.state
-	const [brightness, setBrightness] = useState<number>()
-	const percent = brightness ?? reported?.brightness ?? 25
-	const fixed = d.template.screen?.brightness
-	const command = useMutation({ mutationFn: (c: Parameters<typeof api.sendDisplayCommand>[1]) => api.sendDisplayCommand(d.deviceId, c) })
 	const cmd = useMutation({ mutationFn: (c: api.CmdV2) => api.sendCmd(d.deviceId, c) })
 
+	// el brillo se manda al dejar de moverlo
+	const send = useRef(command.mutate)
+	send.current = command.mutate
+	useEffect(() => {
+		if (brightness === undefined || !online) return
+		const t = setTimeout(() => send.current({ type: 'display.brightness', percent: brightness }), 500)
+		return () => clearTimeout(t)
+	}, [brightness, online])
+
+	const save = (input: HTMLInputElement) => {
+		const name = input.value.trim()
+		if (!name) input.value = d.name
+		else if (name !== d.name) rename.mutate(name)
+	}
+
 	return (
-		<section className="card" aria-labelledby="pantalla-title">
-			<div className="space-y-5 p-4 sm:p-5">
-				<h2 id="pantalla-title">Pantalla</h2>
-				{!online && (
-					<p className="alert alert-info">
-						La pantalla no está conectada: el brillo, el giro y la hora se aplicarán cuando lo esté, pero hasta
-						entonces no se pueden enviar.
-					</p>
-				)}
-				<div>
-					<div className="flex items-baseline justify-between gap-3">
-						<label htmlFor="brillo-base" className="text-sm font-medium text-fg">
-							Brillo base
-						</label>
-						<output htmlFor="brillo-base" className="text-sm font-medium tabular-nums">
-							{percent} %
-						</output>
-					</div>
+		<section aria-label="Cómo está" className="space-y-4">
+			<form
+				onSubmit={(e) => {
+					e.preventDefault()
+					save(e.currentTarget.elements.namedItem('name') as HTMLInputElement)
+				}}
+			>
+				<p className="media leading-[1.9]!">
+					Se llama{' '}
+					<input
+						key={d.name}
+						name="name"
+						className="w-input"
+						aria-label="Nombre"
+						maxLength={80}
+						size={Math.max(6, d.name.length)}
+						defaultValue={d.name}
+						onBlur={(e) => save(e.currentTarget)}
+					/>
+					, brilla al{' '}
+					<Palabra
+						text={`${percent} %`}
+						label="Brillo"
+						open={tray === 'brillo'}
+						onClick={() => setTray('brillo')}
+						{...(online ? { number: { value: percent, min: 1, max: 50, onChange: setBrightness } } : {})}
+					/>{' '}
+					y está <Palabra text={turn} label="Giro" open={tray === 'giro'} onClick={() => setTray('giro')} />.
+				</p>
+			</form>
+
+			{!online && (
+				<p className="alert alert-info">
+					La pantalla no está conectada: el brillo, el giro y la hora no se pueden enviar hasta que lo esté.
+				</p>
+			)}
+
+			{tray === 'brillo' && (
+				<Bandeja title="Brillo" onClose={() => setTray(undefined)}>
+					<label htmlFor="brillo-base" className="sr-only">
+						Brillo base
+					</label>
 					<input
 						id="brillo-base"
 						type="range"
@@ -126,65 +142,64 @@ function Screen({ d }: { d: D }) {
 						value={percent}
 						disabled={!online}
 						aria-describedby="brillo-ayuda"
-						className="mt-1 w-full"
+						className="w-full"
 						onChange={(e) => setBrightness(Number(e.target.value))}
 					/>
-					<small id="brillo-ayuda" className="mt-1 block">
-						Como mucho 50 %, para no forzar la pantalla.
-						{fixed !== undefined &&
-							` La escena activa pide su propio brillo (${fixed} %) y lo mantiene mientras esté activa; al cambiar de escena vuelve a este.`}
-						{fixed === undefined && ' Una escena puede fijar el suyo mientras esté activa; al cambiar de escena vuelve a este.'}
-					</small>
-					<button
-						type="button"
-						className="btn btn-secondary mt-2"
-						disabled={!online || command.isPending}
-						onClick={() => command.mutate({ type: 'display.brightness', percent })}
-					>
-						Aplicar brillo
-					</button>
-				</div>
-				<label className="field sm:max-w-xs">
-					Giro
-					<select
-						value=""
-						disabled={!online || cmd.isPending}
-						onChange={(e) => cmd.mutate({ op: 'rotate', rot: Number(e.target.value) })}
-					>
-						<option value="" disabled>
-							{reported ? `Ahora a ${reported.rot}°: girar a…` : 'Girar a…'}
-						</option>
-						{[0, 90, 180, 270].map((r) => (
-							<option key={r} value={r}>
-								{r}°
-							</option>
-						))}
-					</select>
-					<small>Se aplica ya. Para que quede fijo, cámbialo en la escena (modo avanzado).</small>
-				</label>
-				<div className="flex flex-wrap items-center gap-3">
-					<button
-						type="button"
-						className="btn btn-secondary"
-						disabled={!online || cmd.isPending}
-						onClick={() => cmd.mutate({ op: 'tz', offset: -new Date().getTimezoneOffset() * 60 })}
-					>
-						Usar la hora y la zona de este navegador
-					</button>
-					<button
-						type="button"
-						className="btn btn-ghost"
-						disabled={!online || command.isPending}
-						onClick={() => command.mutate({ type: 'display.refresh' })}
-					>
-						Redibujar la pantalla
-					</button>
-				</div>
-				<div>
-					<Status m={command} text="Enviado." />
-					<Status m={cmd} text="Enviado." />
-					<Problems lines={[command, cmd].flatMap((m) => api.errorLines(m.error, EXPLAIN))} />
-				</div>
+					<p id="brillo-ayuda" className="text-sm">
+						{percent} %. Como mucho 50 %, para no forzar la pantalla.
+						{fixed !== undefined
+							? ` La plantilla puesta pide su propio brillo (${fixed} %) y lo mantiene mientras esté puesta.`
+							: ' Una plantilla puede fijar el suyo mientras esté puesta.'}
+					</p>
+				</Bandeja>
+			)}
+			{tray === 'giro' && (
+				<Bandeja title="Cómo está" onClose={() => setTray(undefined)}>
+					<div className="flex flex-wrap gap-2 py-1">
+						{TURNS.map((label, i) => {
+							const value = (base + i * 90) % 360
+							return (
+								<button
+									key={label}
+									type="button"
+									className={rot === value ? 'btn btn-primary' : 'btn btn-secondary'}
+									aria-pressed={rot === value}
+									disabled={!online || cmd.isPending}
+									onClick={() => cmd.mutate({ op: 'rotate', rot: value }, { onSuccess: () => setTurned(value) })}
+								>
+									{label}
+								</button>
+							)
+						})}
+					</div>
+					<p className="text-sm">Se aplica ya. Para que quede fijo, cámbialo en el editor de la plantilla.</p>
+				</Bandeja>
+			)}
+
+			<div>
+				<Status m={rename} text="Guardado." />
+				<Status m={command} text="Enviado." />
+				<Status m={cmd} text="Enviado." />
+				<Problems lines={[rename, command, cmd].flatMap((m) => api.errorLines(m.error, EXPLAIN))} />
+			</div>
+
+			<div className="flex flex-wrap gap-2">
+				<button
+					type="button"
+					className="btn btn-secondary"
+					disabled={!online || cmd.isPending}
+					onClick={() => cmd.mutate({ op: 'tz', offset: -new Date().getTimezoneOffset() * 60 })}
+				>
+					Usar la hora y la zona de este navegador
+				</button>
+				<button
+					type="button"
+					className="btn btn-ghost"
+					disabled={!online || command.isPending}
+					onClick={() => command.mutate({ type: 'display.refresh' })}
+				>
+					Redibujar la pantalla
+				</button>
 			</div>
 		</section>
 	)
@@ -195,21 +210,38 @@ function Restart({ d }: { d: D }) {
 	const live = useLiveDisplay(d.deviceId)
 	const online = live?.online ?? d.online
 	const [confirm, setConfirm] = useState<'reboot' | 'reset'>()
-	const reboot = useMutation({ mutationFn: () => api.sendCmd(d.deviceId, { op: 'reboot' }), onSuccess: () => setConfirm(undefined) })
-	const reset = useMutation({ mutationFn: () => resetDisplay(d.deviceId, 'soft'), onSuccess: () => setConfirm(undefined) })
+	const reboot = useMutation({
+		mutationFn: () => api.sendCmd(d.deviceId, { op: 'reboot' }),
+		onSuccess: () => setConfirm(undefined),
+	})
+	const reset = useMutation({
+		mutationFn: () => resetDisplay(d.deviceId, 'soft'),
+		onSuccess: () => setConfirm(undefined),
+	})
 
 	return (
 		<section className="card divide-y divide-line" aria-labelledby="reinicio">
 			<div className="space-y-1 p-4 sm:p-5">
 				<h2 id="reinicio">Reiniciar y restablecer</h2>
-				{!online && <p className="text-sm text-fg-muted">La pantalla no está conectada: no se puede enviar ninguna de las dos órdenes.</p>}
+				{!online && (
+					<p className="text-sm text-fg-muted">
+						La pantalla no está conectada: no se puede enviar ninguna de las dos órdenes.
+					</p>
+				)}
 			</div>
 			<div className="space-y-3 p-4 sm:p-5">
 				<h3 className="text-sm font-medium text-fg">Reiniciar</h3>
-				<p className="text-sm text-fg-muted">Apaga y enciende la pantalla. No borra nada: vuelve con su escena y sus datos.</p>
+				<p className="text-sm text-fg-muted">
+					Apaga y enciende la pantalla. No borra nada: vuelve con su escena y sus datos.
+				</p>
 				{confirm === 'reboot' ? (
 					<div className="flex flex-wrap gap-2">
-						<button type="button" className="btn btn-primary" disabled={reboot.isPending} onClick={() => reboot.mutate()}>
+						<button
+							type="button"
+							className="btn btn-primary"
+							disabled={reboot.isPending}
+							onClick={() => reboot.mutate()}
+						>
 							Sí, reiniciar
 						</button>
 						<button type="button" className="btn btn-secondary" onClick={() => setConfirm(undefined)}>
@@ -238,7 +270,12 @@ function Restart({ d }: { d: D }) {
 							deshacer.
 						</p>
 						<div className="flex flex-wrap gap-2">
-							<button type="button" className="btn btn-danger" disabled={reset.isPending} onClick={() => reset.mutate()}>
+							<button
+								type="button"
+								className="btn btn-danger"
+								disabled={reset.isPending}
+								onClick={() => reset.mutate()}
+							>
 								Sí, restablecer
 							</button>
 							<button type="button" className="btn btn-secondary" autoFocus onClick={() => setConfirm(undefined)}>
@@ -247,7 +284,12 @@ function Restart({ d }: { d: D }) {
 						</div>
 					</div>
 				) : (
-					<button type="button" className="btn btn-danger-outline" disabled={!online} onClick={() => setConfirm('reset')}>
+					<button
+						type="button"
+						className="btn btn-danger-outline"
+						disabled={!online}
+						onClick={() => setConfirm('reset')}
+					>
 						Restablecer la pantalla
 					</button>
 				)}
@@ -324,7 +366,13 @@ function Danger({ d }: { d: D }) {
 						</p>
 						<label className="field sm:max-w-sm">
 							Escribe «{d.name}» para confirmar
-							<input value={typed} autoComplete="off" spellCheck={false} autoFocus onChange={(e) => setTyped(e.target.value)} />
+							<input
+								value={typed}
+								autoComplete="off"
+								spellCheck={false}
+								autoFocus
+								onChange={(e) => setTyped(e.target.value)}
+							/>
 						</label>
 						<div className="flex flex-wrap gap-2">
 							<button className="btn btn-danger" disabled={!ok || del.isPending} aria-busy={del.isPending}>
@@ -368,7 +416,12 @@ function Memory({ d }: { d: D }) {
 	const heap = live?.heap ?? mem?.heap
 	const fs = live?.fs ?? mem?.fs
 	const rows: [string, string | undefined][] = [
-		['Memoria libre', heap === undefined ? undefined : kb(heap) + (mem && live?.heap === undefined ? ` (bloque mayor: ${kb(mem.block)})` : '')],
+		[
+			'Memoria libre',
+			heap === undefined
+				? undefined
+				: kb(heap) + (mem && live?.heap === undefined ? ` (bloque mayor: ${kb(mem.block)})` : ''),
+		],
 		['Almacenamiento libre', fs === undefined ? undefined : kb(fs)],
 		['Encendida hace', live?.uptime === undefined ? undefined : `${Math.floor(live.uptime / 60)} min`],
 		['Errores de la escena', live?.errors === undefined ? undefined : String(live.errors)],

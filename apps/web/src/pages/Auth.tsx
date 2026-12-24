@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { LoginInput, RegisterInput } from '@atekos/shared'
@@ -31,7 +31,7 @@ function useEnter<T>(mutationFn: (input: T) => Promise<unknown>) {
 	return { m, onSubmit, keepNext, claiming: !!next?.startsWith('/v/') }
 }
 
-// Pantalla de entrada: marca, tarjeta con el formulario y el enlace a la otra acción
+// Pantalla de entrada: marca, el formulario dicho en una frase y el enlace a la otra acción
 function AuthFrame({
 	title,
 	description,
@@ -44,20 +44,21 @@ function AuthFrame({
 	alt: ReactNode
 }) {
 	return (
-		<main className="flex min-h-dvh flex-col items-center justify-center px-4 py-12">
-			<div className="w-full max-w-sm">
-				<p className="mb-8 flex items-center justify-center gap-2.5">
-					<BrandMark />
-				</p>
-				<div className="card p-6 sm:p-8">
-					<h1 className="text-xl">{title}</h1>
-					<p className="mt-1 text-sm text-fg-muted">{description}</p>
-					{children}
-				</div>
-				<p className="mt-6 text-center text-sm text-fg-muted">{alt}</p>
-			</div>
+		<main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-12">
+			<p className="mb-8 flex items-center gap-2.5">
+				<BrandMark />
+			</p>
+			<h1>{title}</h1>
+			<p className="mt-1 text-fg-muted">{description}</p>
+			{children}
+			<p className="mt-6 text-fg-muted">{alt}</p>
 		</main>
 	)
+}
+
+// Una casilla dentro de la frase: el nombre accesible va aparte, la frase ya lo dice a la vista
+function Hueco({ label, ...props }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+	return <input className="w-input" aria-label={label} required size={14} {...props} />
 }
 
 export function Login() {
@@ -75,15 +76,11 @@ export function Login() {
 				</>
 			}
 		>
-			<form className="mt-6 space-y-4" onSubmit={onSubmit}>
-				<label className="field">
-					Correo electrónico
-					<input name="email" type="email" autoComplete="email" required />
-				</label>
-				<label className="field">
-					Contraseña
-					<input name="password" type="password" autoComplete="current-password" required />
-				</label>
+			<form className="mt-8 space-y-6" onSubmit={onSubmit}>
+				<p className="media leading-[1.9]!">
+					Mi correo es <Hueco label="Correo electrónico" name="email" type="email" autoComplete="email" /> y mi
+					contraseña, <Hueco label="Contraseña" name="password" type="password" autoComplete="current-password" />.
+				</p>
 				{m.error && (
 					<p role="alert" className="alert alert-error">
 						{m.error.message}
@@ -112,40 +109,35 @@ export function Register() {
 				</>
 			}
 		>
-			<form className="mt-6 space-y-4" onSubmit={onSubmit}>
-				<label className="field">
-					Correo electrónico
-					<input name="email" type="email" autoComplete="email" required maxLength={254} />
-				</label>
-				<div className="space-y-1.5">
-					<label className="field">
-						Nombre de usuario
-						<input
-							name="username"
-							autoComplete="username"
-							required
-							maxLength={40}
-							pattern="[a-zA-Z0-9_\-]+"
-							aria-describedby="username-hint"
-						/>
-					</label>
-					<small id="username-hint">Letras, números, «_» y «-».</small>
-				</div>
-				<div className="space-y-1.5">
-					<label className="field">
-						Contraseña
-						<input
-							name="password"
-							type="password"
-							autoComplete="new-password"
-							required
-							minLength={10}
-							maxLength={200}
-							aria-describedby="password-hint"
-						/>
-					</label>
-					<small id="password-hint">Mínimo 10 caracteres.</small>
-				</div>
+			<form className="mt-8 space-y-6" onSubmit={onSubmit}>
+				<p className="media leading-[1.9]!">
+					Me llamo{' '}
+					<Hueco
+						label="Nombre de usuario"
+						name="username"
+						autoComplete="username"
+						maxLength={40}
+						pattern="[a-zA-Z0-9_\-]+"
+						aria-describedby="username-hint"
+					/>{' '}
+					y mi correo es{' '}
+					<Hueco label="Correo electrónico" name="email" type="email" autoComplete="email" maxLength={254} />. Mi
+					contraseña es{' '}
+					<Hueco
+						label="Contraseña"
+						name="password"
+						type="password"
+						autoComplete="new-password"
+						minLength={10}
+						maxLength={200}
+						aria-describedby="password-hint"
+					/>
+					.
+				</p>
+				<p className="text-sm text-fg-muted">
+					<span id="username-hint">El nombre: letras, números, «_» y «-».</span>{' '}
+					<span id="password-hint">La contraseña: mínimo 10 caracteres.</span>
+				</p>
 				{m.error && (
 					<p role="alert" className="alert alert-error">
 						{m.error.message}

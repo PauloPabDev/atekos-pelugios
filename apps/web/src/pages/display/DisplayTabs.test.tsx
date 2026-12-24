@@ -486,9 +486,11 @@ test('Ajustes: restablecer pide confirmación y borrar y desvincular, escribir e
 	})
 	renderApp(`${page}/ajustes`)
 
-	// el brillo avisa de que una escena puede fijar el suyo
-	expect(await screen.findByText(/Una escena puede fijar el suyo/)).toBeInTheDocument()
+	// el brillo se toca en la frase; avisa de que una plantilla puede fijar el suyo
+	await userEvent.click(await screen.findByRole('button', { name: /^Brillo: / }))
+	expect(screen.getByText(/Una plantilla puede fijar el suyo/)).toBeInTheDocument()
 	expect(screen.getByRole('slider', { name: 'Brillo base' })).toHaveAttribute('max', '50')
+	await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
 
 	await userEvent.click(screen.getByRole('button', { name: 'Restablecer la pantalla' }))
 	expect(screen.getByRole('alert')).toHaveTextContent('Perderá el WiFi')
@@ -584,4 +586,13 @@ test('las direcciones de antes llevan a su pestaña nueva', async () => {
 	mock({ 'GET /api/v1/links': () => ({ body: [] }) })
 	renderApp(`${page}/personas`)
 	expect(await screen.findByRole('heading', { name: 'Personas' })).toBeInTheDocument()
+})
+
+test('Ajustes: el nombre se cambia en la frase', async () => {
+	const fetch = mock({ [`PATCH ${base}`]: () => ({ body: {} }) })
+	renderApp(`${page}/ajustes`)
+	const name = await screen.findByRole('textbox', { name: 'Nombre' })
+	await userEvent.clear(name)
+	await userEvent.type(name, 'Vitrina{Enter}')
+	await waitFor(() => expect(sent(fetch, `PATCH ${base}`)).toEqual({ name: 'Vitrina' }))
 })

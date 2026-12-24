@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../api'
-import { AiTabs } from '../components/AiTabs'
 import { Icon } from '../components/Icon'
-import { EmptyState, Loading, PageHeader } from '../components/ui'
+import { EmptyState, Loading } from '../components/ui'
 import { Revoke, Row, RowError, when } from './Tokens'
 
 // Texto para pegar en la IA, con su botón
@@ -35,125 +35,70 @@ export function Copy({ label, text }: { label: string; text: string }) {
 
 function Client({ name, open, children }: { name: string; open?: boolean; children: ReactNode }) {
 	return (
-		<details className="card p-4" open={open}>
+		<details className="card py-2" open={open}>
 			<summary className="cursor-pointer font-medium">{name}</summary>
-			<div className="mt-3 space-y-3 text-sm">{children}</div>
+			<div className="mt-2 space-y-3 pb-2 text-sm">{children}</div>
 		</details>
 	)
 }
 
+// Con quién se maneja la pantalla; cada opción abre solo sus pasos (?con= la deja en la dirección)
+const WITH = [
+	{ id: 'chatgpt', name: 'ChatGPT', note: 'En la web, no en el celular' },
+	{ id: 'claude', name: 'Claude', note: 'En la web o en el celular' },
+	{ id: 'otro', name: 'Otro agente', note: 'Cualquiera que acepte MCP' },
+	{ id: 'n8n', name: 'n8n o un programa', note: 'Con un token' },
+] as const
+
 export function Connect() {
 	const qc = useQueryClient()
+	const [params, setParams] = useSearchParams()
+	const chosen = WITH.find((w) => w.id === params.get('con'))
 	const grants = useQuery({ queryKey: ['oauth-grants'], queryFn: api.listOAuthGrants })
 	const revoke = useMutation({
 		mutationFn: api.revokeOAuthGrant,
 		onSuccess: () => qc.invalidateQueries({ queryKey: ['oauth-grants'] }),
 	})
-	const url = `${location.origin}/api/v1/mcp`
-	// Formatos de instalación de cada editor: Cursor en base64, VS Code en JSON codificado
-	const cursor = `cursor://anysphere.cursor-deeplink/mcp/install?name=atekos&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`
-	const vscode = `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'atekos', type: 'http', url }))}`
 
 	return (
-		<>
-			<AiTabs />
-			<PageHeader
-				title="Conectar una IA"
-				description="Deja que ChatGPT, Claude u otra IA diseñe y cambie lo que muestran tus pantallas, hablándole. No hace falta ninguna clave: copias una dirección, inicias sesión y eliges qué le permites."
-			/>
+		<div className="mx-auto max-w-2xl space-y-10">
+			{chosen ? (
+				<section className="space-y-6" aria-labelledby="con">
+					<div>
+						<button type="button" className="btn btn-ghost -ml-3" onClick={() => setParams({})}>
+							← Elegir otra
+						</button>
+						<h1 id="con" className="frase mt-2">
+							Quiero manejarla con <span className="w cursor-auto">{chosen.name}</span>
+						</h1>
+					</div>
+					{chosen.id === 'n8n' ? <WithToken /> : <WithAgent id={chosen.id} />}
+				</section>
+			) : (
+				<section aria-labelledby="quiero">
+					<h1 id="quiero" className="frase">
+						Quiero manejarla con…
+					</h1>
+					<ul className="mt-6">
+						{WITH.map((w) => (
+							<li key={w.id} className="card">
+								<button type="button" className="opc" onClick={() => setParams({ con: w.id })}>
+									<span>
+										<b>{w.name}</b>
+										<small>{w.note}</small>
+									</span>
+								</button>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
 
 			<section className="space-y-3">
-				<h2>1. Copia la dirección</h2>
+				<h2>Ya tienen permiso</h2>
 				<p className="text-sm text-fg-muted">
-					Es la dirección de conexión (MCP) con la que tu IA encuentra tus pantallas.
-				</p>
-				<Copy label="la dirección" text={url} />
-				{location.protocol !== 'https:' && (
-					<p className="alert alert-warning">
-						Las IA en la nube (ChatGPT, claude.ai) necesitan una dirección pública con https. Esta solo vale en tu
-						equipo.
-					</p>
-				)}
-			</section>
-
-			<section className="mt-8 space-y-3">
-				<h2>2. Añádela en tu IA</h2>
-				<Client name="Claude (web y escritorio)" open>
-					<ol className="list-decimal space-y-1 pl-5">
-						<li>
-							Abre{' '}
-							<a className="underline" href="https://claude.ai/settings/connectors" target="_blank" rel="noreferrer">
-								Ajustes → Conectores
-							</a>{' '}
-							y pulsa «Añadir conector personalizado».
-						</li>
-						<li>Nombre «Atekos», pega la dirección y pulsa «Añadir».</li>
-						<li>Pulsa «Conectar»: se abre Atekos para que elijas los permisos.</li>
-					</ol>
-				</Client>
-				<Client name="ChatGPT">
-					<ol className="list-decimal space-y-1 pl-5">
-						<li>
-							Abre{' '}
-							<a className="underline" href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">
-								Plugins
-							</a>{' '}
-							(en versiones anteriores: Ajustes → Conectores → Avanzado → Modo desarrollador).
-						</li>
-						<li>Crea un servidor MCP personalizado, pega la dirección y elige autenticación OAuth.</li>
-						<li>Autoriza en la pantalla de Atekos y actívalo en la conversación.</li>
-					</ol>
-					<p className="text-fg-muted">
-						Los nombres de los menús cambian, y según tu plan ChatGPT puede permitir solo leer, sin modificar nada.
-					</p>
-				</Client>
-				<Client name="Claude Code">
-					<Copy label="el comando de Claude Code" text={`claude mcp add --transport http --scope user atekos ${url}`} />
-					<p>
-						Después, dentro de Claude Code: <code className="mono">/mcp</code> → atekos → Authenticate.
-					</p>
-				</Client>
-				<Client name="Codex">
-					<Copy label="los comandos de Codex" text={`codex mcp add atekos --url ${url}\ncodex mcp login atekos`} />
-				</Client>
-				<Client name="Cursor">
-					<a className="btn btn-primary" href={cursor}>
-						Instalar en Cursor
-					</a>
-					<p>
-						O pégalo en <code className="mono">~/.cursor/mcp.json</code>:
-					</p>
-					<Copy label="la configuración de Cursor" text={JSON.stringify({ mcpServers: { atekos: { url } } })} />
-				</Client>
-				<Client name="VS Code">
-					<a className="btn btn-primary" href={vscode}>
-						Instalar en VS Code
-					</a>
-				</Client>
-				<Client name="Otra app compatible con MCP">
-					<p>
-						Añade un servidor remoto («Streamable HTTP») con la dirección de arriba y autenticación OAuth. Las claves
-						que empiezan por <code className="mono">dmt_</code> no sirven aquí.
-					</p>
-				</Client>
-			</section>
-
-			<section className="mt-8 space-y-3">
-				<h2>3. Pruébalo</h2>
-				<p className="text-sm text-fg-muted">
-					Abre una conversación nueva y pégale esto. Si ya la tenías conectada y no ve lo nuevo, desconéctala y vuelve a
-					conectarla.
-				</p>
-				<Copy
-					label="el mensaje de prueba"
-					text="Lee las skills de Atekos, lista mis pantallas y enséñame la vista previa de un diseño antes de enviarlo."
-				/>
-			</section>
-
-			<section className="mt-10 space-y-3">
-				<h2>IAs conectadas</h2>
-				<p className="text-sm text-fg-muted">
-					Para cambiar lo que puede hacer una, desconéctala y vuelve a conectarla.
+					Lo que le permitas a una IA vale para todas tus pantallas, también las futuras. Para cambiar lo que puede
+					hacer, desconéctala y vuelve a conectarla.
 				</p>
 				{grants.isPending && <Loading />}
 				{grants.error && (
@@ -187,6 +132,162 @@ export function Connect() {
 						</Row>
 					))}
 				</ul>
+			</section>
+		</div>
+	)
+}
+
+// n8n, scripts: un token por pantalla (datos y eventos) o una clave de acceso general
+function WithToken() {
+	const displays = useQuery({ queryKey: ['displays'], queryFn: api.listDisplays })
+	const mine = displays.data?.filter((d) => d.protocol === 2) ?? []
+	return (
+		<div className="space-y-4">
+			<p>
+				Con un token de una sola pantalla se le cambian los datos y se le mandan eventos, sin ver nada más. Ahí están
+				también el flujo de n8n y el curl.
+			</p>
+			{displays.isPending && <Loading />}
+			{mine.length > 0 && (
+				<ul aria-label="Token por pantalla">
+					{mine.map((d) => (
+						<li key={d.id} className="card">
+							<Link className="opc" to={`/displays/${d.deviceId}/automatizar`}>
+								<span>
+									<b>{d.name}</b>
+									<small>Token, n8n y curl</small>
+								</span>
+								<Icon name="chevron" size={20} />
+							</Link>
+						</li>
+					))}
+				</ul>
+			)}
+			<p className="text-sm text-fg-muted">
+				Para un programa que administre varias pantallas, usa las{' '}
+				<Link className="link" to="/tokens">
+					claves de acceso
+				</Link>
+				.
+			</p>
+		</div>
+	)
+}
+
+// ChatGPT, Claude u otro agente MCP: la dirección, los pasos de ese cliente y una frase para probar
+function WithAgent({ id }: { id: 'chatgpt' | 'claude' | 'otro' }) {
+	const url = `${location.origin}/api/v1/mcp`
+	// Formatos de instalación de cada editor: Cursor en base64, VS Code en JSON codificado
+	const cursor = `cursor://anysphere.cursor-deeplink/mcp/install?name=atekos&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`
+	const vscode = `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'atekos', type: 'http', url }))}`
+
+	return (
+		<>
+			<p>No hace falta ninguna clave: copias una dirección, inicias sesión y eliges qué le permites.</p>
+			<section className="space-y-3">
+				<h2>1. Copia la dirección</h2>
+				<p className="text-sm text-fg-muted">
+					Es la dirección de conexión (MCP) con la que tu IA encuentra tus pantallas.
+				</p>
+				<Copy label="la dirección" text={url} />
+				{location.protocol !== 'https:' && (
+					<p className="alert alert-warning">
+						Las IA en la nube (ChatGPT, claude.ai) necesitan una dirección pública con https. Esta solo vale en tu
+						equipo.
+					</p>
+				)}
+			</section>
+
+			<section className="space-y-3">
+				<h2>2. Añádela en tu IA</h2>
+				{id === 'chatgpt' && (
+					<Client name="ChatGPT" open>
+						<ol className="list-decimal space-y-1 pl-5">
+							<li>
+								Abre{' '}
+								<a className="underline" href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">
+									Plugins
+								</a>{' '}
+								(en versiones anteriores: Ajustes → Conectores → Avanzado → Modo desarrollador).
+							</li>
+							<li>Crea un servidor MCP personalizado, pega la dirección y elige autenticación OAuth.</li>
+							<li>Autoriza en la pantalla de Atekos y actívalo en la conversación.</li>
+						</ol>
+						<p className="text-fg-muted">
+							Los nombres de los menús cambian, y según tu plan ChatGPT puede permitir solo leer, sin modificar nada.
+						</p>
+					</Client>
+				)}
+				{id === 'claude' && (
+					<>
+						<Client name="Claude (web y escritorio)" open>
+							<ol className="list-decimal space-y-1 pl-5">
+								<li>
+									Abre{' '}
+									<a
+										className="underline"
+										href="https://claude.ai/settings/connectors"
+										target="_blank"
+										rel="noreferrer"
+									>
+										Ajustes → Conectores
+									</a>{' '}
+									y pulsa «Añadir conector personalizado».
+								</li>
+								<li>Nombre «Atekos», pega la dirección y pulsa «Añadir».</li>
+								<li>Pulsa «Conectar»: se abre Atekos para que elijas los permisos.</li>
+							</ol>
+						</Client>
+						<Client name="Claude Code">
+							<Copy
+								label="el comando de Claude Code"
+								text={`claude mcp add --transport http --scope user atekos ${url}`}
+							/>
+							<p>
+								Después, dentro de Claude Code: <code className="mono">/mcp</code> → atekos → Authenticate.
+							</p>
+						</Client>
+					</>
+				)}
+				{id === 'otro' && (
+					<>
+						<Client name="Codex" open>
+							<Copy label="los comandos de Codex" text={`codex mcp add atekos --url ${url}\ncodex mcp login atekos`} />
+						</Client>
+						<Client name="Cursor">
+							<a className="btn btn-primary" href={cursor}>
+								Instalar en Cursor
+							</a>
+							<p>
+								O pégalo en <code className="mono">~/.cursor/mcp.json</code>:
+							</p>
+							<Copy label="la configuración de Cursor" text={JSON.stringify({ mcpServers: { atekos: { url } } })} />
+						</Client>
+						<Client name="VS Code">
+							<a className="btn btn-primary" href={vscode}>
+								Instalar en VS Code
+							</a>
+						</Client>
+						<Client name="Otra app compatible con MCP">
+							<p>
+								Añade un servidor remoto («Streamable HTTP») con la dirección de arriba y autenticación OAuth. Las
+								claves que empiezan por <code className="mono">dmt_</code> no sirven aquí.
+							</p>
+						</Client>
+					</>
+				)}
+			</section>
+
+			<section className="space-y-3">
+				<h2>3. Pruébalo</h2>
+				<p className="text-sm text-fg-muted">
+					Abre una conversación nueva y pégale esto. Si ya la tenías conectada y no ve lo nuevo, desconéctala y vuelve a
+					conectarla.
+				</p>
+				<Copy
+					label="el mensaje de prueba"
+					text="Lee las skills de Atekos, lista mis pantallas y enséñame la vista previa de un diseño antes de enviarlo."
+				/>
 			</section>
 		</>
 	)
