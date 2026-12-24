@@ -273,6 +273,8 @@ test('Plantilla: instrucciones en Markdown, cambio de plantilla con los datos qu
 		'GET /api/v1/library': () => ({ body: [] }),
 		[`DELETE ${base}/assets?unused=true`]: () => ({ body: { deleted: ['viejo'] } }),
 	})
+	// con la visita guiada en el paso de la plantilla
+	localStorage.setItem('atekos-guia', JSON.stringify({ paso: 'plantilla' }))
 	renderApp(`${page}/escena`)
 
 	// la descripción corta y las instrucciones, ya renderizadas
@@ -298,6 +300,9 @@ test('Plantilla: instrucciones en Markdown, cambio de plantilla con los datos qu
 	await userEvent.click(within(sheet).getByRole('button', { name: 'Poner noche' }))
 	await waitFor(() => expect(sent(fetch, `PATCH ${base}`)).toEqual({ activeTemplateId: 'noche' }))
 	expect(await screen.findByText('Ya está puesta: noche')).toBeInTheDocument()
+	// y la visita da el último paso
+	expect(screen.getByRole('complementary', { name: 'Visita guiada' })).toHaveTextContent('paso 3 de 3')
+	localStorage.clear()
 
 	// al ponerla se vuelve a la pantalla; las imágenes siguen en «Cambiar plantilla»
 	await userEvent.click(await screen.findByRole('link', { name: 'Cambiar plantilla' }))

@@ -134,7 +134,7 @@ function SharedThumb({ id, name }: { id: string; name: string }) {
 function Empty() {
 	return (
 		<section className="grid justify-items-center gap-6 text-center" aria-labelledby="vacio">
-			<div className="escena a-sangre w-screen" aria-hidden="true">
+			<div className="escena a-sangre" aria-hidden="true">
 				<span className="hueco" />
 			</div>
 			<p id="vacio">Aquí van tus pantallas. Enciende la tuya y añádela.</p>

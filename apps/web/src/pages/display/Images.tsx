@@ -243,7 +243,7 @@ export function Images({ d }: { d: D }) {
 					<p role="status" className="text-sm text-success-fg">
 						{upload.data?.saved.length ? `Subidas: ${upload.data.saved.join(', ')}.` : ''}
 					</p>
-					<button className="btn btn-primary" disabled={upload.isPending} aria-busy={upload.isPending}>
+					<button className="btn btn-secondary" disabled={upload.isPending} aria-busy={upload.isPending}>
 						Subir
 					</button>
 				</div>

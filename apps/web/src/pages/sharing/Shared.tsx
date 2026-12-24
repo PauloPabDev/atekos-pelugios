@@ -317,7 +317,7 @@ function SharedPicker({ view }: { view: SharedView }) {
 					{ title: 'De esta pantalla', items: onScreen },
 					{ title: 'Mis plantillas', items: mine },
 				]}
-				current={{ name, template: view.template }}
+				current={{ name, template: view.template, vars: view.vars }}
 				note={`También cambia para ${view.owner}. ${name} queda guardada.`}
 				onPut={async (c) => {
 					await qc.invalidateQueries({ queryKey: ['shared-view', view.id] })

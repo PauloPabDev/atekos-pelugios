@@ -502,6 +502,7 @@
 	.escena,
 	.puesto .arriba {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: center;
 		align-content: end;
 		border-bottom: var(--alto-repisa) solid var(--texto);
@@ -516,6 +517,7 @@
 	/* a todo lo ancho de la página aunque el contenido vaya centrado */
 	.a-sangre {
 		margin-inline: calc(50% - 50vw);
+		justify-self: stretch;
 	}
 
 	.estante {
@@ -783,5 +785,52 @@
 
 	.bienvenida .pantalla {
 		width: min(350px, 100%);
+	}
+}
+
+@layer components {
+	/* cada puesto comparte filas con sus vecinos: la repisa queda a la misma altura */
+	.estante > li {
+		display: grid;
+		grid-row: span 2;
+		grid-template-rows: subgrid;
+		row-gap: 0;
+	}
+
+	.estante .puesto {
+		grid-row: span 2;
+		grid-template-rows: subgrid;
+		height: auto;
+	}
+
+	.puesto .arriba .pantalla {
+		width: min(var(--ancho), 100%);
+		align-self: end;
+	}
+
+	/* un interruptor no necesita toda la fila */
+	.fila .control.corto {
+		flex: 0 0 auto;
+	}
+
+	.tonos input[type='color'] {
+		appearance: none;
+		padding: 0;
+		border: 1px solid var(--texto);
+		border-radius: 50%;
+		overflow: hidden;
+		background: none;
+	}
+
+	.tonos input[type='color']::-webkit-color-swatch-wrapper {
+		padding: 0;
+	}
+
+	.tonos input[type='color']::-webkit-color-swatch {
+		border: 0;
+	}
+
+	.tonos input[type='color']::-moz-color-swatch {
+		border: 0;
 	}
 }

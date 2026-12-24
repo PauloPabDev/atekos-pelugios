@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { CreateDisplayInput } from '@atekos/shared'
 import * as api from '../api'
 import { StepLink, StepPortal, StepWifi } from '../components/Illustrations'
@@ -33,11 +33,6 @@ export function AddDisplay() {
 	return (
 		<div className="mx-auto max-w-3xl">
 			<PageHeader
-				back={
-					<Link to="/displays" className="link mb-2 inline-block text-sm">
-						‹ Pantallas
-					</Link>
-				}
 				title="Añadir pantalla"
 				description="Tres pasos y sin escribir nada: la propia pantalla te va guiando."
 			/>

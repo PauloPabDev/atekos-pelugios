@@ -2,7 +2,7 @@
 // vista, porque reemplaza lo que ven todos.
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import type { AssetInput, TemplateV2 } from '@atekos/shared/v2'
+import type { AssetInput, ServerVars, TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
 import { templatePut } from '../../ui/guia'
@@ -34,7 +34,7 @@ export function Picker({
 }: {
 	groups: Group[]
 	/** la puesta */
-	current: { name: string; template: TemplateV2 }
+	current: { name: string; template: TemplateV2; vars?: ServerVars | undefined }
 	assets?: Record<string, AssetInput> | undefined
 	/** a quién más le cambia, si se comparte */
 	note?: string | undefined
@@ -53,9 +53,13 @@ export function Picker({
 			onPut(c)
 		},
 	})
-	const picture = (c: { template?: TemplateV2 | undefined }, pictures?: Record<string, AssetInput>) =>
+	const picture = (
+		c: { template?: TemplateV2 | undefined },
+		pictures?: Record<string, AssetInput>,
+		vars?: ServerVars,
+	) =>
 		c.template ? (
-			<Thumb template={c.template} assets={pictures} label="" />
+			<Thumb template={c.template} assets={pictures} vars={vars} label="" />
 		) : (
 			<span className="hueco" style={{ width: 140 } as CSSProperties} />
 		)
@@ -81,7 +85,7 @@ export function Picker({
 										}}
 									>
 										<span className="arriba" aria-hidden="true">
-											{picture(c, c.current ? assets : undefined)}
+											{c.current ? picture(current, assets, current.vars) : picture(c)}
 										</span>
 										<span className="abajo">
 											<span className="nombre">{c.name}</span>
@@ -98,7 +102,7 @@ export function Picker({
 			{asked && (
 				<Hoja titulo={`¿Cambiar ${current.name} por ${asked.name}?`} onClose={() => setAsked(undefined)}>
 					<div className="flex flex-wrap items-end justify-center gap-6" aria-hidden="true">
-						{picture(current, assets)}
+						{picture(current, assets, current.vars)}
 						{picture(asked)}
 					</div>
 					<div className="grid gap-2">

@@ -164,7 +164,7 @@ function Variable({
 				)}
 				{f.desc && <small className="block">{f.desc}</small>}
 			</div>
-			<div className="control grid justify-items-end gap-2">
+			<div className={`control grid justify-items-end gap-2 ${field.type === 'bool' ? 'corto' : ''}`}>
 				{field.type === 'bool' ? (
 					<button
 						type="button"

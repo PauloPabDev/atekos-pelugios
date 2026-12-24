@@ -1,3 +1,18 @@
+# Diseño de la web: «repisa»
+
+Guía: https://claude.ai/artifact/PqqhrKwFxFLqhLY2rxdJYA · Orden de la información: https://claude.ai/artifact/F2jqAchsbyadJL13SpxkP2
+
+- Colores: miel `#F3BD58` (solo el botón principal, uno por página), texto `#14233F`, fondo `#B9D9EF`, fondo claro `#E3F0FA`, bien `#0B4A35`, espera `#613600`, error `#8A1C12`. De noche se invierten texto y fondo (`src/index.css`).
+- Gabarito 400 y 600. Espacios 8/16/24/32/48. Botones de 44 px.
+- La repisa (línea de 10 px) es la única firma: ahí se apoyan las pantallas y cuelgan las pestañas. Sin tarjetas.
+- Seis íconos Phosphor bold (`src/ui/Icono.tsx`), siempre con palabra.
+- Navegación: Mis pantallas → una pantalla (Variables · Eventos · Compartir · Más) → Cambiar plantilla. Sin barra inferior.
+- Piezas compartidas en `src/ui/` (pantalla, pestañas, hoja, estado, permisos, visita guiada).
+
+Lo que sigue es la ronda 2.4: vale lo que aprendimos y los principios; la navegación y el sistema visual ya son los de arriba.
+
+---
+
 # Diseño de la web (ronda 2.4)
 
 Para quien usa la app, no para quien la programa. Esta guía es la que sigue el código.

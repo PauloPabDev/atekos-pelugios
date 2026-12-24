@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
-import { pruneValues, type TemplateV2 } from '@atekos/shared/v2'
+import { pruneValues, type ServerVars, type TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
 import { Status } from '../../components/Status'
@@ -83,7 +83,11 @@ export function TemplateTab({ d }: { d: D }) {
 					{ title: 'De esta pantalla', items: onScreen },
 					{ title: 'Mis plantillas', items: [...mine, ...test] },
 				]}
-				current={{ name: d.template.ui?.title ?? activeId, template: d.template }}
+				current={{
+					name: d.template.ui?.title ?? activeId,
+					template: d.template,
+					vars: { ...d.vars, ...d.constants } as ServerVars,
+				}}
 				assets={loaded}
 				note={
 					shared
@@ -99,9 +103,10 @@ export function TemplateTab({ d }: { d: D }) {
 				<Link to="/conectar" className="link inline-flex min-h-11 items-center">
 					Pedirle una nueva a ChatGPT u otra IA
 				</Link>
-				<Active d={d} />
-				<Images d={d} />
-				<Advanced d={d} />
+				<Advanced d={d}>
+					<Active d={d} />
+					<Images d={d} />
+				</Advanced>
 			</Picker>
 		</div>
 	)
@@ -198,7 +203,7 @@ function Active({ d }: { d: D }) {
 }
 
 // Lo de siempre para quien programa plantillas: el editor visual y el de código, y subir plantillas en JSON
-function Advanced({ d }: { d: D }) {
+function Advanced({ d, children }: { d: D; children: ReactNode }) {
 	const qc = useQueryClient()
 	const base = `/displays/${d.deviceId}/plantillas`
 	const done = () => qc.invalidateQueries({ queryKey: ['display', d.deviceId] })
@@ -239,7 +244,8 @@ function Advanced({ d }: { d: D }) {
 	return (
 		<details>
 			<summary>Modo avanzado</summary>
-			<div className="mt-2 space-y-4">
+			<div className="mt-2 space-y-6">
+				{children}
 				<p className="text-sm text-fg-muted">
 					Para quien diseña plantillas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta
 					que guardes.

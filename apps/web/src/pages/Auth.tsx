@@ -53,7 +53,7 @@ export function Bienvenida() {
 		<div className="min-h-dvh overflow-x-clip">
 			<Marca to="/login" label="Entrar" />
 			<main className="bienvenida mx-auto grid w-full max-w-5xl justify-items-center gap-8 px-(--margen) pb-12 text-center">
-				<div className="escena a-sangre w-screen">
+				<div className="escena a-sangre">
 					<Thumb template={HOLA} label="Una pantalla de Atekos que dice «Hola, mundo»" />
 				</div>
 				<h1 className="max-w-2xl text-[clamp(2.125rem,6vw,3.25rem)]! leading-[1.06]!">
