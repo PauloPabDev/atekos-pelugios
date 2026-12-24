@@ -8,6 +8,7 @@ import { Status } from '../../components/Status'
 import { useLiveDisplay } from '../../hooks/useLive'
 import { resetDisplay } from './client'
 import { EXPLAIN } from './common'
+import { AdvancedTab } from './AdvancedTab'
 import { Constants } from './Constants'
 import { useCopy } from './copy'
 import type { D } from './DisplayLayout'
@@ -22,6 +23,7 @@ const RESET_EXPLAIN: Record<string, string> = {
 export function SettingsTab({ d }: { d: D }) {
 	return (
 		<div className="space-y-8">
+			<AdvancedTab d={d} />
 			<General d={d} />
 			<Screen d={d} />
 			<Constants d={d} />

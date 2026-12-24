@@ -4,13 +4,14 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { Permission, SharedList, SharedView } from '@atekos/shared'
 import type { ServerVars } from '@atekos/shared/v2'
 import * as api from '../../api'
+import { Placa } from '../../dicho/Placa'
 import { Problems } from '../../components/Problems'
 import { EmptyState, Loading, PageHeader } from '../../components/ui'
 import { useTitle } from '../../hooks/useTitle'
 import { NO_DEVICE } from '../community/common'
 import { EXPLAIN } from '../display/common'
 import { EnginePreview } from '../display/EnginePreview'
-import { LiveData, preview, templateDocs } from '../screen/LiveData'
+import { colorOf, LiveData, preview, templateDocs } from '../screen/LiveData'
 import { ScreenPage } from '../screen/ScreenPage'
 import { useAutoSend } from '../screen/useAutoSend'
 import { Online } from '../Displays'
@@ -145,14 +146,16 @@ function Screen({ view, vars }: { view: SharedView; vars?: ServerVars }) {
 			<figcaption className="flex flex-wrap items-center justify-center gap-2 text-sm">
 				<strong>{view.name}</strong> de {view.owner} <Online online={view.online} />
 			</figcaption>
-			<EnginePreview
-				deviceId={NO_DEVICE}
-				template={view.template}
-				vars={vars ?? view.vars}
-				assets={NO_META}
-				data={assets.data ?? NO_ASSETS}
-				label={`Pantalla ${view.name}`}
-			/>
+			<Placa online={view.online}>
+				<EnginePreview
+					deviceId={NO_DEVICE}
+					template={view.template}
+					vars={vars ?? view.vars}
+					assets={NO_META}
+					data={assets.data ?? NO_ASSETS}
+					label={`Pantalla ${view.name}`}
+				/>
+			</Placa>
 			<Problems lines={api.errorLines(assets.error)} />
 		</figure>
 	)
@@ -243,6 +246,7 @@ function Home({ view, run }: Actions) {
 
 	return (
 		<ScreenPage
+			color={colorOf(docs, vars)}
 			screen={<Screen view={view} vars={vars} />}
 			data={
 				<>

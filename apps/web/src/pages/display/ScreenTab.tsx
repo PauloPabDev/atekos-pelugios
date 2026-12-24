@@ -3,8 +3,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Send, ServerVars, TemplateAlert } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
+import { Placa } from '../../dicho/Placa'
 import { useLiveDisplay } from '../../hooks/useLive'
-import { LiveData, preview, templateDocs } from '../screen/LiveData'
+import { colorOf, LiveData, preview, templateDocs } from '../screen/LiveData'
 import { ScreenPage } from '../screen/ScreenPage'
 import { useAutoSend } from '../screen/useAutoSend'
 import { LEVEL_BADGE, LEVEL_LABEL } from './alerts'
@@ -73,26 +74,19 @@ export function ScreenTab({ d }: { d: D }) {
 
 	return (
 		<ScreenPage
+			color={colorOf(docs, vars)}
 			screen={
-				<div className="relative">
-					<div className={online ? undefined : 'opacity-60 grayscale'}>
-						<EnginePreview
-							deviceId={d.deviceId}
-							template={d.template}
-							vars={vars}
-							assets={d.assets}
-							zoom={2}
-							sim={sim}
-							onOutput={onOutput}
-						/>
-					</div>
-					{!online && (
-						<span className="badge absolute top-3 left-1/2 -translate-x-1/2 shadow-sm">
-							<span className="dot" aria-hidden="true" />
-							Sin conexión
-						</span>
-					)}
-				</div>
+				<Placa online={online}>
+					<EnginePreview
+						deviceId={d.deviceId}
+						template={d.template}
+						vars={vars}
+						assets={d.assets}
+						zoom={2}
+						sim={sim}
+						onOutput={onOutput}
+					/>
+				</Placa>
 			}
 			data={
 				<>

@@ -7,13 +7,13 @@ const ITEMS: { to: string; icon: IconName; title: string; desc: string }[] = [
 	{ to: 'plantillas', icon: 'cube', title: 'Editor de escenas', desc: 'Diseña una escena con capas o en JSON.' },
 	{ to: 'acciones', icon: 'bolt', title: 'Acciones', desc: 'Lleva lo que pasa en la pantalla a una URL (webhooks).' },
 	{ to: 'actividad', icon: 'alert', title: 'Actividad', desc: 'Eventos, avisos y conexiones de la placa.' },
-	{ to: 'ajustes', icon: 'shield', title: 'Ajustes', desc: 'Nombre, brillo, memoria, reinicio y borrar.' },
+	{ to: 'automatizar', icon: 'key', title: 'Automatizar', desc: 'Manda datos desde n8n, un script u otra IA.' },
 ]
 
 export function AdvancedTab({ d }: { d: D }) {
 	const base = `/displays/${d.deviceId}`
 	return (
-		<ul aria-label="Avanzado" className="grid gap-3 sm:grid-cols-2">
+		<ul aria-label="Más de esta pantalla" className="grid gap-3 sm:grid-cols-2">
 			{ITEMS.map((i) => (
 				<li key={i.to}>
 					<Link to={`${base}/${i.to}`} className="card flex items-start gap-3 p-4 hover:bg-subtle">

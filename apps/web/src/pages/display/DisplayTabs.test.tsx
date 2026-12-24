@@ -101,8 +101,13 @@ test('la cabecera dice si está en línea, qué escena usa y la señal que infor
 
 	expect(await screen.findByText('Un mensaje y una luz', { exact: false })).toBeInTheDocument()
 	expect(screen.getByText('En línea')).toBeInTheDocument()
-	for (const tab of ['Pantalla', 'Escena', 'Compartir', 'Automatizar', 'Avanzado'])
-		expect(screen.getByRole('link', { name: tab })).toBeInTheDocument()
+	const bar = screen.getByRole('navigation', { name: 'Esta pantalla' })
+	expect(
+		within(bar)
+			.getAllByRole('link')
+			.map((a) => a.textContent),
+	).toEqual(['Ahora', 'Plantillas', 'Compartir', 'Conectar', 'Ajustes'])
+	expect(within(bar).getByRole('link', { name: 'Ahora' })).toHaveAttribute('aria-current', 'page')
 
 	// sin sondeo: el flujo en vivo trae la señal
 	await screen.findByRole('heading', { name: 'Datos en vivo' })
@@ -539,13 +544,14 @@ test('Compartir: las personas y los enlaces de esta pantalla, en una pestaña', 
 	expect(screen.getByRole('link', { name: /Ver todos/ })).toHaveAttribute('href', '/enlaces')
 })
 
-test('las secciones de «Avanzado» dejan marcada su pestaña y llevan de vuelta', async () => {
+test('lo que cuelga de «Ajustes» deja marcada su palabra y lleva de vuelta', async () => {
 	mock()
-	renderApp(`${page}/ajustes`)
+	renderApp(`${page}/actividad`)
 
-	const back = await screen.findByRole('link', { name: '← Avanzado' })
-	expect(back).toHaveAttribute('href', `${page}/avanzado`)
-	expect(screen.getByRole('link', { name: 'Avanzado' })).toHaveAttribute('aria-current', 'page')
+	const back = await screen.findByRole('link', { name: '← Ajustes' })
+	expect(back).toHaveAttribute('href', `${page}/ajustes`)
+	const bar = screen.getByRole('navigation', { name: 'Esta pantalla' })
+	expect(within(bar).getByRole('link', { name: 'Ajustes' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('las direcciones de antes llevan a su pestaña nueva', async () => {

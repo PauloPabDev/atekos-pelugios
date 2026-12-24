@@ -1,13 +1,15 @@
+import type { CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch } from 'react-router'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useMatch } from 'react-router'
 import type { User } from '@atekos/shared'
 import * as api from './api'
-import { BrandMark, Icon, type IconName } from './components/Icon'
+import { BrandMark } from './components/Icon'
 import { ClaimedWatcher } from './components/ClaimedWatcher'
 import { LiveBanner } from './components/LiveBanner'
 import { TitleAnnouncer } from './components/TitleAnnouncer'
 import { ToastProvider } from './components/Toasts'
 import { Loading } from './components/ui'
+import { Barra, useScreenBase } from './dicho/Barra'
 import { LiveProvider, useLive } from './hooks/useLive'
 import { Account } from './pages/Account'
 import { AddDisplay } from './pages/AddDisplay'
@@ -65,8 +67,8 @@ export function App() {
 					<Route path="*" element={<NotFound />} />
 				</Route>
 				<Route element={<Session />}>
-					{/* Pantallas es el inicio */}
-					<Route index element={<Navigate to="/displays" replace />} />
+					{/* El inicio: la única pantalla, o la lista */}
+					<Route index element={<Home />} />
 					<Route path="/displays" element={<Displays />} />
 					<Route path="/anadir" element={<AddDisplay />} />
 					<Route path="/cuenta" element={<Account />} />
@@ -127,101 +129,66 @@ export function App() {
 	)
 }
 
-// Las tres secciones: lo que un cliente hace (Cuenta va en el avatar). `also` son las rutas que cuelgan de cada una
-const TABS: { to: string; label: string; icon: IconName; also: RegExp }[] = [
-	{
-		to: '/displays',
-		label: 'Mis pantallas',
-		icon: 'screen',
-		also: /^\/(displays|anadir|compartidas|salas|enlaces)(\/|$)/,
-	},
-	{ to: '/plantillas', label: 'Escenas', icon: 'cube', also: /^\/(plantillas|galeria|plaza)(\/|$)/ },
-	{ to: '/conectar', label: 'Conectar', icon: 'bot', also: /^\/(conectar|tokens|autorizar)(\/|$)/ },
-]
-
-// Marco común: barra lateral en escritorio; en el móvil, cabecera arriba (56 px) y pestañas abajo (el pulgar llega)
+// Marco común: «Atekos» arriba (lleva a todas las pantallas), la página, y la barra de palabras de la pantalla
 function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
-	const tabs = !!user && nav
 	const { pathname } = useLocation()
 	const { status } = useLive()
-	// El editor de escenas es una tarea enfocada: en el móvil sin pestañas abajo, y su barra de guardar ocupa su sitio
+	const base = useScreenBase()
+	// El editor de plantillas es una tarea enfocada: sin barra, su barra de guardar ocupa ese sitio
 	const editor = !!useMatch('/displays/:deviceId/plantillas/:templateId')
 	const onLibrary = !!useMatch('/plantillas/:itemId')
 	// El editor visual de capas necesita más ancho que el resto
 	const wide = !!useMatch('/displays/:deviceId/plantillas/*') || onLibrary
+	const bar = user && nav && !editor ? base : undefined
 
 	return (
-		<div className={tabs ? 'min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]' : 'min-h-dvh'}>
+		<div className="min-h-dvh" style={{ '--barra': bar ? 'var(--nav)' : '0px' } as CSSProperties}>
 			<a
 				href="#contenido"
-				className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-lg"
+				className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-xl focus:bg-fg focus:px-4 focus:py-3 focus:text-canvas"
 			>
 				Saltar al contenido
 			</a>
-			<header
-				className={`sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-surface px-4 ${
-					tabs ? 'lg:h-dvh lg:flex-col lg:items-stretch lg:gap-1 lg:border-r lg:border-b-0 lg:px-3 lg:py-5' : ''
-				}`}
-			>
-				<Link to="/" className={`flex items-center gap-2.5 rounded-md px-1 ${tabs ? 'lg:mb-5' : ''}`}>
+			<header className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-1.5 sm:px-6 lg:px-10">
+				<Link to="/displays" className="flex min-h-11 items-center gap-2.5 rounded-md text-lg font-extrabold">
 					<BrandMark />
 				</Link>
-				{tabs && (
-					<nav
-						aria-label="Principal"
-						className={`fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-line bg-surface px-2 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] lg:static lg:flex lg:flex-col lg:gap-0.5 lg:border-0 lg:p-0 ${editor ? 'max-lg:hidden' : ''}`}
-					>
-						{TABS.map(({ to, label, icon, also }) => (
-							<NavLink
-								key={to}
-								to={to}
-								className={({ isActive }) =>
-									`flex h-12 flex-col items-center justify-center gap-0.5 rounded-md text-[11px] font-medium transition-colors lg:h-10 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:text-sm ${
-										isActive || also.test(pathname) || (to === '/displays' && pathname === '/')
-											? 'text-fg lg:bg-subtle'
-											: 'text-fg-subtle hover:text-fg lg:text-fg-muted lg:hover:bg-subtle'
-									}`
-								}
-							>
-								<Icon name={icon} size={20} />
-								{label}
-							</NavLink>
-						))}
-					</nav>
+				{user ? (
+					<Link to="/cuenta" className="flex min-h-11 min-w-0 items-center rounded-md text-base font-semibold">
+						<span className="truncate">
+							<span className="sr-only">Mi cuenta: </span>
+							{user.username}
+						</span>
+					</Link>
+				) : (
+					<Link to={`/login?next=${encodeURIComponent(pathname)}`} className="btn btn-primary">
+						Entrar
+					</Link>
 				)}
-				<div
-					className={`ml-auto flex items-center gap-2 ${tabs ? 'lg:mt-auto lg:ml-0 lg:border-t lg:border-line lg:pt-3' : ''}`}
-				>
-					{user ? (
-						<Link
-							to="/cuenta"
-							className="flex min-w-0 items-center gap-2 rounded-md text-sm font-medium lg:flex-1 lg:px-1"
-						>
-							<span
-								aria-hidden="true"
-								className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-hover"
-							>
-								{user.username.slice(0, 1).toUpperCase()}
-							</span>
-							<span className="max-w-32 truncate max-sm:sr-only">{user.username}</span>
-						</Link>
-					) : (
-						<Link to={`/login?next=${encodeURIComponent(pathname)}`} className="btn btn-primary">
-							Entrar
-						</Link>
-					)}
-				</div>
 			</header>
 			<main
 				id="contenido"
 				tabIndex={-1}
-				className={`mx-auto w-full ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-4 py-6 outline-none sm:px-6 lg:px-10 lg:py-10 ${tabs ? (editor ? 'lg:pb-12' : 'pb-28 lg:pb-12') : ''}`}
+				className={`mx-auto w-full ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-4 py-4 outline-none sm:px-6 lg:px-10 lg:py-8 ${bar ? 'pb-28' : 'pb-12'}`}
 				data-live={status}
 			>
 				<Outlet />
 			</main>
+			{bar && <Barra base={bar} />}
 		</div>
 	)
+}
+
+// Con una sola pantalla se entra directo a ella; con ninguna o varias, a la lista
+function Home() {
+	const own = useQuery({ queryKey: ['displays'], queryFn: api.listDisplays })
+	const shared = useQuery({ queryKey: ['shared'], queryFn: api.listShared, retry: false })
+	if (own.isPending || shared.isPending) return <Loading />
+	const theirs = shared.data?.displays ?? []
+	// una invitación por aceptar se ve en la lista
+	const only = (own.data?.length ?? 0) + theirs.length === 1 && !shared.data?.invitations.length
+	const to = only ? (own.data?.[0] ? `/displays/${own.data[0].deviceId}` : `/compartidas/${theirs[0]!.id}`) : '/displays'
+	return <Navigate to={to} replace />
 }
 
 // Rutas protegidas: sin sesión (/auth/me → 401) redirige a /login?next=<ruta> para volver tras entrar

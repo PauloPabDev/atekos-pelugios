@@ -59,8 +59,8 @@ const V2 = {
 	actividad: ActivityTab,
 	ajustes: SettingsTab,
 }
-// Lo que cuelga de «Avanzado»: la pestaña sigue marcada y hay vuelta atrás
-const UNDER_ADVANCED = new Set(['acciones', 'actividad', 'ajustes', 'plantillas'])
+// Lo que cuelga de «Ajustes»: la barra lo marca y hay vuelta atrás
+const UNDER_ADVANCED = new Set(['acciones', 'actividad', 'automatizar', 'avanzado', 'plantillas'])
 // Las rutas de antes llevan a su sitio nuevo
 const MOVED: Record<string, string> = {
 	control: '',
@@ -172,7 +172,7 @@ export function DisplayLayout() {
 	const v2 = (display.data as { protocol?: number } | undefined)?.protocol === 2
 	const tabs: readonly (readonly [string, string])[] = v2 ? TABS_V2 : TABS_V1
 	const under = v2 && UNDER_ADVANCED.has(tab)
-	useTitle(tabs.find(([to]) => to === tab)?.[1], display.data?.name)
+	useTitle(tab === 'ajustes' && v2 ? 'Ajustes' : tabs.find(([to]) => to === tab)?.[1], display.data?.name)
 
 	const back = { back: '/displays', backLabel: 'Volver a mis pantallas', icon: 'screen' } as const
 	// Con datos ya cargados, un fallo al recargar no desmonta las pestañas (perderían los borradores)
@@ -201,48 +201,47 @@ export function DisplayLayout() {
 
 	return (
 		<>
-			<EntityHeader
-				{...back}
-				tone={d.online ? 'success' : 'neutral'}
-				title={d.name}
-				status={
-					v2 ? undefined : d.online ? `Muestra «${d.template.id}»` : `Desconectada, ${lastSeen(d.lastSeenAt)}`
-				}
-				control={
-					<>
-						{!v2 && (
+			{v2 ? (
+				// El nombre y cómo está; lo demás se recorre con la barra de palabras
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<h1 className="mr-auto min-w-0 text-lg wrap-anywhere">{d.name}</h1>
+					<SharedBadge deviceId={deviceId} />
+					<ConnectionBadge displayId={deviceId} online={d.online} lastSeenAt={d.lastSeenAt} />
+				</div>
+			) : (
+				<EntityHeader
+					{...back}
+					tone={d.online ? 'success' : 'neutral'}
+					title={d.name}
+					status={d.online ? `Muestra «${d.template.id}»` : `Desconectada, ${lastSeen(d.lastSeenAt)}`}
+					control={
+						<>
 							<span className="badge">
 								{/* En el móvil, entera, dejaba el nombre de la pantalla en «Vie…» */}
 								1.x<span className="max-sm:sr-only">&nbsp;(histórico)</span>
 							</span>
+							<ConnectionBadge displayId={deviceId} online={d.online} lastSeenAt={d.lastSeenAt} />
+						</>
+					}
+					sticky={!editing}
+				>
+					<SectionTabs
+						label={`Secciones de «${d.name}»`}
+						tabs={tabs.map(([to, label]) =>
+							to ? { to: `${base}/${to}`, label, dirty: hasDraft(`${base}/${to}`) } : { to: base, label, end: true },
 						)}
-						{v2 && <SharedBadge deviceId={deviceId} />}
-						<ConnectionBadge displayId={deviceId} online={d.online} lastSeenAt={d.lastSeenAt} />
-					</>
-				}
-				sticky={!editing}
-			>
-				<SectionTabs
-					label={`Secciones de «${d.name}»`}
-					tabs={tabs.map(([to, label]) =>
-						// Dentro de «Avanzado» su pestaña apunta a la página abierta, así se ve marcada
-						under && to === 'avanzado'
-							? { to: `${base}/${tab}`, label }
-							: to
-								? { to: `${base}/${to}`, label, dirty: hasDraft(`${base}/${to}`) }
-								: { to: base, label, end: true },
-					)}
-				/>
-			</EntityHeader>
+					/>
+				</EntityHeader>
+			)}
 			{v2 && tab !== 'plantillas' && <Summary d={d2} />}
-			<div className="mt-6 space-y-6">
+			<div className="mt-4 space-y-6">
 				{/* key: al pasar a otra pantalla, las pestañas se montan de cero (sin borradores de la anterior) */}
 				<div key={deviceId}>
 					{Own ? (
 						<>
-							{under && (
-								<Link to={`${base}/avanzado`} className="link mb-4 inline-block">
-									← Avanzado
+							{under && tab !== 'ajustes' && (
+								<Link to={`${base}/ajustes`} className="link mb-4 inline-flex min-h-11 items-center">
+									← Ajustes
 								</Link>
 							)}
 							<Own d={d2} />

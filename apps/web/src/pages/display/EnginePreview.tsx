@@ -140,7 +140,7 @@ export function EnginePreview({
 
 	return (
 		<div className="space-y-2">
-			<div className="mx-auto w-fit max-w-full rounded-xl bg-zinc-900 p-2">
+			<div className="marco mx-auto w-fit max-w-full rounded-xl bg-zinc-900 p-2">
 				<canvas
 					ref={canvas}
 					role="img"

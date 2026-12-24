@@ -51,6 +51,12 @@ const asDraft = (v: VarsValue) => (typeof v === 'boolean' ? v : fieldText(v))
 
 export const templateDocs = (template: TemplateV2) => deriveTemplateDocs(template)
 
+/** El color que la plantilla puesta tiene como dato, si tiene alguno */
+export function colorOf(docs: TemplateDocs, vars: Record<string, unknown>) {
+	const v = docs.vars.find((v) => toField(v).type === 'color')
+	return v && (vars[v.name] ?? v.initial)
+}
+
 /** Lo que se está escribiendo y ya vale: la vista previa lo enseña antes de que llegue la respuesta */
 export function preview(docs: TemplateDocs, drafts: AutoSend['drafts']) {
 	const out: Record<string, VarsValue> = {}

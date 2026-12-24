@@ -59,10 +59,13 @@ export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
 export function BrandMark() {
 	return (
 		<>
-			<span className="grid size-7 place-items-center rounded-md bg-primary text-on-primary">
-				<Icon name="bolt" size={16} />
-			</span>
-			<span className="text-[15px] font-semibold tracking-tight">atekos</span>
+			{/* la pantalla con su palabra */}
+			<svg viewBox="0 0 28 17" aria-hidden="true" className="w-[1.875rem] fill-fg">
+				<rect width="28" height="17" rx="4" />
+				<rect x="4" y="7" width="3" height="3" className="fill-canvas" />
+				<rect x="9" y="7" width="10" height="3" className="fill-canvas" />
+			</svg>
+			<span>Atekos</span>
 		</>
 	)
 }

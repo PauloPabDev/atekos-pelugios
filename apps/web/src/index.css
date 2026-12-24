@@ -1,46 +1,97 @@
 @import 'tailwindcss';
 
-/* Grafito: neutros zinc, acento índigo, bordes de 1px y sombras mínimas.
-   Los colores van por nombre semántico (canvas, surface, line, fg, brand…), nunca por tono suelto:
-   así el modo oscuro (más abajo) solo redefine las variables. */
-@theme {
-	--font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-	--font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+/* «Dicho y hecho»: el fondo es el color que muestra la pantalla (--k) y lo que está en tinta se toca y cambia.
+   Los colores van por nombre semántico (canvas, surface, line, fg…): el modo oscuro solo cambia --g, --ink, --ch y --cht. */
+@property --k {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #ffc93d;
+}
 
-	--color-canvas: #fafafa;
-	--color-surface: #ffffff;
-	--color-subtle: #f4f4f5;
-	--color-line: #e4e4e7;
-	--color-line-strong: #d4d4d8;
-	/* El borde de lo que se toca (campos, interruptor apagado): 3:1 contra el fondo, WCAG 1.4.11 */
-	--color-field: #84848e;
-	--color-fg: #18181b;
-	--color-fg-muted: #52525b;
-	--color-fg-subtle: #71717a;
+:root {
+	--neg: #15102b;
+	--g: var(--k);
+	--ink: var(--neg);
+	/* la pastilla de lo que se cambia y su letra */
+	--ch: var(--neg);
+	--cht: var(--k);
+	--rojo: #7a0f1f;
+	--nav: 3.75rem;
+	/* dentro de la bandeja, papel y tinta se cambian */
+	--bandeja-tinta: var(--g);
+	--bandeja-papel: var(--ink);
+	transition: --k 0.45s ease;
+}
 
-	--color-primary: #18181b;
-	--color-primary-hover: #3f3f46;
-	--color-on-primary: #ffffff;
-	--color-brand: #4f46e5;
-	--color-brand-hover: #4338ca;
-	--color-brand-soft: #eef2ff;
-	--color-brand-line: #c7d2fe;
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		color-scheme: dark;
+		--g: #15102b;
+		--ink: #f6f2ff;
+		--ch: var(--k);
+		--cht: #15102b;
+		--rojo: #ffb0b8;
+	}
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--g: #15102b;
+	--ink: #f6f2ff;
+	--ch: var(--k);
+	--cht: #15102b;
+	--rojo: #ffb0b8;
+}
 
-	--color-success: #16a34a;
-	--color-success-fg: #15803d;
-	--color-success-soft: #f0fdf4;
-	--color-success-line: #bbf7d0;
-	--color-danger: #dc2626;
-	--color-danger-hover: #b91c1c;
-	--color-danger-fg: #b91c1c;
-	--color-danger-soft: #fef2f2;
-	--color-danger-line: #fecaca;
-	--color-warning-fg: #92400e;
-	--color-warning-soft: #fffbeb;
-	--color-warning-line: #fde68a;
+/* inline: las utilidades leen las variables donde se usan, así siguen al color de la pantalla */
+@theme inline {
+	--font-sans: 'Anybody', 'Arial Narrow', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	--font-pixel: 'Jersey 20', ui-monospace, monospace;
+
+	/* Nada por debajo de 13px; el cuerpo, 17px */
+	--text-xs: 0.8125rem;
+	--text-xs--line-height: 1.45;
+	--text-sm: 0.9375rem;
+	--text-sm--line-height: 1.5;
+	--text-base: 1.0625rem;
+	--text-base--line-height: 1.5;
+
+	--color-canvas: var(--g);
+	--color-surface: var(--g);
+	--color-subtle: color-mix(in oklab, var(--ink) 8%, var(--g));
+	--color-line: color-mix(in oklab, var(--ink) 24%, var(--g));
+	--color-line-strong: color-mix(in oklab, var(--ink) 45%, var(--g));
+	/* El borde de lo que se toca: 3:1 contra el fondo, WCAG 1.4.11 */
+	--color-field: var(--ink);
+	--color-fg: var(--ink);
+	--color-fg-muted: color-mix(in oklab, var(--ink) 82%, var(--g));
+	--color-fg-subtle: color-mix(in oklab, var(--ink) 82%, var(--g));
+
+	--color-primary: var(--ink);
+	--color-primary-hover: color-mix(in oklab, var(--ink) 86%, var(--g));
+	--color-on-primary: var(--g);
+	--color-brand: var(--ink);
+	--color-brand-hover: var(--ink);
+	--color-brand-soft: color-mix(in oklab, var(--ink) 10%, var(--g));
+	--color-brand-line: color-mix(in oklab, var(--ink) 45%, var(--g));
+
+	/* Sin colores de estado sobre un fondo que cambia: lo dicen las palabras y la tinta */
+	--color-success: var(--ink);
+	--color-success-fg: var(--ink);
+	--color-success-soft: color-mix(in oklab, var(--ink) 8%, var(--g));
+	--color-success-line: var(--ink);
+	--color-danger: var(--rojo);
+	--color-danger-hover: var(--rojo);
+	--color-danger-fg: var(--rojo);
+	--color-danger-soft: var(--g);
+	--color-danger-line: var(--rojo);
+	--color-warning-fg: var(--ink);
+	--color-warning-soft: color-mix(in oklab, var(--ink) 8%, var(--g));
+	--color-warning-line: var(--ink);
 
 	--animate-fade-out: fade-out 400ms ease 3s forwards;
 	--animate-fade-in: fade-in 160ms ease-out;
+	--animate-sube: sube 220ms ease-out;
 	/* Destello de lo que llega en vivo; se usa con motion-safe: */
 	--animate-flash: flash 1.2s ease-out;
 
@@ -53,6 +104,11 @@
 		from {
 			opacity: 0;
 			transform: translateY(2px);
+		}
+	}
+	@keyframes sube {
+		from {
+			translate: 0 30px;
 		}
 	}
 	@keyframes celebrate {
@@ -76,79 +132,12 @@
 	mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
 }
 
-/* Modo oscuro: automático según el sistema, y fijable con <html data-theme="dark|light"> (Cuenta) */
-@layer base {
-	@media (prefers-color-scheme: dark) {
-		:root:not([data-theme='light']) {
-			color-scheme: dark;
-			--color-canvas: #0c0c0f;
-			--color-surface: #151519;
-			--color-subtle: #1e1e24;
-			--color-line: #2b2b33;
-			--color-line-strong: #41414c;
-			--color-field: #73737f;
-			--color-fg: #f4f4f5;
-			--color-fg-muted: #b4b4bd;
-			--color-fg-subtle: #9393a0;
-			--color-primary: #f4f4f5;
-			--color-primary-hover: #d4d4d8;
-			--color-on-primary: #18181b;
-			--color-brand: #818cf8;
-			--color-brand-hover: #a5b4fc;
-			--color-brand-soft: #1f1f48;
-			--color-brand-line: #3b3b82;
-			--color-success: #22c55e;
-			--color-success-fg: #4ade80;
-			--color-success-soft: #0e2a19;
-			--color-success-line: #1d5a34;
-			--color-danger: #ef4444;
-			--color-danger-hover: #dc2626;
-			--color-danger-fg: #f87171;
-			--color-danger-soft: #2c1214;
-			--color-danger-line: #6b2024;
-			--color-warning-fg: #fbbf24;
-			--color-warning-soft: #2b2110;
-			--color-warning-line: #6b4a12;
-		}
-	}
-	:root[data-theme='dark'] {
-		color-scheme: dark;
-		--color-canvas: #0c0c0f;
-		--color-surface: #151519;
-		--color-subtle: #1e1e24;
-		--color-line: #2b2b33;
-		--color-line-strong: #41414c;
-		--color-field: #73737f;
-		--color-fg: #f4f4f5;
-		--color-fg-muted: #b4b4bd;
-		--color-fg-subtle: #9393a0;
-		--color-primary: #f4f4f5;
-		--color-primary-hover: #d4d4d8;
-		--color-on-primary: #18181b;
-		--color-brand: #818cf8;
-		--color-brand-hover: #a5b4fc;
-		--color-brand-soft: #1f1f48;
-		--color-brand-line: #3b3b82;
-		--color-success: #22c55e;
-		--color-success-fg: #4ade80;
-		--color-success-soft: #0e2a19;
-		--color-success-line: #1d5a34;
-		--color-danger: #ef4444;
-		--color-danger-hover: #dc2626;
-		--color-danger-fg: #f87171;
-		--color-danger-soft: #2c1214;
-		--color-danger-line: #6b2024;
-		--color-warning-fg: #fbbf24;
-		--color-warning-soft: #2b2110;
-		--color-warning-line: #6b4a12;
-	}
-}
-
 /* Sin animaciones para quien lo pide */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	::before,
-	::after {
+	::after,
+	:root {
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
@@ -163,19 +152,22 @@
 	}
 
 	body {
-		@apply bg-canvas font-sans text-fg antialiased;
+		@apply overflow-x-clip bg-canvas font-sans text-base font-medium text-fg antialiased;
 	}
 
 	:focus-visible {
-		@apply outline-2 outline-offset-2 outline-brand;
+		outline: 3px solid var(--ink);
+		outline-offset: 3px;
+		border-radius: 6px;
 	}
 
 	h1 {
-		@apply text-2xl font-semibold tracking-tight text-fg;
+		@apply text-[1.75rem] leading-tight font-bold tracking-tight text-fg;
+		font-stretch: 88%;
 	}
 
 	h2 {
-		@apply text-base font-semibold text-fg;
+		@apply text-lg leading-snug font-semibold text-fg;
 	}
 
 	h3 {
@@ -195,7 +187,7 @@
 	select,
 	textarea {
 		@apply block w-full rounded-md border border-field bg-surface px-3 text-base text-fg shadow-xs transition-[border-color,box-shadow] placeholder:text-fg-subtle sm:text-sm;
-		@apply focus:border-brand focus:ring-3 focus:ring-brand/15;
+		@apply focus:border-fg;
 	}
 
 	input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
@@ -209,17 +201,17 @@
 
 	/* Los editores JSON llevan spellCheck={false}: letra monoespaciada sobre gris */
 	textarea[spellcheck='false'] {
-		@apply bg-canvas font-mono text-[13px] sm:text-[13px];
+		@apply bg-subtle font-mono text-[0.8125rem] sm:text-[0.8125rem];
 		tab-size: 2;
 	}
 
 	[aria-invalid='true'] {
-		@apply border-danger focus:border-danger focus:ring-danger/15;
+		@apply border-2 border-danger focus:border-danger;
 	}
 
 	select {
 		@apply appearance-none bg-no-repeat pr-9;
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2371717a' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23807a96' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 		background-position: right 0.625rem center;
 	}
 
@@ -284,97 +276,99 @@
 }
 
 @layer components {
-	/* Botones: base + variante. 44px en el móvil, 36px desde sm */
+	/* Botones: base + variante. 44px como mínimo */
 	.btn {
-		@apply inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-medium whitespace-nowrap transition-colors select-none sm:h-9 sm:px-3.5;
+		@apply inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[0.875rem] px-5 text-sm font-semibold whitespace-nowrap transition-colors select-none;
 		@apply disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress;
 	}
 
 	.btn-primary {
-		@apply bg-primary text-on-primary shadow-xs hover:bg-primary-hover;
+		@apply bg-primary text-on-primary hover:bg-primary-hover;
 	}
 
 	.btn-secondary {
-		@apply border border-line bg-surface text-fg shadow-xs hover:bg-subtle;
+		@apply text-fg shadow-[inset_0_0_0_2px_var(--ink)] hover:bg-subtle;
 	}
 
 	.btn-ghost {
-		@apply text-fg-muted hover:bg-subtle hover:text-fg;
+		@apply px-3 text-fg underline decoration-2 underline-offset-[5px] hover:bg-subtle;
 	}
 
 	.btn-danger {
-		@apply bg-danger text-white shadow-xs hover:bg-danger-hover;
+		@apply bg-danger text-canvas hover:bg-danger-hover;
 	}
 
 	.btn-danger-outline {
-		@apply border border-line bg-surface text-danger-fg shadow-xs hover:border-danger-line hover:bg-danger-soft;
+		@apply text-danger-fg shadow-[inset_0_0_0_2px_var(--rojo)] hover:bg-subtle;
 	}
 
 	.btn-icon {
-		@apply w-11 px-0 sm:w-9 sm:px-0;
+		@apply w-11 px-0;
 	}
 
 	.link {
-		@apply font-medium text-brand underline-offset-4 hover:text-brand-hover hover:underline;
+		@apply font-semibold text-fg underline decoration-2 underline-offset-[5px];
 	}
 
+	/* No hay tarjetas: lo que antes era una caja es un tramo de página separado por una raya */
 	.card {
-		@apply rounded-lg border border-line bg-surface shadow-xs;
+		@apply border-t-2 border-line;
 	}
 
 	/* Campo con su etiqueta encima: <label className="field">Nombre<input …/></label> */
 	.field {
-		@apply flex flex-col gap-1.5 text-sm font-medium text-fg;
+		@apply flex flex-col gap-1.5 text-sm font-semibold text-fg;
 	}
 
 	/* Casilla con su texto al lado, toda la fila tocable */
 	.check {
-		@apply flex min-h-11 cursor-pointer items-center gap-3 text-sm text-fg sm:min-h-9;
+		@apply flex min-h-11 cursor-pointer items-center gap-3 text-sm text-fg;
 	}
 
 	.badge {
-		@apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-medium whitespace-nowrap text-fg-muted;
+		@apply inline-flex items-center gap-1.5 rounded-full border-2 border-line px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-fg;
 	}
 
 	.badge-success {
-		@apply border-success-line bg-success-soft text-success-fg;
+		@apply border-success-line;
 	}
 
 	.badge-brand {
-		@apply border-brand-line bg-brand-soft text-brand-hover;
+		@apply border-fg bg-fg text-canvas;
 	}
 
 	.badge-warning {
-		@apply border-warning-line bg-warning-soft text-warning-fg;
+		@apply border-dashed border-warning-line;
 	}
 
 	.badge-danger {
-		@apply border-danger-line bg-danger-soft text-danger-fg;
+		@apply border-danger-line text-danger-fg;
 	}
 
 	/* Identificadores técnicos (ids, prefijos de token, deviceId) */
 	.mono {
-		@apply rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg-muted;
+		@apply rounded bg-subtle px-1.5 py-0.5 font-mono text-xs text-fg;
 	}
 
+	/* Apagado: un aro; encendido: relleno. No depende del color */
 	.dot {
-		@apply size-2 shrink-0 rounded-full bg-line-strong;
+		@apply size-2.5 shrink-0 rounded-full border-2 border-fg;
 	}
 
 	.dot-on {
-		@apply bg-success;
+		@apply bg-fg;
 	}
 
 	.dot-live {
-		@apply bg-success shadow-[0_0_0_3px_rgb(22_163_74/0.18)];
+		@apply bg-fg shadow-[0_0_0_3px_color-mix(in_oklab,var(--ink)_22%,transparent)];
 	}
 
 	.alert {
-		@apply rounded-md border px-3 py-2.5 text-sm;
+		@apply rounded-xl border-2 px-4 py-3 text-sm;
 	}
 
 	.alert-error {
-		@apply border-danger-line bg-danger-soft text-danger-fg;
+		@apply border-danger-line text-danger-fg;
 	}
 
 	.alert-warning {
@@ -382,7 +376,7 @@
 	}
 
 	.alert-info {
-		@apply border-line bg-subtle text-fg-muted;
+		@apply border-line bg-subtle text-fg;
 	}
 
 	/* Interruptor: <button role="switch" aria-checked> con pista y mando; el botón entero es el objetivo de 44px */
@@ -391,19 +385,19 @@
 	}
 
 	.switch-track {
-		@apply relative h-5 w-9 rounded-full bg-field transition-colors;
+		@apply relative h-6 w-10 rounded-full shadow-[inset_0_0_0_2px_var(--ink)] transition-colors;
 	}
 
 	.switch-thumb {
-		@apply absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-sm transition-transform;
+		@apply absolute top-1 left-1 size-4 rounded-full bg-fg transition-transform;
 	}
 
 	.switch[aria-checked='true'] .switch-track {
-		@apply bg-brand;
+		@apply bg-fg;
 	}
 
 	.switch[aria-checked='true'] .switch-thumb {
-		@apply translate-x-4;
+		@apply translate-x-4 bg-canvas;
 	}
 
 	.switch[aria-busy='true'] .switch-thumb {
@@ -411,19 +405,130 @@
 	}
 
 	.spinner {
-		@apply inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-line-strong border-t-fg;
+		@apply inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-line border-t-fg;
 	}
 
 	/* Pestañas de sección: enlaces (NavLink) con la activa en aria-current; en el móvil, scroll horizontal */
 	.subnav {
-		@apply -mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] max-sm:mask-fade-r sm:mx-0 sm:px-0;
+		@apply -mx-4 flex gap-1 overflow-x-auto border-b-2 border-line px-4 [scrollbar-width:none] max-sm:mask-fade-r sm:mx-0 sm:px-0;
 	}
 
 	.subnav a {
-		@apply -mb-px inline-flex h-11 shrink-0 items-center border-b-2 border-transparent px-3 text-sm font-medium text-fg-muted hover:border-line-strong hover:text-fg sm:h-10;
+		@apply -mb-0.5 inline-flex h-11 shrink-0 items-center border-b-4 border-transparent px-3 text-sm font-semibold text-fg-muted hover:text-fg;
 	}
 
 	.subnav a[aria-current='page'] {
-		@apply border-fg text-fg;
+		@apply border-fg font-extrabold text-fg;
+	}
+
+	/* La frase: toda la pantalla dicha con sus datos */
+	.frase {
+		@apply text-[clamp(2rem,8.6vw,4rem)] leading-[1.28] font-bold tracking-[-0.015em] text-pretty lg:text-[clamp(2.5rem,4.1vw,4rem)];
+		font-stretch: 88%;
+	}
+
+	.media {
+		@apply text-[clamp(1.5rem,6vw,2.5rem)] leading-[1.32] font-semibold tracking-[-0.01em] text-pretty lg:text-[clamp(1.75rem,2.7vw,2.5rem)];
+		font-stretch: 90%;
+	}
+
+	/* La palabra: lo que se toca y cambia. En línea, con letra de píxel */
+	.w {
+		display: inline;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+		background: var(--ch);
+		color: var(--cht);
+		font-family: var(--font-pixel);
+		font-size: 1.16em;
+		font-weight: 400;
+		font-stretch: normal;
+		line-height: 1.02;
+		letter-spacing: 0;
+		text-align: left;
+		border-radius: 0.16em;
+		padding: 0 0.24em 0.04em;
+		overflow-wrap: anywhere;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+
+	/* El objetivo llega a 44px aunque la letra sea pequeña */
+	button.w {
+		min-width: 2.75rem;
+		min-height: 1.3em;
+	}
+
+	button.w.num {
+		cursor: ew-resize;
+		touch-action: pan-y;
+		user-select: none;
+		white-space: nowrap;
+	}
+
+	.w[aria-expanded='true'] {
+		box-shadow:
+			0 0 0 4px var(--g),
+			0 0 0 7px var(--ink);
+	}
+
+	.w[aria-pressed='false'] {
+		background: none;
+		color: var(--ink);
+		box-shadow: inset 0 0 0 2px var(--ink);
+		text-decoration: line-through;
+		text-decoration-thickness: 0.08em;
+	}
+
+	/* La bandeja: el único contenedor. Abajo en el móvil; bajo la frase en el escritorio */
+	.bandeja {
+		@apply fixed inset-x-0 z-20 max-h-[60dvh] animate-sube overflow-y-auto rounded-t-[1.375rem] px-4 pt-3 pb-5 lg:static lg:mt-6 lg:max-h-none lg:rounded-[1.375rem] lg:px-6 lg:pt-4;
+		bottom: var(--barra, 0px);
+		background: var(--ink);
+		color: var(--g);
+	}
+
+	/* Dentro, tinta y papel cambiados: todo lo que use los colores semánticos se ve bien */
+	.bandeja > * {
+		--ink: var(--bandeja-tinta);
+		--g: var(--bandeja-papel);
+		color: var(--ink);
+	}
+
+	/* La placa: la vista en vivo */
+	.placa {
+		@apply mx-auto w-full max-w-[28.75rem] rounded-[1.25rem] p-3 lg:max-w-none lg:rounded-[1.875rem] lg:p-5;
+		background: #08060f;
+		box-shadow: inset 0 0 0 1px #ffffff26;
+	}
+
+	.placa .marco {
+		@apply w-full bg-transparent p-0;
+	}
+
+	.placa canvas {
+		display: block;
+		width: 100% !important;
+		height: auto;
+		border-radius: 9px;
+	}
+
+	/* La barra de palabras de una pantalla */
+	.palabras {
+		@apply fixed inset-x-0 bottom-0 z-30 flex justify-between overflow-x-auto border-t-[3px] border-fg bg-canvas px-2 pb-[env(safe-area-inset-bottom)] lg:justify-center lg:gap-8;
+		min-height: var(--nav);
+	}
+
+	.palabras a {
+		@apply flex min-h-11 min-w-11 flex-auto items-center justify-center px-1.5 text-[clamp(0.8125rem,3.7vw,1.0625rem)] font-semibold lg:flex-none;
+		font-stretch: 84%;
+	}
+
+	.palabras a:focus-visible {
+		outline-offset: -4px;
+	}
+
+	.palabras a[aria-current='page'] {
+		@apply font-extrabold underline decoration-4 underline-offset-[7px];
 	}
 }

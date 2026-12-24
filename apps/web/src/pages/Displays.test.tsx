@@ -35,7 +35,22 @@ test('sin pantallas: bienvenida con ayuda paso a paso y botón «Añadir pantall
 	expect(screen.getAllByRole('listitem').filter((li) => /Paso \d de 3/.test(li.textContent ?? ''))).toHaveLength(3)
 })
 
-test('/ lleva a Pantallas y la lista enseña una tarjeta por pantalla con su estado en vivo', async () => {
+test('con una sola pantalla, / entra directo a ella y la barra de palabras dice dónde estás', async () => {
+	mockFetch({
+		'GET /api/v1/auth/me': () => ({ body: user }),
+		'GET /api/v1/displays': () => ({ body: [display] }),
+		'GET /api/v1/shared': () => ({ body: { invitations: [], displays: [], blocks: [] } }),
+		[`GET ${base}`]: () => ({ body: detail }),
+	})
+	renderApp('/')
+
+	const bar = await screen.findByRole('navigation', { name: 'Esta pantalla' })
+	expect(within(bar).getByRole('link', { name: 'Ahora' })).toHaveAttribute('aria-current', 'page')
+	expect(within(bar).getByRole('link', { name: 'Ahora' })).toHaveAttribute('href', '/displays/md-34B7DA01ABCD')
+	expect(screen.getByRole('link', { name: 'Atekos' })).toHaveAttribute('href', '/displays')
+})
+
+test('la lista de pantallas enseña una tarjeta por pantalla con su estado en vivo', async () => {
 	mockFetch({
 		'GET /api/v1/auth/me': () => ({ body: user }),
 		'GET /api/v1/displays': () => ({ body: [display] }),
@@ -43,7 +58,7 @@ test('/ lleva a Pantallas y la lista enseña una tarjeta por pantalla con su est
 			body: { ...detail, template: { ...detail.template, ui: { desc: 'Muestra un mensaje' } } },
 		}),
 	})
-	renderApp('/')
+	renderApp('/displays')
 
 	const list = await screen.findByRole('list', { name: 'Pantallas' })
 	expect(await within(list).findByRole('link', { name: 'Meta' })).toHaveAttribute('href', '/displays/md-34B7DA01ABCD')
