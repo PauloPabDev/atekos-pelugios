@@ -38,9 +38,10 @@ export function SettingsTab({ d }: { d: D }) {
 	)
 }
 
-const TURNS = ['derecha', 'de lado', 'al revés', 'de lado, al otro lado']
+// Giro 0 es la placa como viene de fábrica (172×320, de pie)
+const TURNS = ['de pie', 'acostada', 'de pie, al revés', 'acostada, al revés']
 
-// «Se llama X, brilla al N % y está derecha.» El nombre se escribe en la frase; brillo y giro se mandan a la pantalla
+// «Se llama X, brilla al N % y está acostada.» El nombre se escribe en la frase; brillo y giro se mandan a la pantalla
 // al momento, así que necesitan que esté conectada
 function Phrase({ d }: { d: D }) {
 	const qc = useQueryClient()
@@ -59,9 +60,8 @@ function Phrase({ d }: { d: D }) {
 	const [turned, setTurned] = useState<number>()
 	const percent = brightness ?? reported?.brightness ?? 25
 	const fixed = d.template.screen?.brightness
-	const base = Number(d.template.screen?.rot ?? 0) || 0
 	const rot = turned ?? reported?.rot
-	const turn = rot === undefined ? 'como la puso su plantilla' : TURNS[((rot - base + 360) % 360) / 90]!
+	const turn = rot === undefined ? 'como la puso su plantilla' : TURNS[rot / 90]!
 
 	const rename = useMutation({
 		mutationFn: (name: string) => api.patchDisplay(d.deviceId, { name }),
@@ -157,7 +157,7 @@ function Phrase({ d }: { d: D }) {
 				<Bandeja title="Cómo está" onClose={() => setTray(undefined)}>
 					<div className="flex flex-wrap gap-2 py-1">
 						{TURNS.map((label, i) => {
-							const value = (base + i * 90) % 360
+							const value = i * 90
 							return (
 								<button
 									key={label}
@@ -360,9 +360,9 @@ function Danger({ d }: { d: D }) {
 						}}
 					>
 						<p className="text-sm text-fg">
-							Se borran sus plantillas, imágenes, datos, programas y acciones, y sus claves de acceso dejan de funcionar.
-							La placa se desvincula de tu cuenta y vuelve a enseñar un QR para vincularla de nuevo. No se puede
-							deshacer.
+							Se borran sus plantillas, imágenes, datos, programas y acciones, y sus claves de acceso dejan de
+							funcionar. La placa se desvincula de tu cuenta y vuelve a enseñar un QR para vincularla de nuevo. No se
+							puede deshacer.
 						</p>
 						<label className="field sm:max-w-sm">
 							Escribe «{d.name}» para confirmar

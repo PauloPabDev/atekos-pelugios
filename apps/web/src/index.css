@@ -278,7 +278,7 @@
 @layer components {
 	/* Botones: base + variante. 44px como mínimo */
 	.btn {
-		@apply inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[0.875rem] px-5 text-sm font-semibold whitespace-nowrap transition-colors select-none;
+		@apply inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[0.875rem] px-5 text-center text-sm font-semibold whitespace-nowrap transition-colors select-none max-sm:py-2 max-sm:whitespace-normal;
 		@apply disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress;
 	}
 

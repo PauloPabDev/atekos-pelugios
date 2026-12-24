@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, useLocation, useMatch, useOutletContext, useParams } from 'react-router'
 import type { DisplayDetail } from '@atekos/shared'
 import * as api from '../../api'
@@ -95,22 +94,10 @@ function Signal({ rssi }: { rssi: number }) {
 	)
 }
 
-// Plantilla activa, nombre editable y lo que la placa cuenta de sí misma (señal, firmware, desde cuándo está conectada)
+// Plantilla activa y lo que la placa cuenta de sí misma (señal, firmware, desde cuándo está conectada)
 function Summary({ d }: { d: D }) {
 	const live = useLiveDisplay(d.deviceId)
-	const qc = useQueryClient()
 	const now = useNow(30_000)
-	const [renaming, setRenaming] = useState(false)
-	const rename = useMutation({
-		mutationFn: (name: string) => api.patchDisplay(d.deviceId, { name }),
-		onSuccess: async () => {
-			await Promise.all([
-				qc.invalidateQueries({ queryKey: ['display', d.deviceId] }),
-				qc.invalidateQueries({ queryKey: ['displays'] }),
-			])
-			setRenaming(false)
-		},
-	})
 	const online = live?.online ?? d.online
 	const rssi = live?.info?.rssi ?? live?.rssi
 	const fw = live?.fw ?? d.info?.fw
@@ -120,40 +107,15 @@ function Summary({ d }: { d: D }) {
 
 	return (
 		<div className="mt-4 space-y-2">
-			{renaming ? (
-				<form
-					className="flex flex-wrap items-end gap-2"
-					onSubmit={(e) => {
-						e.preventDefault()
-						rename.mutate(String(new FormData(e.currentTarget).get('name')).trim())
-					}}
-				>
-					<label className="field min-w-0 flex-1 basis-56">
-						Nombre de la pantalla
-						<input name="name" required maxLength={80} defaultValue={d.name} autoFocus />
-					</label>
-					<button className="btn btn-primary" disabled={rename.isPending}>
-						Guardar nombre
-					</button>
-					<button type="button" className="btn btn-ghost" onClick={() => setRenaming(false)}>
-						Cancelar
-					</button>
-				</form>
-			) : (
-				<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
-					<p className="min-w-0">
-						Plantilla activa: <strong className="font-medium text-fg">{ui?.title ?? d.template.id}</strong>
-						{short && <> · {short}</>}
-					</p>
-					{online && rssi !== undefined && <Signal rssi={rssi} />}
-					{fw && <span>Firmware {fw}</span>}
-					{since && <span>Conectada {agoShort(since, now).replace('hace', 'desde hace')}</span>}
-					<button type="button" className="link" onClick={() => setRenaming(true)}>
-						Cambiar nombre
-					</button>
-				</div>
-			)}
-			<Problems lines={api.errorLines(rename.error)} />
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
+				<p className="min-w-0">
+					Plantilla activa: <strong className="font-medium text-fg">{ui?.title ?? d.template.id}</strong>
+					{short && <> · {short}</>}
+				</p>
+				{online && rssi !== undefined && <Signal rssi={rssi} />}
+				{fw && <span>Firmware {fw}</span>}
+				{since && <span>Conectada {agoShort(since, now).replace('hace', 'desde hace')}</span>}
+			</div>
 		</div>
 	)
 }

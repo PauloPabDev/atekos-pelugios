@@ -82,12 +82,12 @@ export function EmptyState({
 	action?: ReactNode
 }) {
 	return (
-		<div className="flex flex-col items-center rounded-lg border border-dashed border-line-strong bg-surface px-6 py-10 text-center">
-			<span className="mb-3 grid size-10 place-items-center rounded-lg border border-line bg-canvas text-fg-muted">
+		<div className="card py-5">
+			<p className="flex items-center gap-2 font-semibold text-fg">
 				<Icon name={icon} size={20} />
-			</span>
-			<p className="text-sm font-medium text-fg">{title}</p>
-			{children && <div className="mt-1 max-w-sm text-sm text-fg-muted">{children}</div>}
+				{title}
+			</p>
+			{children && <div className="mt-1 max-w-md text-sm text-fg-muted">{children}</div>}
 			{action && <div className="mt-4">{action}</div>}
 		</div>
 	)
