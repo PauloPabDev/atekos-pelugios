@@ -523,6 +523,63 @@
 		border-radius: 9px;
 	}
 
+	/* Lista de nombres grandes: plantillas, agentes y ajustes */
+	.opc {
+		@apply flex min-h-[4.75rem] w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left;
+	}
+
+	.opc b {
+		@apply block w-fit text-[clamp(1.625rem,7vw,2.75rem)] leading-[1.12] font-bold tracking-[-0.015em] wrap-anywhere;
+		font-stretch: 88%;
+	}
+
+	.opc small {
+		@apply block text-base text-fg-muted;
+	}
+
+	.opc[aria-pressed='true'] b {
+		background: var(--ch);
+		color: var(--cht);
+		font-family: var(--font-pixel);
+		font-weight: 400;
+		font-stretch: normal;
+		letter-spacing: 0;
+		border-radius: 0.16em;
+		padding: 0 0.24em 0.04em;
+		font-size: clamp(1.9rem, 8.2vw, 3.2rem);
+		line-height: 1.05;
+	}
+
+	.opc-mini {
+		@apply w-[6.5rem] shrink-0 overflow-hidden rounded-[0.625rem] border-[5px] border-[#08060f] bg-[#08060f] empty:invisible;
+	}
+
+	.opc-mini * {
+		max-width: 100%;
+		height: auto;
+	}
+
+	/* Una pantalla dicha dentro de la frase, con su miniatura */
+	.mia {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.22em;
+		max-width: 100%;
+		min-height: 2.75rem;
+		border-bottom: 0.07em solid currentColor;
+		line-height: 1.1;
+		vertical-align: -0.12em;
+	}
+
+	.mia-mini {
+		@apply w-[1.9em] shrink-0 overflow-hidden rounded-[0.2em] border-[0.09em] border-[#08060f] bg-[#08060f] empty:hidden;
+	}
+
+	.mia-mini * {
+		max-width: 100%;
+		height: auto;
+	}
+
 	/* La barra de palabras de una pantalla */
 	.palabras {
 		@apply fixed inset-x-0 bottom-0 z-30 flex justify-between overflow-x-auto border-t-[3px] border-fg bg-canvas px-2 pb-[env(safe-area-inset-bottom)] lg:justify-center lg:gap-8;

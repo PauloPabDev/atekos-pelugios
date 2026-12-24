@@ -49,6 +49,7 @@ export function Barra({ base }: { base: string }) {
 			]
 		: [
 				[base, 'Ahora'],
+				[`${base}/plantillas`, 'Plantillas'],
 				['/conectar', 'Conectar', OUTSIDE],
 			]
 

@@ -1,10 +1,16 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router'
-import { pruneValues } from '@atekos/shared/v2'
+import { useMemo, useState } from 'react'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router'
+import { pruneValues, type ServerVars, type TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
 import { Status } from '../../components/Status'
+import { useToast } from '../../components/Toasts'
+import { HOLA } from '../../dicho/hola'
+import { Placa } from '../../dicho/Placa'
+import { useLiveDisplay } from '../../hooks/useLive'
+import { Picker, type Choice } from '../screen/Picker'
+import { EnginePreview, useAssetData } from './EnginePreview'
 import { Loading } from '../../components/ui'
 import { EXPLAIN, freeId, slug } from './common'
 import { getTemplateDocs, putTemplateDocs } from './client'
@@ -15,34 +21,107 @@ import { Markdown } from './Markdown'
 const MAX_DOCS = 16 * 1024
 
 export function TemplateTab({ d }: { d: D }) {
-	// Lo que se quitó la última vez que se cambió de escena (se queda a la vista hasta que se cierre)
-	const [notice, setNotice] = useState<{ to: string; pruned: string[] }>()
+	const qc = useQueryClient()
+	const navigate = useNavigate()
+	const toast = useToast()
+	const live = useLiveDisplay(d.deviceId)
+	const online = live?.online ?? d.online
+	const { loaded } = useAssetData(d.deviceId, d.assets)
+	const vars = useMemo(() => ({ ...d.vars, ...d.constants }) as ServerVars, [d.vars, d.constants])
+	const activeId = d.activeTemplateId
+	const others = d.templates.filter((t) => t.id !== activeId && t.enabled !== false)
+	const saved = useQueries({
+		queries: others.map((t) => ({
+			queryKey: ['display', d.deviceId, 'saved', t.id, t.version],
+			queryFn: () => api.getSavedTemplate(d.deviceId, t.id),
+			retry: false,
+		})),
+	})
+	const library = useQuery({ queryKey: ['library'], queryFn: api.listLibrary, retry: false })
+	const members = useQuery({ queryKey: ['members', d.deviceId], queryFn: () => api.getMembers(d.deviceId) })
+
+	const info = (t: TemplateV2 | undefined, id: string) => ({ name: t?.ui?.title ?? id, desc: t?.ui?.desc })
+	const activate = (id: string) => () => api.patchDisplay(d.deviceId, { activeTemplateId: id })
+	const onScreen: Choice[] = [
+		{ key: activeId, ...info(d.template, activeId), template: d.template, current: true, put: activate(activeId) },
+		...others.map((t, i) => {
+			const template = saved[i]?.data
+			return {
+				key: t.id,
+				...info(template, t.id),
+				template,
+				pruned: template ? pruneValues(d.vars, template).pruned : [],
+				put: activate(t.id),
+			}
+		}),
+	]
+	const have = new Set(d.templates.map((t) => t.id))
+	const mine: Choice[] = (library.data ?? [])
+		.filter((i) => !have.has(i.template.id))
+		.map((i) => ({
+			key: `biblioteca:${i.id}`,
+			name: i.title,
+			desc: i.template.ui?.desc,
+			template: i.template,
+			pruned: pruneValues(d.vars, i.template).pruned,
+			put: () => api.applyLibraryItem(i.id, d.deviceId),
+		}))
+	const test: Choice[] = have.has(HOLA.id)
+		? []
+		: [
+				{
+					key: HOLA.id,
+					...info(HOLA, HOLA.id),
+					template: HOLA,
+					pruned: pruneValues(d.vars, HOLA).pruned,
+					put: () => api.putTemplateV2(d.deviceId, HOLA, true),
+				},
+			]
+
 	return (
 		<div className="space-y-6">
-			<Active d={d} />
-			{notice && (
-				<div role="status" className="alert alert-info flex flex-wrap items-start gap-3">
-					<p className="min-w-0 flex-1">
-						Ahora la pantalla usa «{notice.to}».{' '}
-						{notice.pruned.length > 0 ? (
-							<>
-								Se quitaron los datos que la nueva escena no usa: <strong>{notice.pruned.join(', ')}</strong>.
-							</>
-						) : (
-							'No se quitó ningún dato.'
-						)}
-					</p>
-					<button type="button" className="btn btn-ghost" onClick={() => setNotice(undefined)}>
-						Entendido
-					</button>
-				</div>
-			)}
-			<Templates d={d} onSwitched={setNotice} />
-			<Images d={d} />
-			<Advanced d={d} />
+			<Picker
+				placa={(tried) => (
+					<Placa online={online} note={tried ? 'Todavía no está puesta' : undefined}>
+						<EnginePreview
+							deviceId={d.deviceId}
+							template={tried?.template ?? d.template}
+							vars={tried?.template ? NO_VARS : vars}
+							assets={d.assets}
+							zoom={2}
+							label={tried ? `Probando ${tried.name}` : 'Vista previa de la pantalla'}
+						/>
+					</Placa>
+				)}
+				groups={[
+					{ title: 'Las que ya están aquí', items: onScreen },
+					{ title: 'Mis plantillas', items: mine },
+					{ title: 'De prueba', items: test },
+				]}
+				current={{ template: d.template, vars }}
+				assets={loaded}
+				replaces={{
+					name: d.template.ui?.title ?? activeId,
+					who: members.data?.activity.find((a) => a.action === 'cambió la plantilla')?.who,
+				}}
+				onPut={async (c) => {
+					await qc.invalidateQueries({ queryKey: ['display', d.deviceId] })
+					toast({ kind: 'success', text: `Ya está puesta: ${c.name}` })
+					void navigate(`/displays/${d.deviceId}`)
+				}}
+			>
+				<Link to="/conectar" className="link inline-flex min-h-11 items-center">
+					Pedirle una nueva a ChatGPT u otra IA
+				</Link>
+				<Active d={d} />
+				<Images d={d} />
+				<Advanced d={d} />
+			</Picker>
 		</div>
 	)
 }
+
+const NO_VARS = {}
 
 // La escena activa: qué hace (corta) y cómo se usa (larga, para personas y para la IA)
 function Active({ d }: { d: D }) {
@@ -68,9 +147,7 @@ function Active({ d }: { d: D }) {
 		<section className="card" aria-labelledby="activa">
 			<div className="border-b border-line px-4 py-3 sm:px-5">
 				<h2 id="activa">{ui?.title ?? id}</h2>
-				<p className="mt-1 text-sm text-fg-muted">
-					{d.docs?.short ?? ui?.desc ?? 'Esta escena no tiene descripción.'}
-				</p>
+				<p className="mt-1 text-sm text-fg-muted">{d.docs?.short ?? ui?.desc ?? 'Esta escena no tiene descripción.'}</p>
 			</div>
 			<div className="space-y-3 p-4 sm:p-5">
 				<div className="flex flex-wrap items-center justify-between gap-2">
@@ -82,12 +159,14 @@ function Active({ d }: { d: D }) {
 					)}
 				</div>
 				<p className="text-xs text-fg-muted">
-					Explica para qué sirve la escena y qué datos y botones tiene. Esto no ocupa memoria en la pantalla: lo lee
-					tu IA vía MCP para saber cómo manejarla.
+					Explica para qué sirve la escena y qué datos y botones tiene. Esto no ocupa memoria en la pantalla: lo lee tu
+					IA vía MCP para saber cómo manejarla.
 				</p>
 				{docs.isPending && <Loading />}
 				{docs.error && <Problems lines={['No se pudieron cargar las instrucciones.', ...api.errorLines(docs.error)]} />}
-				{docs.data && !editing && (saved ? <Markdown text={saved} /> : <p className="text-sm text-fg-muted">Aún no hay instrucciones.</p>)}
+				{docs.data &&
+					!editing &&
+					(saved ? <Markdown text={saved} /> : <p className="text-sm text-fg-muted">Aún no hay instrucciones.</p>)}
 				{editing && (
 					<form
 						className="space-y-3"
@@ -132,113 +211,6 @@ function Active({ d }: { d: D }) {
 	)
 }
 
-// Las escenas de la pantalla y el cambio de una a otra
-function Templates({ d, onSwitched }: { d: D; onSwitched: (n: { to: string; pruned: string[] }) => void }) {
-	const qc = useQueryClient()
-	// El cambio pide confirmación porque los datos vuelven a sus valores iniciales: se le dice cuáles se quitarían
-	const [target, setTarget] = useState<{ id: string; pruned: string[]; reset: boolean }>()
-	const [deleting, setDeleting] = useState('')
-	const done = () => qc.invalidateQueries({ queryKey: ['display', d.deviceId] })
-
-	const ask = useMutation({
-		mutationFn: async (id: string) => {
-			const t = await api.getSavedTemplate(d.deviceId, id)
-			return { id, pruned: pruneValues(d.vars, t).pruned, reset: id !== d.activeTemplateId }
-		},
-		onSuccess: setTarget,
-	})
-	const use = useMutation({
-		mutationFn: (t: NonNullable<typeof target>) => api.patchDisplay(d.deviceId, { activeTemplateId: t.id }),
-		onSuccess: (_r, t) => {
-			setTarget(undefined)
-			if (t.reset) onSwitched({ to: t.id, pruned: t.pruned })
-			return done()
-		},
-	})
-	const del = useMutation({
-		mutationFn: (id: string) => api.deleteDisplayTemplate(d.deviceId, id),
-		onSuccess: () => {
-			setDeleting('')
-			return done()
-		},
-	})
-
-	return (
-		<section className="card" aria-labelledby="lista">
-			<div className="border-b border-line px-4 py-3 sm:px-5">
-				<h2 id="lista">Escenas de esta pantalla</h2>
-				<p className="mt-1 text-sm text-fg-muted">
-					La pantalla muestra una cada vez. Al cambiar, se conservan los datos que la nueva escena también usa y se quitan los demás.
-				</p>
-			</div>
-			<ul className="divide-y divide-line" aria-label="Escenas guardadas">
-				{d.templates.map((t) => {
-					const active = t.id === d.activeTemplateId
-					return (
-						<li key={t.id} className="space-y-3 px-4 py-3 sm:px-5">
-							<div className="flex flex-wrap items-center gap-2">
-								<div className="min-w-0 flex-1 basis-40">
-									<p className="text-sm font-medium break-all text-fg">{t.id}</p>
-									<p className="text-xs text-fg-muted">Versión {t.version}</p>
-								</div>
-								{active && <span className="badge badge-brand">Activa</span>}
-								{t.enabled === false && <span className="badge">Desactivada</span>}
-								{!active && (
-									<>
-										<button
-											type="button"
-											className="btn btn-secondary"
-											disabled={ask.isPending || use.isPending || t.enabled === false}
-											aria-label={`Usar ${t.id}`}
-											onClick={() => ask.mutate(t.id)}
-										>
-											Usar esta
-										</button>
-										<button
-											type="button"
-											className={deleting === t.id ? 'btn btn-danger' : 'btn btn-ghost'}
-											disabled={del.isPending}
-											aria-label={deleting === t.id ? `Sí, borrar ${t.id}` : `Borrar ${t.id}`}
-											onClick={() => (deleting === t.id ? del.mutate(t.id) : setDeleting(t.id))}
-										>
-											{deleting === t.id ? 'Sí, borrar' : 'Borrar'}
-										</button>
-									</>
-								)}
-							</div>
-							{target?.id === t.id && (
-								<div role="alert" className="alert alert-warning space-y-3">
-									<p>
-										Vas a cambiar a «{t.id}».{' '}
-										{target.pruned.length > 0 ? (
-											<>
-												Se quitarán estos datos, que la nueva escena no usa: <strong>{target.pruned.join(', ')}</strong>.
-											</>
-										) : (
-											'No se quitará ningún dato.'
-										)}
-									</p>
-									<div className="flex flex-wrap gap-2">
-										<button type="button" className="btn btn-primary" disabled={use.isPending} onClick={() => use.mutate(target)}>
-											Cambiar a {t.id}
-										</button>
-										<button type="button" className="btn btn-secondary" onClick={() => setTarget(undefined)}>
-											Cancelar
-										</button>
-									</div>
-								</div>
-							)}
-						</li>
-					)
-				})}
-			</ul>
-			<div className="px-4 pb-3 sm:px-5">
-				<Problems lines={[ask, use, del].flatMap((m) => api.errorLines(m.error, EXPLAIN))} />
-			</div>
-		</section>
-	)
-}
-
 // Lo de siempre para quien programa escenas: el editor visual y el de código, y subir escenas en JSON
 function Advanced({ d }: { d: D }) {
 	const qc = useQueryClient()
@@ -247,6 +219,15 @@ function Advanced({ d }: { d: D }) {
 	const toggle = useMutation({
 		mutationFn: (t: { id: string; enabled: boolean }) => api.setTemplateEnabled(d.deviceId, t.id, t.enabled),
 		onSuccess: done,
+	})
+	// Borrar pide un segundo toque sobre el mismo botón
+	const [deleting, setDeleting] = useState('')
+	const del = useMutation({
+		mutationFn: (id: string) => api.deleteDisplayTemplate(d.deviceId, id),
+		onSuccess: () => {
+			setDeleting('')
+			return done()
+		},
 	})
 	// Una por una y sin activarlas. Un id que ya existe no se pisa: se guarda con sufijo.
 	const load = useMutation({
@@ -274,8 +255,8 @@ function Advanced({ d }: { d: D }) {
 			<summary className="cursor-pointer px-4 py-3 text-sm font-medium text-fg sm:px-5">Modo avanzado</summary>
 			<div className="space-y-4 border-t border-line p-4 sm:p-5">
 				<p className="text-sm text-fg-muted">
-					Para quien diseña escenas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta
-					que guardes.
+					Para quien diseña escenas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta que
+					guardes.
 				</p>
 				<div className="flex flex-wrap gap-2">
 					<Link to={base} className="btn btn-secondary">
@@ -316,10 +297,27 @@ function Advanced({ d }: { d: D }) {
 									{t.enabled === false ? 'Habilitar' : 'Deshabilitar'}
 								</button>
 							)}
+							{t.id !== d.activeTemplateId && (
+								<button
+									type="button"
+									className={deleting === t.id ? 'btn btn-danger' : 'btn btn-ghost'}
+									disabled={del.isPending}
+									aria-label={deleting === t.id ? `Sí, borrar ${t.id}` : `Borrar ${t.id}`}
+									onClick={() => (deleting === t.id ? del.mutate(t.id) : setDeleting(t.id))}
+								>
+									{deleting === t.id ? 'Sí, borrar' : 'Borrar'}
+								</button>
+							)}
 						</li>
 					))}
 				</ul>
-				<Problems lines={[...api.errorLines(toggle.error, EXPLAIN), ...(load.data?.failed ?? [])]} />
+				<Problems
+					lines={[
+						...api.errorLines(toggle.error, EXPLAIN),
+						...api.errorLines(del.error, EXPLAIN),
+						...(load.data?.failed ?? []),
+					]}
+				/>
 				<p role="status" className="text-sm text-success-fg">
 					{load.data?.saved.length ? `Guardadas: ${load.data.saved.join(', ')}.` : ''}
 				</p>

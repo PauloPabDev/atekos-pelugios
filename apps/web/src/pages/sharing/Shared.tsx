@@ -6,6 +6,7 @@ import type { ServerVars } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Antes, lastSender } from '../../dicho/Antes'
 import { Placa } from '../../dicho/Placa'
+import { useToast } from '../../components/Toasts'
 import { Problems } from '../../components/Problems'
 import { EmptyState, Loading, PageHeader } from '../../components/ui'
 import { useTitle } from '../../hooks/useTitle'
@@ -15,6 +16,7 @@ import { EnginePreview } from '../display/EnginePreview'
 import { colorOf, LiveData, preview, sendNote, templateDocs } from '../screen/LiveData'
 import { ScreenPage } from '../screen/ScreenPage'
 import { useAutoSend } from '../screen/useAutoSend'
+import { Picker, type Choice } from '../screen/Picker'
 import { Online } from '../Displays'
 import { canDo, PermissionChecks, ScreenTabs } from './common'
 
@@ -173,10 +175,6 @@ export function SharedPage() {
 	const qc = useQueryClient()
 	const view = useShared(id)
 	useTitle(view.data?.name ?? 'Compartidas conmigo')
-	const act = useMutation({
-		mutationFn: (fn: () => Promise<void>) => fn(),
-		onSuccess: () => qc.invalidateQueries({ queryKey: ['shared-view', id] }),
-	})
 	const leave = useMutation({
 		mutationFn: () => api.leaveShared(id),
 		onSuccess: async () => {
@@ -201,7 +199,6 @@ export function SharedPage() {
 			</div>
 		)
 	if (!v) return <Loading />
-	const run = (fn: () => Promise<void>) => act.mutate(fn)
 
 	return (
 		<div className="space-y-4">
@@ -217,16 +214,13 @@ export function SharedPage() {
 					)
 				}
 			/>
-			<Problems lines={api.errorLines(act.error)} />
 			{/* key: al cambiar la plantilla, los borradores de la anterior no se arrastran */}
-			<Home key={`${v.id}:${v.rev}`} view={v} run={run} />
+			<Home key={`${v.id}:${v.rev}`} view={v} />
 		</div>
 	)
 }
 
-type Actions = { view: SharedView; run: (fn: () => Promise<void>) => void }
-
-function Home({ view, run }: Actions) {
+function Home({ view }: { view: SharedView }) {
 	const qc = useQueryClient()
 	const docs = useMemo(() => templateDocs(view.template), [view.template])
 	const refresh = () => qc.invalidateQueries({ queryKey: ['shared-view', view.id] })
@@ -275,7 +269,6 @@ function Home({ view, run }: Actions) {
 			))}
 			extra={
 				<>
-					{view.permissions.includes('plantillas') && <Templates view={view} run={run} />}
 					<Antes items={view.activity} />
 				</>
 			}
@@ -283,36 +276,76 @@ function Home({ view, run }: Actions) {
 	)
 }
 
-function Templates({ view, run }: Actions) {
-	const library = useQuery({ queryKey: ['library'], queryFn: api.listLibrary })
+/** «Plantillas» de una pantalla compartida: las que el dueño ya tiene en ella y las mías */
+export function SharedTemplates() {
+	const { id = '' } = useParams()
+	const view = useShared(id)
+	useTitle('Plantillas', view.data?.name)
+	if (view.error) return <Problems lines={api.errorLines(view.error)} />
+	if (!view.data) return <Loading />
+	if (!view.data.permissions.includes('plantillas'))
+		return <p className="media">No tienes permiso para cambiar la plantilla: pídeselo a {view.data.owner}.</p>
+	return <SharedPicker view={view.data} />
+}
+
+function SharedPicker({ view }: { view: SharedView }) {
+	const qc = useQueryClient()
+	const navigate = useNavigate()
+	const toast = useToast()
+	const library = useQuery({ queryKey: ['library'], queryFn: api.listLibrary, retry: false })
+	const activeId = view.template.id
+	const onScreen: Choice[] = view.templates
+		.filter((t) => t.enabled !== false || t.id === activeId)
+		.map((t) => ({
+			key: t.id,
+			name: t.id === activeId ? (view.template.ui?.title ?? t.id) : t.id,
+			template: t.id === activeId ? view.template : undefined,
+			current: t.id === activeId,
+			put: () => api.sharedTemplate(view.id, { templateId: t.id }),
+		}))
+	const have = new Set(view.templates.map((t) => t.id))
+	const mine: Choice[] = (library.data ?? [])
+		.filter((i) => !have.has(i.template.id))
+		.map((i) => ({
+			key: `biblioteca:${i.id}`,
+			name: i.title,
+			desc: i.template.ui?.desc,
+			template: i.template,
+			put: () => api.sharedTemplate(view.id, { libraryId: i.id }),
+		}))
+
 	return (
-		<section className="card flex flex-wrap items-end gap-3 p-4">
-			<label className="field">
-				Plantilla de esta pantalla
-				<select
-					value={view.template.id}
-					onChange={(e) => run(() => api.sharedTemplate(view.id, { templateId: e.target.value }))}
-				>
-					{view.templates.map((t) => (
-						<option key={t.id} value={t.id}>
-							{t.id}
-						</option>
-					))}
-				</select>
-			</label>
-			<label className="field">
-				Enviar una de mi biblioteca
-				<select value="" onChange={(e) => run(() => api.sharedTemplate(view.id, { libraryId: e.target.value }))}>
-					<option value="" disabled>
-						Elegir…
-					</option>
-					{library.data?.map((t) => (
-						<option key={t.id} value={t.id}>
-							{t.title}
-						</option>
-					))}
-				</select>
-			</label>
-		</section>
+		<Picker
+			placa={(tried) =>
+				tried?.template ? (
+					<Placa online={view.online} note="Todavía no está puesta">
+						<EnginePreview
+							deviceId={NO_DEVICE}
+							template={tried.template}
+							vars={{}}
+							assets={NO_META}
+							zoom={2}
+							label={`Probando ${tried.name}`}
+						/>
+					</Placa>
+				) : (
+					<Screen view={view} />
+				)
+			}
+			groups={[
+				{ title: 'Las que ya están aquí', items: onScreen },
+				{ title: 'Mis plantillas', items: mine },
+			]}
+			current={{ template: view.template, vars: view.vars }}
+			replaces={{
+				name: view.template.ui?.title ?? activeId,
+				who: view.activity.find((a) => a.action === 'cambió la plantilla')?.who,
+			}}
+			onPut={async (c) => {
+				await qc.invalidateQueries({ queryKey: ['shared-view', view.id] })
+				toast({ kind: 'success', text: `Ya está puesta: ${c.name}` })
+				void navigate(`/compartidas/${view.id}`)
+			}}
+		/>
 	)
 }

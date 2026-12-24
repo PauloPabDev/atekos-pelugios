@@ -50,31 +50,31 @@ test('con una sola pantalla, / entra directo a ella y la barra de palabras dice 
 	expect(screen.getByRole('link', { name: 'Atekos' })).toHaveAttribute('href', '/displays')
 })
 
-test('la lista de pantallas enseña una tarjeta por pantalla con su estado en vivo', async () => {
+test('todas las pantallas se dicen en una frase, con su estado en palabras', async () => {
 	mockFetch({
 		'GET /api/v1/auth/me': () => ({ body: user }),
 		'GET /api/v1/displays': () => ({ body: [display] }),
-		[`GET ${base}`]: () => ({
-			body: { ...detail, template: { ...detail.template, ui: { desc: 'Muestra un mensaje' } } },
+		'GET /api/v1/shared': () => ({
+			body: {
+				invitations: [],
+				displays: [{ id: 'p1', name: 'Mesa', owner: 'eva', permissions: [], paused: false }],
+				blocks: [],
+			},
 		}),
+		[`GET ${base}`]: () => ({ body: detail }),
 	})
 	renderApp('/displays')
 
-	const list = await screen.findByRole('list', { name: 'Pantallas' })
-	expect(await within(list).findByRole('link', { name: 'Meta' })).toHaveAttribute('href', '/displays/md-34B7DA01ABCD')
-	expect(list).toHaveTextContent('inicio')
-	expect(await within(list).findByText('Muestra un mensaje')).toBeInTheDocument()
-	// es una 1.x: lo dice
-	expect(list).toHaveTextContent('1.x')
-	// con los datos de la API, mientras llega el primer snapshot
-	expect(within(list).getByText('En línea')).toBeInTheDocument()
+	const meta = await screen.findByRole('link', { name: 'Meta' })
+	expect(meta).toHaveAttribute('href', '/displays/md-34B7DA01ABCD')
+	expect(screen.getByRole('link', { name: 'Mesa' })).toHaveAttribute('href', '/compartidas/p1')
+	const phrase = meta.closest('p')!
+	expect(phrase).toHaveTextContent('Tengo Meta y Mesa (de eva).')
 
 	// el flujo en vivo manda: se desconecta al instante, con su toast y su última alerta
 	FakeSource.last.emit('snapshot', { displays: [live({ id: 'd1' })] })
-	expect(screen.getByText('1 de 1 en línea')).toBeInTheDocument()
 	FakeSource.last.emit('presence', { displayId: 'd1', online: false, at: new Date().toISOString(), reason: 'timeout' })
-	expect(within(list).getByText('Sin conexión')).toBeInTheDocument()
-	expect(screen.getByText('0 de 1 en línea')).toBeInTheDocument()
+	expect(phrase).toHaveTextContent('Meta (sin conexión)')
 	expect(screen.getByText('Meta se ha desconectado')).toBeInTheDocument()
 	FakeSource.last.emit('alert', {
 		displayId: 'd1',
@@ -83,28 +83,37 @@ test('la lista de pantallas enseña una tarjeta por pantalla con su estado en vi
 		msg: 'WiFi débil (-84 dBm)',
 		at: new Date().toISOString(),
 	})
-	expect(within(list).getByText(/WiFi débil/)).toBeInTheDocument()
+	expect(phrase).toHaveTextContent('WiFi débil')
 })
 
-test('sin enlace con el servidor: banner «Sin conexión con el servidor» y ningún «En línea»', async () => {
+test('con más de seis pantallas son una lista', async () => {
+	const many = Array.from({ length: 7 }, (_, i) => ({ ...display, id: `d${i}`, name: `P${i}`, deviceId: `md-${i}` }))
+	mockFetch({
+		'GET /api/v1/auth/me': () => ({ body: user }),
+		'GET /api/v1/displays': () => ({ body: many }),
+		...Object.fromEntries(many.map((d) => [`GET /api/v1/displays/${d.deviceId}`, () => ({ body: detail })])),
+	})
+	renderApp('/displays')
+
+	const list = await screen.findByRole('list', { name: 'Pantallas' })
+	expect(within(list).getAllByRole('link')).toHaveLength(7)
+})
+
+test('sin enlace con el servidor: banner «Sin conexión con el servidor» y la frase no afirma que están en línea', async () => {
 	mockFetch({
 		'GET /api/v1/auth/me': () => ({ body: user }),
 		'GET /api/v1/displays': () => ({ body: [display] }),
 		[`GET ${base}`]: () => ({ body: detail }),
 	})
 	renderApp('/displays')
-	const list = await screen.findByRole('list', { name: 'Pantallas' })
+	await screen.findByRole('link', { name: 'Meta' })
 	FakeSource.last.emit('snapshot', { displays: [live({ id: 'd1' })] })
-	expect(within(list).getByText('En línea')).toBeInTheDocument()
 
 	FakeSource.last.fail()
 	expect(screen.getByText(/Sin conexión con el servidor/)).toBeInTheDocument()
-	expect(within(list).getByText('Reconectando…')).toBeInTheDocument()
-	expect(within(list).queryByText('En línea')).not.toBeInTheDocument()
-	expect(screen.queryByText(/en línea$/)).not.toBeInTheDocument()
+	expect(screen.queryByText(/en línea/i)).not.toBeInTheDocument()
 
 	// vuelve el enlace y con él el snapshot
 	FakeSource.last.emit('snapshot', { displays: [live({ id: 'd1' })] })
 	expect(screen.queryByText(/Sin conexión con el servidor/)).not.toBeInTheDocument()
-	expect(within(list).getByText('En línea')).toBeInTheDocument()
 })

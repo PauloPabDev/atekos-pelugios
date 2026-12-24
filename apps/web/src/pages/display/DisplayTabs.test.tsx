@@ -288,6 +288,7 @@ test('Escena: instrucciones en Markdown, cambio de escena con los datos que se q
 		},
 		[`GET ${base}/templates/noche`]: () => ({ body: { id: 'noche', vars: { nivel: 1 }, layers: [] } }),
 		[`PATCH ${base}`]: () => ({ body: {} }),
+		'GET /api/v1/library': () => ({ body: [] }),
 		[`DELETE ${base}/assets?unused=true`]: () => ({ body: { deleted: ['viejo'] } }),
 	})
 	renderApp(`${page}/escena`)
@@ -306,13 +307,19 @@ test('Escena: instrucciones en Markdown, cambio de escena con los datos que se q
 	await screen.findByText('Instrucciones guardadas.')
 	expect(sent(fetch, `PUT ${base}/templates/inicio/docs`)).toEqual({ instructions: 'Solo `nivel`' })
 
-	// cambiar de escena: avisa de los datos que se quitan (mensaje no existe en «noche») antes de hacerlo
-	await userEvent.click(screen.getByRole('button', { name: 'Usar noche' }))
-	expect(await screen.findByRole('alert')).toHaveTextContent('Se quitarán estos datos')
-	expect(screen.getByRole('alert')).toHaveTextContent('mensaje')
-	await userEvent.click(screen.getByRole('button', { name: 'Cambiar a noche' }))
+	// cambiar de plantilla: se prueba en grande y la bandeja dice qué reemplaza y qué datos se quitan, antes de hacerlo
+	await userEvent.click(screen.getByRole('button', { name: /^noche/ }))
+	const tray = await screen.findByRole('group', { name: 'Reemplaza inicio.' })
+	expect(tray).toHaveTextContent('Se quitarán estos datos')
+	expect(tray).toHaveTextContent('mensaje')
+	expect(called(fetch, `PATCH ${base}`)).toBe(false)
+	await userEvent.click(within(tray).getByRole('button', { name: 'Poner noche' }))
 	await waitFor(() => expect(sent(fetch, `PATCH ${base}`)).toEqual({ activeTemplateId: 'noche' }))
-	expect(await screen.findByText(/Se quitaron los datos que la nueva escena no usa/)).toBeInTheDocument()
+	expect(await screen.findByText('Ya está puesta: noche')).toBeInTheDocument()
+
+	// al ponerla se vuelve a «Ahora»; las imágenes siguen en «Plantillas»
+	await userEvent.click(screen.getByRole('link', { name: 'Plantillas' }))
+	await screen.findByRole('heading', { name: 'inicio' })
 
 	// imágenes: la que no usa la activa está marcada y se limpia con confirmación
 	expect(screen.getByText('En uso')).toBeInTheDocument()
