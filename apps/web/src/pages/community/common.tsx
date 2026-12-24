@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { createEngine, type AssetInput, type ServerVars, type TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
@@ -74,14 +74,16 @@ export function Thumb({
 		}
 	}, [template, assets, vars])
 
+	const wide = [90, 270].includes(Number(template.screen?.rot))
 	return (
-		<span className="grid aspect-320/184 min-h-0 place-items-center overflow-hidden rounded-md bg-zinc-900 p-1.5">
-			<canvas
-				ref={canvas}
-				role="img"
-				aria-label={label}
-				className="size-full min-h-0 object-contain [image-rendering:pixelated]"
-			/>
+		<span
+			className={wide ? 'pantalla' : 'pantalla de-pie'}
+			style={{ '--ancho': wide ? '200px' : '108px' } as CSSProperties}
+		>
+			<span className="marco">
+				<canvas ref={canvas} role="img" aria-label={label} />
+			</span>
+			<span className="pata" aria-hidden="true" />
 		</span>
 	)
 }

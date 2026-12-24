@@ -11,13 +11,12 @@ import { hasDraft } from '../../hooks/useDraft'
 import { useLiveDisplay } from '../../hooks/useLive'
 import { useNow } from '../../hooks/useNow'
 import { useTitle } from '../../hooks/useTitle'
-import { SharedBadge } from '../sharing/People'
 import { ActionsTab } from './ActionsTab'
 import { ActivityTab } from './ActivityTab'
 import { AdvancedTab } from './AdvancedTab'
 import { AutomateTab } from './AutomateTab'
 import type { DetailExtras } from './client'
-import { ScreenTab } from './ScreenTab'
+import { EventosTab, ScreenTab } from './ScreenTab'
 import { SettingsTab } from './SettingsTab'
 import { ShareTab } from './ShareTab'
 import { EditorPage } from './studio/Editor'
@@ -40,26 +39,29 @@ const TABS_V1 = [
 	['ajustes', 'Ajustes'],
 ] as const
 
-// MetaDisplay 2: lo que un cliente necesita, en este orden (lo demás vive en «Avanzado»)
-const TABS_V2 = [
-	['', 'Pantalla'],
-	['escena', 'Plantillas'],
-	['compartir', 'Compartir'],
-	['automatizar', 'Automatizar'],
-	['avanzado', 'Avanzado'],
-] as const
+// MetaDisplay 2: las cuatro pestañas de su página y, fuera de ellas, «Cambiar plantilla» y lo que cuelga de «Más»
 const V2 = {
 	'': ScreenTab,
-	escena: TemplateTab,
+	eventos: EventosTab,
 	compartir: ShareTab,
+	mas: AdvancedTab,
+	escena: TemplateTab,
 	automatizar: AutomateTab,
-	avanzado: AdvancedTab,
 	acciones: ActionsTab,
 	actividad: ActivityTab,
 	ajustes: SettingsTab,
 }
-// Lo que cuelga de «Ajustes»: la barra lo marca y hay vuelta atrás
-const UNDER_ADVANCED = new Set(['acciones', 'actividad', 'automatizar', 'avanzado', 'plantillas'])
+const TITLES_V2: Record<string, string> = {
+	'': 'Variables',
+	eventos: 'Eventos',
+	compartir: 'Compartir',
+	mas: 'Más',
+	escena: 'Cambiar plantilla',
+	automatizar: 'Mandar datos',
+	acciones: 'Acciones',
+	actividad: 'Actividad',
+	ajustes: 'Ajustes',
+}
 // Las rutas de antes llevan a su sitio nuevo
 const MOVED: Record<string, string> = {
 	control: '',
@@ -68,6 +70,7 @@ const MOVED: Record<string, string> = {
 	plantilla: 'escena',
 	historial: 'escena',
 	personas: 'compartir',
+	avanzado: 'mas',
 }
 
 // La señal en palabras y en barras (la placa da dBm: –50 es muy buena, –80 floja)
@@ -132,9 +135,8 @@ export function DisplayLayout() {
 	// El editor tiene su propia vista previa y barra de guardar sticky: la cabecera no se les pone encima
 	const editing = !!useMatch('/displays/:deviceId/plantillas/:templateId')
 	const v2 = (display.data as { protocol?: number } | undefined)?.protocol === 2
-	const tabs: readonly (readonly [string, string])[] = v2 ? TABS_V2 : TABS_V1
-	const under = v2 && UNDER_ADVANCED.has(tab)
-	useTitle(tab === 'ajustes' && v2 ? 'Ajustes' : tabs.find(([to]) => to === tab)?.[1], display.data?.name)
+	const title = v2 ? TITLES_V2[tab] : TABS_V1.find(([to]) => to === tab)?.[1]
+	useTitle(title, display.data?.name)
 
 	const back = { back: '/displays', backLabel: 'Volver a mis pantallas', icon: 'screen' } as const
 	// Con datos ya cargados, un fallo al recargar no desmonta las pestañas (perderían los borradores)
@@ -161,63 +163,59 @@ export function DisplayLayout() {
 	const d2 = d as unknown as D
 	const Own = v2 ? V2[tab as keyof typeof V2] : undefined
 
+	if (v2)
+		return (
+			// key: al pasar a otra pantalla, las pestañas se montan de cero (sin borradores de la anterior)
+			<div key={deviceId} className="space-y-6">
+				{tab === 'ajustes' && (
+					<>
+						<h1 className="wrap-anywhere">Ajustes de {d.name}</h1>
+						<Summary d={d2} />
+					</>
+				)}
+				{Own ? (
+					<Own d={d2} />
+				) : tab === 'plantillas' ? (
+					<>
+						<Link to={`${base}/escena`} className="link inline-block">
+							← Volver a la plantilla (salir del editor)
+						</Link>
+						<EditorPage d={d2} />
+					</>
+				) : (
+					<Outlet context={{ display: d } satisfies DisplayContext} />
+				)}
+			</div>
+		)
+
 	return (
 		<>
-			{v2 ? (
-				// El nombre y cómo está; lo demás se recorre con la barra de palabras
-				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<h1 className="mr-auto min-w-0 text-lg wrap-anywhere">{d.name}</h1>
-					<SharedBadge deviceId={deviceId} />
-					<ConnectionBadge displayId={deviceId} online={d.online} lastSeenAt={d.lastSeenAt} />
-				</div>
-			) : (
-				<EntityHeader
-					{...back}
-					tone={d.online ? 'success' : 'neutral'}
-					title={d.name}
-					status={d.online ? `Muestra «${d.template.id}»` : `Desconectada, ${lastSeen(d.lastSeenAt)}`}
-					control={
-						<>
-							<span className="badge">
-								{/* En el móvil, entera, dejaba el nombre de la pantalla en «Vie…» */}
-								1.x<span className="max-sm:sr-only">&nbsp;(histórico)</span>
-							</span>
-							<ConnectionBadge displayId={deviceId} online={d.online} lastSeenAt={d.lastSeenAt} />
-						</>
-					}
-					sticky={!editing}
-				>
-					<SectionTabs
-						label={`Secciones de «${d.name}»`}
-						tabs={tabs.map(([to, label]) =>
-							to ? { to: `${base}/${to}`, label, dirty: hasDraft(`${base}/${to}`) } : { to: base, label, end: true },
-						)}
-					/>
-				</EntityHeader>
-			)}
-			{v2 && tab === 'ajustes' && <Summary d={d2} />}
-			<div className="mt-4 space-y-6">
-				{/* key: al pasar a otra pantalla, las pestañas se montan de cero (sin borradores de la anterior) */}
-				<div key={deviceId}>
-					{Own ? (
-						<>
-							{under && tab !== 'ajustes' && (
-								<Link to={`${base}/ajustes`} className="link mb-4 inline-flex min-h-11 items-center">
-									← Ajustes
-								</Link>
-							)}
-							<Own d={d2} />
-						</>
-					) : v2 && tab === 'plantillas' ? (
-						<>
-							<Link to={`${base}/escena`} className="link mb-4 inline-block">
-								← Volver a la plantilla (salir del editor)
-							</Link>
-							<EditorPage d={d2} />
-						</>
-					) : (
-						<Outlet context={{ display: d } satisfies DisplayContext} />
+			<EntityHeader
+				{...back}
+				tone={d.online ? 'success' : 'neutral'}
+				title={d.name}
+				status={d.online ? `Muestra «${d.template.id}»` : `Desconectada, ${lastSeen(d.lastSeenAt)}`}
+				control={
+					<>
+						<span className="badge">
+							{/* En el móvil, entera, dejaba el nombre de la pantalla en «Vie…» */}
+							1.x<span className="max-sm:sr-only">&nbsp;(histórico)</span>
+						</span>
+						<ConnectionBadge displayId={deviceId} online={d.online} lastSeenAt={d.lastSeenAt} />
+					</>
+				}
+				sticky={!editing}
+			>
+				<SectionTabs
+					label={`Secciones de «${d.name}»`}
+					tabs={TABS_V1.map(([to, label]) =>
+						to ? { to: `${base}/${to}`, label, dirty: hasDraft(`${base}/${to}`) } : { to: base, label, end: true },
 					)}
+				/>
+			</EntityHeader>
+			<div className="mt-4 space-y-6">
+				<div key={deviceId}>
+					<Outlet context={{ display: d } satisfies DisplayContext} />
 				</div>
 			</div>
 		</>

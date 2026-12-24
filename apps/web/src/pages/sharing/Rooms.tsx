@@ -8,7 +8,6 @@ import { EmptyState, Loading, PageHeader } from '../../components/ui'
 import { useTitle } from '../../hooks/useTitle'
 import { ago } from '../../labels'
 import chat from '../../examples-v2/chat.json'
-import { ScreenTabs } from './common'
 
 export function Rooms() {
 	useTitle('Salas')
@@ -18,7 +17,6 @@ export function Rooms() {
 
 	return (
 		<div className="space-y-4">
-			<ScreenTabs />
 			<PageHeader title="Salas" description="Un chat entre pantallas: lo que se escribe sale en la de cada persona." />
 			<form
 				className="flex flex-wrap items-end gap-2"
@@ -77,17 +75,11 @@ export function RoomPage() {
 	const r = room.data
 
 	if (room.error || !r)
-		return (
-			<div className="space-y-4">
-				<ScreenTabs />
-				{room.error ? <Problems lines={api.errorLines(room.error)} /> : <Loading />}
-			</div>
-		)
+		return <div className="space-y-4">{room.error ? <Problems lines={api.errorLines(room.error)} /> : <Loading />}</div>
 	const invited = r.status === 'invited'
 
 	return (
 		<div className="space-y-4">
-			<ScreenTabs />
 			<PageHeader
 				title={r.name}
 				description={`Sala de ${r.owner}`}

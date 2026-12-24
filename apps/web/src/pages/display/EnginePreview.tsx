@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
 	createEngine,
@@ -135,19 +135,20 @@ export function EnginePreview({
 
 	useImperativeHandle(sim, () => ({ press, event: (name) => act((e) => e.event(name)) }))
 
+	const wide = [90, 270].includes(Number(rot ?? template.screen?.rot))
 	const caps = controls ? capabilities(template) : undefined
 	const buttons = caps ? [...new Set([0, ...caps.buttons.map((b) => Number(/\d+/.exec(b.on)![0]))])] : []
 
 	return (
 		<div className="space-y-2">
-			<div className="marco mx-auto w-fit max-w-full rounded-xl bg-zinc-900 p-2">
-				<canvas
-					ref={canvas}
-					role="img"
-					aria-label={label}
-					className="h-auto max-w-full [image-rendering:pixelated]"
-					style={{ width: `${([90, 270].includes(Number(rot ?? template.screen?.rot)) ? 320 : 172) * zoom}px` }}
-				/>
+			<div
+				className={wide ? 'pantalla' : 'pantalla de-pie'}
+				style={{ '--ancho': `${(wide ? 320 : 172) * zoom}px` } as CSSProperties}
+			>
+				<div className="marco">
+					<canvas ref={canvas} role="img" aria-label={label} />
+				</div>
+				<div className="pata" aria-hidden="true" />
 			</div>
 			{caps && (
 				<>
@@ -203,7 +204,9 @@ export function EnginePreview({
 						</label>
 						<button className="btn btn-secondary">Probar</button>
 					</form>
-					{sent.length > 0 && <p className="text-xs break-words text-fg-muted">La plantilla mandó: {sent.join(' · ')}</p>}
+					{sent.length > 0 && (
+						<p className="text-xs break-words text-fg-muted">La plantilla mandó: {sent.join(' · ')}</p>
+					)}
 					<p className="text-center text-xs text-fg-muted">
 						Simulada en tu navegador: ni los botones ni los eventos llegan a la pantalla.
 					</p>

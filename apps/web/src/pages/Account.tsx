@@ -2,10 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import * as api from '../api'
 import { Problems } from '../components/Problems'
-import { PageHeader } from '../components/ui'
 import { useMe } from './community/common'
 import { useTheme, type Theme } from '../hooks/useTheme'
 import { useTitle } from '../hooks/useTitle'
+import { startGuide } from '../ui/guia'
 
 const THEMES: [Theme, string][] = [
 	['auto', 'Como el sistema'],
@@ -14,7 +14,7 @@ const THEMES: [Theme, string][] = [
 ]
 
 export function Account() {
-	useTitle('Cuenta')
+	useTitle('Más')
 	const me = useMe()
 	const qc = useQueryClient()
 	const navigate = useNavigate()
@@ -29,20 +29,56 @@ export function Account() {
 
 	return (
 		<div className="mx-auto max-w-xl space-y-6">
-			<PageHeader title="Cuenta" />
-			<section className="card divide-y divide-line" aria-label="Tus datos">
-				<dl className="grid gap-3 p-4 text-sm sm:grid-cols-2 sm:p-5">
+			<h1>Más</h1>
+			<ul aria-label="Más cosas" className="filas">
+				{(
+					[
+						['/conectar', 'Conectar una IA', 'ChatGPT, Claude u otro agente'],
+						['/enlaces', 'Unir dos pantallas', 'Mensajes, latidos y chat'],
+						['/programas', 'Programas', 'Cambios a una hora'],
+						['/plantillas', 'Mis plantillas', 'Las que has guardado'],
+					] as const
+				).map(([to, title, desc]) => (
+					<li key={to} className="fila">
+						<div>
+							<span className="font-semibold">{title}</span>
+							<small className="block">{desc}</small>
+						</div>
+						<Link to={to} className="btn btn-secondary" aria-label={title}>
+							Abrir
+						</Link>
+					</li>
+				))}
+				<li className="fila">
 					<div>
-						<dt className="text-fg-subtle">Usuario</dt>
-						<dd className="font-medium break-all">{me?.username}</dd>
+						<span className="font-semibold">Visita guiada</span>
+						<small className="block">Añadir una pantalla y ponerle una plantilla</small>
+					</div>
+					<button
+						type="button"
+						className="btn btn-secondary"
+						onClick={() => {
+							startGuide()
+							navigate('/displays')
+						}}
+					>
+						Ver la visita guiada
+					</button>
+				</li>
+			</ul>
+			<section className="grid gap-6" aria-label="Tu cuenta">
+				<dl className="grid gap-3 sm:grid-cols-2">
+					<div>
+						<dt className="font-semibold">Usuario</dt>
+						<dd className="break-all">{me?.username}</dd>
 					</div>
 					<div>
-						<dt className="text-fg-subtle">Correo</dt>
-						<dd className="font-medium break-all">{me?.email}</dd>
+						<dt className="font-semibold">Correo</dt>
+						<dd className="break-all">{me?.email}</dd>
 					</div>
 				</dl>
-				<div className="p-4 sm:p-5">
-					<h2 id="aspecto" className="mb-2 text-sm">
+				<div>
+					<h2 id="aspecto" className="mb-2">
 						Aspecto
 					</h2>
 					<div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="aspecto">
@@ -53,14 +89,14 @@ export function Account() {
 								role="radio"
 								aria-checked={theme === value}
 								onClick={() => setTheme(value)}
-								className={`btn ${theme === value ? 'btn-primary' : 'btn-secondary'}`}
+								className="btn btn-secondary aria-checked:bg-fg aria-checked:text-canvas"
 							>
 								{label}
 							</button>
 						))}
 					</div>
 				</div>
-				<div className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
+				<div className="flex flex-wrap items-center gap-3">
 					<button
 						type="button"
 						className="btn btn-secondary"

@@ -1,16 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
-import { pruneValues, type ServerVars, type TemplateV2 } from '@atekos/shared/v2'
+import { pruneValues, type TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
 import { Status } from '../../components/Status'
 import { useToast } from '../../components/Toasts'
-import { HOLA } from '../../dicho/hola'
-import { Placa } from '../../dicho/Placa'
-import { useLiveDisplay } from '../../hooks/useLive'
+import { HOLA } from '../../ui/hola'
 import { Picker, type Choice } from '../screen/Picker'
-import { EnginePreview, useAssetData } from './EnginePreview'
+import { useAssetData } from './EnginePreview'
 import { Loading } from '../../components/ui'
 import { EXPLAIN, freeId, slug } from './common'
 import { getTemplateDocs, putTemplateDocs } from './client'
@@ -24,10 +22,7 @@ export function TemplateTab({ d }: { d: D }) {
 	const qc = useQueryClient()
 	const navigate = useNavigate()
 	const toast = useToast()
-	const live = useLiveDisplay(d.deviceId)
-	const online = live?.online ?? d.online
 	const { loaded } = useAssetData(d.deviceId, d.assets)
-	const vars = useMemo(() => ({ ...d.vars, ...d.constants }) as ServerVars, [d.vars, d.constants])
 	const activeId = d.activeTemplateId
 	const others = d.templates.filter((t) => t.id !== activeId && t.enabled !== false)
 	const saved = useQueries({
@@ -78,32 +73,23 @@ export function TemplateTab({ d }: { d: D }) {
 				},
 			]
 
+	const shared = members.data?.members.length ?? 0
+
 	return (
-		<div className="space-y-6">
+		<div className="grid gap-6">
+			<h1>Cambiar plantilla</h1>
 			<Picker
-				placa={(tried) => (
-					<Placa online={online} note={tried ? 'Todavía no está puesta' : undefined}>
-						<EnginePreview
-							deviceId={d.deviceId}
-							template={tried?.template ?? d.template}
-							vars={tried?.template ? NO_VARS : vars}
-							assets={d.assets}
-							zoom={2}
-							label={tried ? `Probando ${tried.name}` : 'Vista previa de la pantalla'}
-						/>
-					</Placa>
-				)}
 				groups={[
-					{ title: 'Las que ya están aquí', items: onScreen },
-					{ title: 'Mis plantillas', items: mine },
-					{ title: 'De prueba', items: test },
+					{ title: 'De esta pantalla', items: onScreen },
+					{ title: 'Mis plantillas', items: [...mine, ...test] },
 				]}
-				current={{ template: d.template, vars }}
+				current={{ name: d.template.ui?.title ?? activeId, template: d.template }}
 				assets={loaded}
-				replaces={{
-					name: d.template.ui?.title ?? activeId,
-					who: members.data?.activity.find((a) => a.action === 'cambió la plantilla')?.who,
-				}}
+				note={
+					shared
+						? `También cambia para ${members.data!.members.map((m) => m.username).join(', ')}. ${d.template.ui?.title ?? activeId} queda guardada.`
+						: `${d.template.ui?.title ?? activeId} queda guardada.`
+				}
 				onPut={async (c) => {
 					await qc.invalidateQueries({ queryKey: ['display', d.deviceId] })
 					toast({ kind: 'success', text: `Ya está puesta: ${c.name}` })
@@ -120,8 +106,6 @@ export function TemplateTab({ d }: { d: D }) {
 		</div>
 	)
 }
-
-const NO_VARS = {}
 
 // La plantilla activa: qué hace (corta) y cómo se usa (larga, para personas y para la IA)
 function Active({ d }: { d: D }) {
@@ -144,12 +128,14 @@ function Active({ d }: { d: D }) {
 	const bytes = new TextEncoder().encode(draft ?? '').length
 
 	return (
-		<section className="card" aria-labelledby="activa">
-			<div className="border-b border-line px-4 py-3 sm:px-5">
+		<section aria-labelledby="activa">
+			<div>
 				<h2 id="activa">{ui?.title ?? id}</h2>
-				<p className="mt-1 text-sm text-fg-muted">{d.docs?.short ?? ui?.desc ?? 'Esta plantilla no tiene descripción.'}</p>
+				<p className="mt-1 text-sm text-fg-muted">
+					{d.docs?.short ?? ui?.desc ?? 'Esta plantilla no tiene descripción.'}
+				</p>
 			</div>
-			<div className="space-y-3 p-4 sm:p-5">
+			<div className="mt-3 space-y-3">
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<h3 className="text-sm font-medium text-fg">Instrucciones</h3>
 					{!editing && docs.data && (
@@ -159,8 +145,8 @@ function Active({ d }: { d: D }) {
 					)}
 				</div>
 				<p className="text-xs text-fg-muted">
-					Explica para qué sirve la plantilla y qué datos y botones tiene. Esto no ocupa memoria en la pantalla: lo lee tu
-					IA vía MCP para saber cómo manejarla.
+					Explica para qué sirve la plantilla y qué datos y botones tiene. Esto no ocupa memoria en la pantalla: lo lee
+					tu IA vía MCP para saber cómo manejarla.
 				</p>
 				{docs.isPending && <Loading />}
 				{docs.error && <Problems lines={['No se pudieron cargar las instrucciones.', ...api.errorLines(docs.error)]} />}
@@ -251,12 +237,12 @@ function Advanced({ d }: { d: D }) {
 	})
 
 	return (
-		<details className="card">
-			<summary className="cursor-pointer px-4 py-3 text-sm font-medium text-fg sm:px-5">Modo avanzado</summary>
-			<div className="space-y-4 border-t border-line p-4 sm:p-5">
+		<details>
+			<summary>Modo avanzado</summary>
+			<div className="mt-2 space-y-4">
 				<p className="text-sm text-fg-muted">
-					Para quien diseña plantillas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta que
-					guardes.
+					Para quien diseña plantillas a mano: el editor con capas y el código (JSON). Nada cambia en la pantalla hasta
+					que guardes.
 				</p>
 				<div className="flex flex-wrap gap-2">
 					<Link to={base} className="btn btn-secondary">

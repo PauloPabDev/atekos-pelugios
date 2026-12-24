@@ -6,7 +6,7 @@ import { mockFetch, renderApp, user } from '../test/utils'
 const unauthorized = { status: 401, body: { error: 'unauthorized', message: 'sin sesión' } }
 
 async function fillLogin() {
-	await userEvent.type(screen.getByLabelText('Correo electrónico'), 'ana@example.com')
+	await userEvent.type(screen.getByLabelText('Correo'), 'ana@example.com')
 	await userEvent.type(screen.getByLabelText('Contraseña'), 'secreta-larga')
 	await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
 }
@@ -24,7 +24,7 @@ test('login: enviar el formulario llama a POST /auth/login y navega a /', async 
 	renderApp('/login')
 	await fillLogin()
 
-	expect(await screen.findByRole('heading', { name: 'Pantallas' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Mis pantallas' })).toBeInTheDocument()
 	expect(fetch).toHaveBeenCalledWith(
 		'/api/v1/auth/login',
 		expect.objectContaining({
@@ -70,7 +70,7 @@ test('sin sesión en /autorizar, tras entrar vuelve a la misma solicitud (?next=
 	})
 	renderApp('/autorizar?req=req-1')
 
-	expect(await screen.findByRole('link', { name: 'Regístrate' })).toHaveAttribute(
+	expect(await screen.findByRole('link', { name: 'Créala' })).toHaveAttribute(
 		'href',
 		'/register?next=%2Fautorizar%3Freq%3Dreq-1',
 	)
@@ -92,5 +92,5 @@ test('login con ?next=//evil.com no sale de la web: va a /', async () => {
 	renderApp('/login?next=%2F%2Fevil.com')
 	await fillLogin()
 
-	expect(await screen.findByRole('heading', { name: 'Pantallas' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Mis pantallas' })).toBeInTheDocument()
 })

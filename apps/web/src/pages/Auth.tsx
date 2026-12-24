@@ -1,9 +1,11 @@
-import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react'
+import { useId, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { LoginInput, RegisterInput } from '@atekos/shared'
 import * as api from '../api'
-import { BrandMark } from '../components/Icon'
+import { useTitle } from '../hooks/useTitle'
+import { HOLA } from '../ui/hola'
+import { Thumb } from './community/common'
 
 // ?next= solo puede ser una ruta de esta web: «//host» y «/\host» saldrían a otro sitio (open redirect),
 // y el navegador quita tabuladores y saltos de línea de las URL («/\t/host» acaba en «//host»)
@@ -31,34 +33,79 @@ function useEnter<T>(mutationFn: (input: T) => Promise<unknown>) {
 	return { m, onSubmit, keepNext, claiming: !!next?.startsWith('/v/') }
 }
 
-// Pantalla de entrada: marca, el formulario dicho en una frase y el enlace a la otra acción
+function Marca({ to, label }: { to: string; label: string }) {
+	return (
+		<header className="mx-auto flex min-h-14 w-full max-w-5xl items-center justify-between gap-4 px-(--margen) py-2">
+			<Link to="/" className="enlace text-lg">
+				Atekos
+			</Link>
+			<Link to={to} className="enlace">
+				{label}
+			</Link>
+		</header>
+	)
+}
+
+/** La portada para quien todavía no tiene sesión */
+export function Bienvenida() {
+	useTitle('Una pantalla pequeña para lo que quieras ver')
+	return (
+		<div className="min-h-dvh overflow-x-clip">
+			<Marca to="/login" label="Entrar" />
+			<main className="bienvenida mx-auto grid w-full max-w-5xl justify-items-center gap-8 px-(--margen) pb-12 text-center">
+				<div className="escena a-sangre w-screen">
+					<Thumb template={HOLA} label="Una pantalla de Atekos que dice «Hola, mundo»" />
+				</div>
+				<h1 className="max-w-2xl text-[clamp(2.125rem,6vw,3.25rem)]! leading-[1.06]!">
+					Una pantalla pequeña para lo que quieras ver
+				</h1>
+				<p className="max-w-md">El turno, las ventas del día o un saludo. La cambias desde tu celular.</p>
+				<Link to="/register" className="btn btn-primary">
+					Crear mi cuenta
+				</Link>
+			</main>
+		</div>
+	)
+}
+
 function AuthFrame({
 	title,
 	description,
 	children,
 	alt,
+	other,
 }: {
 	title: string
-	description: string
+	description?: string | undefined
 	children: ReactNode
 	alt: ReactNode
+	other: { to: string; label: string }
 }) {
+	useTitle(title)
 	return (
-		<main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-12">
-			<p className="mb-8 flex items-center gap-2.5">
-				<BrandMark />
-			</p>
-			<h1>{title}</h1>
-			<p className="mt-1 text-fg-muted">{description}</p>
-			{children}
-			<p className="mt-6 text-fg-muted">{alt}</p>
-		</main>
+		<div className="min-h-dvh">
+			<Marca {...other} />
+			<main className="mx-auto grid w-full max-w-[29rem] gap-6 px-(--margen) pt-8 pb-12">
+				<h1>{title}</h1>
+				{description && <p>{description}</p>}
+				{children}
+				<p>{alt}</p>
+			</main>
+		</div>
 	)
 }
 
-// Una casilla dentro de la frase: el nombre accesible va aparte, la frase ya lo dice a la vista
-function Hueco({ label, ...props }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
-	return <input className="w-input" aria-label={label} required size={14} {...props} />
+function Campo({ label, help, ...props }: { label: string; help?: string } & InputHTMLAttributes<HTMLInputElement>) {
+	const id = useId()
+	return (
+		<div className="grid gap-1">
+			<label className="field" htmlFor={id}>
+				{label}
+			</label>
+			<input id={id} required aria-describedby={help ? `${id}-ayuda` : undefined} {...props} />
+			{help && <small id={`${id}-ayuda`}>{help}</small>}
+		</div>
+	)
 }
 
 export function Login() {
@@ -66,21 +113,20 @@ export function Login() {
 	return (
 		<AuthFrame
 			title="Entrar"
-			description={claiming ? 'Entra y vinculamos tu pantalla.' : 'Mira y cambia lo que muestran tus pantallas.'}
+			description={claiming ? 'Entra y añadimos tu pantalla.' : undefined}
+			other={{ to: `/register${keepNext}`, label: 'Crear cuenta' }}
 			alt={
 				<>
 					¿No tienes cuenta?{' '}
 					<Link className="link" to={`/register${keepNext}`}>
-						Regístrate
+						Créala
 					</Link>
 				</>
 			}
 		>
-			<form className="mt-8 space-y-6" onSubmit={onSubmit}>
-				<p className="media leading-[1.9]!">
-					Mi correo es <Hueco label="Correo electrónico" name="email" type="email" autoComplete="email" /> y mi
-					contraseña, <Hueco label="Contraseña" name="password" type="password" autoComplete="current-password" />.
-				</p>
+			<form className="grid gap-6" onSubmit={onSubmit}>
+				<Campo label="Correo" name="email" type="email" autoComplete="email" />
+				<Campo label="Contraseña" name="password" type="password" autoComplete="current-password" />
 				{m.error && (
 					<p role="alert" className="alert alert-error">
 						{m.error.message}
@@ -98,8 +144,9 @@ export function Register() {
 	const { m, onSubmit, keepNext, claiming } = useEnter<RegisterInput>(api.register)
 	return (
 		<AuthFrame
-			title="Crear cuenta"
-			description={claiming ? 'Crea tu cuenta y vinculamos tu pantalla.' : 'Solo necesitas un correo y una contraseña.'}
+			title="Crea tu cuenta"
+			description={claiming ? 'Crea tu cuenta y añadimos tu pantalla.' : undefined}
+			other={{ to: `/login${keepNext}`, label: 'Entrar' }}
 			alt={
 				<>
 					¿Ya tienes cuenta?{' '}
@@ -109,42 +156,33 @@ export function Register() {
 				</>
 			}
 		>
-			<form className="mt-8 space-y-6" onSubmit={onSubmit}>
-				<p className="media leading-[1.9]!">
-					Me llamo{' '}
-					<Hueco
-						label="Nombre de usuario"
-						name="username"
-						autoComplete="username"
-						maxLength={40}
-						pattern="[a-zA-Z0-9_\-]+"
-						aria-describedby="username-hint"
-					/>{' '}
-					y mi correo es{' '}
-					<Hueco label="Correo electrónico" name="email" type="email" autoComplete="email" maxLength={254} />. Mi
-					contraseña es{' '}
-					<Hueco
-						label="Contraseña"
-						name="password"
-						type="password"
-						autoComplete="new-password"
-						minLength={10}
-						maxLength={200}
-						aria-describedby="password-hint"
-					/>
-					.
-				</p>
-				<p className="text-sm text-fg-muted">
-					<span id="username-hint">El nombre: letras, números, «_» y «-».</span>{' '}
-					<span id="password-hint">La contraseña: mínimo 10 caracteres.</span>
-				</p>
+			<form className="grid gap-6" onSubmit={onSubmit}>
+				<Campo
+					label="Nombre de usuario"
+					name="username"
+					autoComplete="username"
+					autoCapitalize="none"
+					maxLength={40}
+					pattern="[a-zA-Z0-9_\-]+"
+					help="Con él te invitan a una pantalla. Letras, números, «_» y «-»."
+				/>
+				<Campo label="Correo" name="email" type="email" autoComplete="email" maxLength={254} />
+				<Campo
+					label="Contraseña"
+					name="password"
+					type="password"
+					autoComplete="new-password"
+					minLength={10}
+					maxLength={200}
+					help="Mínimo 10 caracteres."
+				/>
 				{m.error && (
 					<p role="alert" className="alert alert-error">
 						{m.error.message}
 					</p>
 				)}
 				<button className="btn btn-primary w-full" disabled={m.isPending} aria-busy={m.isPending}>
-					Crear cuenta
+					Crear mi cuenta
 				</button>
 			</form>
 		</AuthFrame>

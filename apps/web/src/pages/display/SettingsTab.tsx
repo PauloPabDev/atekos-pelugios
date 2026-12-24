@@ -6,12 +6,8 @@ import { Icon } from '../../components/Icon'
 import { Problems } from '../../components/Problems'
 import { Status } from '../../components/Status'
 import { useLiveDisplay } from '../../hooks/useLive'
-import { Bandeja } from '../../dicho/Bandeja'
-import { Palabra } from '../../dicho/Palabra'
-import { useScreenColor } from '../../dicho/useScreenColor'
 import { resetDisplay } from './client'
 import { EXPLAIN } from './common'
-import { AdvancedTab } from './AdvancedTab'
 import { Constants } from './Constants'
 import { useCopy } from './copy'
 import type { D } from './DisplayLayout'
@@ -26,8 +22,7 @@ const RESET_EXPLAIN: Record<string, string> = {
 export function SettingsTab({ d }: { d: D }) {
 	return (
 		<div className="mx-auto max-w-2xl space-y-8">
-			<Phrase d={d} />
-			<AdvancedTab d={d} />
+			<Basics d={d} />
 			<Constants d={d} />
 			<Memory d={d} />
 			<Advanced d={d} />
@@ -41,13 +36,12 @@ export function SettingsTab({ d }: { d: D }) {
 // Giro 0 es la placa como viene de fábrica (172×320, de pie)
 const TURNS = ['de pie', 'acostada', 'de pie, al revés', 'acostada, al revés']
 
-// «Se llama X, brilla al N % y está acostada.» El nombre se escribe en la frase; brillo y giro se mandan a la pantalla
-// al momento, así que necesitan que esté conectada
-function Phrase({ d }: { d: D }) {
+// El nombre se guarda al salir del campo; brillo y giro se mandan a la pantalla al momento, así que necesitan que
+// esté conectada
+function Basics({ d }: { d: D }) {
 	const qc = useQueryClient()
 	const live = useLiveDisplay(d.deviceId)
 	const online = live?.online ?? d.online
-	useScreenColor(undefined)
 	// Una sola lectura de lo que informa la pantalla (brillo y giro actuales); después manda el flujo en vivo
 	const state = useQuery({
 		queryKey: ['display', d.deviceId, 'state'],
@@ -55,13 +49,11 @@ function Phrase({ d }: { d: D }) {
 		staleTime: 60_000,
 	})
 	const reported = state.data?.state
-	const [tray, setTray] = useState<'brillo' | 'giro'>()
 	const [brightness, setBrightness] = useState<number>()
 	const [turned, setTurned] = useState<number>()
 	const percent = brightness ?? reported?.brightness ?? 25
 	const fixed = d.template.screen?.brightness
 	const rot = turned ?? reported?.rot
-	const turn = rot === undefined ? 'como la puso su plantilla' : TURNS[rot / 90]!
 
 	const rename = useMutation({
 		mutationFn: (name: string) => api.patchDisplay(d.deviceId, { name }),
@@ -92,35 +84,17 @@ function Phrase({ d }: { d: D }) {
 	}
 
 	return (
-		<section aria-label="Cómo está" className="space-y-4">
+		<section aria-label="Cómo está" className="space-y-6">
 			<form
 				onSubmit={(e) => {
 					e.preventDefault()
 					save(e.currentTarget.elements.namedItem('name') as HTMLInputElement)
 				}}
 			>
-				<p className="media leading-[1.9]!">
-					Se llama{' '}
-					<input
-						key={d.name}
-						name="name"
-						className="w-input"
-						aria-label="Nombre"
-						maxLength={80}
-						size={Math.max(6, d.name.length)}
-						defaultValue={d.name}
-						onBlur={(e) => save(e.currentTarget)}
-					/>
-					, brilla al{' '}
-					<Palabra
-						text={`${percent} %`}
-						label="Brillo"
-						open={tray === 'brillo'}
-						onClick={() => setTray('brillo')}
-						{...(online ? { number: { value: percent, min: 1, max: 50, onChange: setBrightness } } : {})}
-					/>{' '}
-					y está <Palabra text={turn} label="Giro" open={tray === 'giro'} onClick={() => setTray('giro')} />.
-				</p>
+				<label className="field">
+					Nombre
+					<input key={d.name} name="name" maxLength={80} defaultValue={d.name} onBlur={(e) => save(e.currentTarget)} />
+				</label>
 			</form>
 
 			{!online && (
@@ -129,52 +103,49 @@ function Phrase({ d }: { d: D }) {
 				</p>
 			)}
 
-			{tray === 'brillo' && (
-				<Bandeja title="Brillo" onClose={() => setTray(undefined)}>
-					<label htmlFor="brillo-base" className="sr-only">
-						Brillo base
-					</label>
-					<input
-						id="brillo-base"
-						type="range"
-						min={1}
-						max={50}
-						value={percent}
-						disabled={!online}
-						aria-describedby="brillo-ayuda"
-						className="w-full"
-						onChange={(e) => setBrightness(Number(e.target.value))}
-					/>
-					<p id="brillo-ayuda" className="text-sm">
-						{percent} %. Como mucho 50 %, para no forzar la pantalla.
-						{fixed !== undefined
-							? ` La plantilla puesta pide su propio brillo (${fixed} %) y lo mantiene mientras esté puesta.`
-							: ' Una plantilla puede fijar el suyo mientras esté puesta.'}
-					</p>
-				</Bandeja>
-			)}
-			{tray === 'giro' && (
-				<Bandeja title="Cómo está" onClose={() => setTray(undefined)}>
-					<div className="flex flex-wrap gap-2 py-1">
-						{TURNS.map((label, i) => {
-							const value = i * 90
-							return (
-								<button
-									key={label}
-									type="button"
-									className={rot === value ? 'btn btn-primary' : 'btn btn-secondary'}
-									aria-pressed={rot === value}
-									disabled={!online || cmd.isPending}
-									onClick={() => cmd.mutate({ op: 'rotate', rot: value }, { onSuccess: () => setTurned(value) })}
-								>
-									{label}
-								</button>
-							)
-						})}
-					</div>
-					<p className="text-sm">Se aplica ya. Para que quede fijo, cámbialo en el editor de la plantilla.</p>
-				</Bandeja>
-			)}
+			<div>
+				<label htmlFor="brillo-base" className="font-semibold">
+					Brillo: {percent} %
+				</label>
+				<input
+					id="brillo-base"
+					type="range"
+					min={1}
+					max={50}
+					value={percent}
+					disabled={!online}
+					aria-describedby="brillo-ayuda"
+					onChange={(e) => setBrightness(Number(e.target.value))}
+				/>
+				<p id="brillo-ayuda" className="nota">
+					Como mucho 50 %, para no forzar la pantalla.
+					{fixed !== undefined && ` La plantilla puesta pide su propio brillo (${fixed} %) y lo mantiene.`}
+				</p>
+			</div>
+
+			<div role="group" aria-labelledby="giro" className="grid gap-2">
+				<span id="giro" className="font-semibold">
+					Cómo está puesta
+				</span>
+				<div className="flex flex-wrap gap-2">
+					{TURNS.map((label, i) => {
+						const value = i * 90
+						return (
+							<button
+								key={label}
+								type="button"
+								className="btn btn-secondary"
+								aria-pressed={rot === value}
+								disabled={!online || cmd.isPending}
+								onClick={() => cmd.mutate({ op: 'rotate', rot: value }, { onSuccess: () => setTurned(value) })}
+							>
+								{label.charAt(0).toUpperCase() + label.slice(1)}
+							</button>
+						)
+					})}
+				</div>
+				<p className="nota">Se aplica ya. Para que quede fijo, cámbialo en el editor de la plantilla.</p>
+			</div>
 
 			<div>
 				<Status m={rename} text="Guardado." />

@@ -1,31 +1,34 @@
+// La pestaña «Más»: lo que no se usa a diario
 import { Link } from 'react-router'
-import { Icon } from '../../components/Icon'
 import type { D } from './DisplayLayout'
-
-// La lista grande de Ajustes: lo que tiene su propia página
-const ITEMS: { to: string; title: string; desc: string }[] = [
-	{ to: 'programas', title: 'Programar por horas', desc: 'Cambia de plantilla o de datos a ciertas horas y días.' },
-	{ to: 'actividad', title: 'Avisos', desc: 'Eventos, avisos y conexiones de la placa.' },
-	{ to: 'automatizar', title: 'Mandarle datos', desc: 'Desde n8n, un script u otra IA.' },
-	{ to: 'acciones', title: 'Avisar a otro sitio', desc: 'Lleva lo que pasa en la pantalla a una URL.' },
-	{ to: 'plantillas', title: 'Editor de plantillas', desc: 'Diseña una con capas o en JSON.' },
-]
+import { DisplayPage } from './DisplayPage'
 
 export function AdvancedTab({ d }: { d: D }) {
 	const base = `/displays/${d.deviceId}`
+	const items = [
+		['/conectar', 'Conectar una IA', 'ChatGPT, Claude u otro agente'],
+		[`${base}/automatizar`, 'Mandar datos desde afuera', 'n8n, un programa o un sensor'],
+		[`${base}/ajustes`, 'Ajustes de la pantalla', 'Nombre, brillo, giro y reinicio'],
+		['/programas', 'Programas', 'Cambios a una hora'],
+		['/enlaces', 'Unir dos pantallas', 'Mensajes, latidos y chat'],
+		['/cuenta', 'Mi cuenta', 'Tus datos y la visita guiada'],
+	] as const
 	return (
-		<ul aria-label="Más de esta pantalla">
-			{ITEMS.map((i) => (
-				<li key={i.to} className="card">
-					<Link to={`${base}/${i.to}`} className="opc">
-						<span>
-							<b>{i.title}</b>
-							<small>{i.desc}</small>
-						</span>
-						<Icon name="chevron" size={20} />
-					</Link>
-				</li>
-			))}
-		</ul>
+		<DisplayPage d={d}>
+			<h2 className="sr-only">Más</h2>
+			<ul aria-label="Más de esta pantalla" className="filas">
+				{items.map(([to, title, desc]) => (
+					<li key={to} className="fila">
+						<div>
+							<span className="font-semibold">{title}</span>
+							<small className="block">{desc}</small>
+						</div>
+						<Link to={to} className="btn btn-secondary" aria-label={title}>
+							Abrir
+						</Link>
+					</li>
+				))}
+			</ul>
+		</DisplayPage>
 	)
 }

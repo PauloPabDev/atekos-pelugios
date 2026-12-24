@@ -7,7 +7,6 @@ import { Icon } from '../../components/Icon'
 import { Problems } from '../../components/Problems'
 import { EmptyState, Loading, PageHeader, Switch } from '../../components/ui'
 import { useTitle } from '../../hooks/useTitle'
-import { ScreenTabs } from './common'
 import { LINK_LABELS } from './linkKinds'
 
 const KINDS = Object.keys(LINK_KINDS) as LinkKind[]
@@ -156,9 +155,7 @@ export function Links() {
 
 	return (
 		<>
-			<div className="mb-5">
-				<ScreenTabs />
-			</div>
+			<div className="mb-5"></div>
 			<PageHeader
 				title="Enlaces"
 				description="Conecta tus pantallas, o las que te comparten, para que se manden mensajes, latidos o un chat."

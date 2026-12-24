@@ -18,7 +18,6 @@ export const HOLA: TemplateV2 = {
 	ui: {
 		title: 'Hola, mundo',
 		desc: 'La de prueba. Escribe algo y míralo aparecer.',
-		frase: 'Dice {texto} en {color}.',
 		inputs: { texto: { type: 'text', label: 'Mensaje' }, color: { type: 'color', label: 'Color' } },
 	},
 }

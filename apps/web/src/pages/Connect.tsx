@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../api'
 import { Icon } from '../components/Icon'
 import { EmptyState, Loading } from '../components/ui'
+import { Icono } from '../ui/Icono'
 import { Revoke, Row, RowError, when } from './Tokens'
 
 // Texto para pegar en la IA, con su botón
@@ -65,28 +66,31 @@ export function Connect() {
 			{chosen ? (
 				<section className="space-y-6" aria-labelledby="con">
 					<div>
-						<button type="button" className="btn btn-ghost -ml-3" onClick={() => setParams({})}>
-							← Elegir otra
+						<button type="button" className="enlace" onClick={() => setParams({})}>
+							<Icono name="volver" />
+							Elegir otra
 						</button>
-						<h1 id="con" className="frase mt-2">
-							Quiero manejarla con <span className="w cursor-auto">{chosen.name}</span>
-						</h1>
+						<h1 id="con">Conectar {chosen.name}</h1>
 					</div>
 					{chosen.id === 'n8n' ? <WithToken /> : <WithAgent id={chosen.id} />}
 				</section>
 			) : (
-				<section aria-labelledby="quiero">
-					<h1 id="quiero" className="frase">
-						Quiero manejarla con…
-					</h1>
-					<ul className="mt-6">
+				<section aria-labelledby="quiero" className="space-y-6">
+					<h1 id="quiero">Conectar una IA</h1>
+					<ul className="filas">
 						{WITH.map((w) => (
-							<li key={w.id} className="card">
-								<button type="button" className="opc" onClick={() => setParams({ con: w.id })}>
-									<span>
-										<b>{w.name}</b>
-										<small>{w.note}</small>
-									</span>
+							<li key={w.id} className="fila">
+								<div>
+									<span className="font-semibold">{w.name}</span>
+									<small className="block">{w.note}</small>
+								</div>
+								<button
+									type="button"
+									className="btn btn-secondary"
+									aria-label={`Conectar ${w.name}`}
+									onClick={() => setParams({ con: w.id })}
+								>
+									Conectar
 								</button>
 							</li>
 						))}
@@ -149,15 +153,19 @@ function WithToken() {
 			</p>
 			{displays.isPending && <Loading />}
 			{mine.length > 0 && (
-				<ul aria-label="Token por pantalla">
+				<ul aria-label="Token por pantalla" className="filas">
 					{mine.map((d) => (
-						<li key={d.id} className="card">
-							<Link className="opc" to={`/displays/${d.deviceId}/automatizar`}>
-								<span>
-									<b>{d.name}</b>
-									<small>Token, n8n y curl</small>
-								</span>
-								<Icon name="chevron" size={20} />
+						<li key={d.id} className="fila">
+							<div>
+								<span className="font-semibold">{d.name}</span>
+								<small className="block">Token, n8n y curl</small>
+							</div>
+							<Link
+								className="btn btn-secondary"
+								to={`/displays/${d.deviceId}/automatizar`}
+								aria-label={`Abrir ${d.name}`}
+							>
+								Abrir
 							</Link>
 						</li>
 					))}

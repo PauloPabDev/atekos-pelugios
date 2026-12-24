@@ -1,15 +1,14 @@
-// «Que muestre…»: las plantillas en grande. Tocar una la prueba en la placa de arriba, sin ponerla; la bandeja dice
-// qué reemplaza y quién la puso.
-import { useState, type ReactNode } from 'react'
+// «Cambiar plantilla»: cada una apoyada en la repisa. Al tocar una se pregunta antes, con la de ahora y la nueva a la
+// vista, porque reemplaza lo que ven todos.
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import type { AssetInput, ServerVars, TemplateV2 } from '@atekos/shared/v2'
+import type { AssetInput, TemplateV2 } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
-import { Bandeja } from '../../dicho/Bandeja'
-import { useScreenColor } from '../../dicho/useScreenColor'
+import { templatePut } from '../../ui/guia'
+import { Hoja } from '../../ui/Hoja'
 import { Thumb } from '../community/common'
 import { EXPLAIN } from '../display/common'
-import { colorOf, templateDocs } from './LiveData'
 
 export type Choice = {
 	key: string
@@ -26,107 +25,107 @@ export type Choice = {
 export type Group = { title: string; items: Choice[] }
 
 export function Picker({
-	placa,
 	groups,
 	current,
 	assets,
-	replaces,
+	note,
 	onPut,
 	children,
 }: {
-	/** pinta la placa con la plantilla que se está probando (o la puesta, si no hay prueba) */
-	placa: (tried: Choice | undefined) => ReactNode
 	groups: Group[]
-	current: { template: TemplateV2; vars: ServerVars }
+	/** la puesta */
+	current: { name: string; template: TemplateV2 }
 	assets?: Record<string, AssetInput> | undefined
-	/** quién puso la de ahora, si se sabe */
-	replaces: { name: string; who?: string | undefined }
+	/** a quién más le cambia, si se comparte */
+	note?: string | undefined
 	onPut: (c: Choice) => void
 	children?: ReactNode
 }) {
-	const [triedKey, setTried] = useState<string>()
-	const tried = groups.flatMap((g) => g.items).find((c) => c.key === triedKey && !c.current)
-	const shown = tried?.template ?? current.template
-	useScreenColor(colorOf(templateDocs(shown), tried?.template ? {} : current.vars))
+	const [asked, setAsked] = useState<Choice>()
 	const put = useMutation({
 		mutationFn: async (c: Choice) => {
 			await c.put()
 			return c
 		},
 		onSuccess: (c) => {
-			setTried(undefined)
+			setAsked(undefined)
+			templatePut()
 			onPut(c)
 		},
 	})
+	const picture = (c: { template?: TemplateV2 | undefined }, pictures?: Record<string, AssetInput>) =>
+		c.template ? (
+			<Thumb template={c.template} assets={pictures} label="" />
+		) : (
+			<span className="hueco" style={{ width: 140 } as CSSProperties} />
+		)
 
 	return (
-		<div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-[4vw]">
-			<section aria-label="La pantalla" className="sticky top-0 z-10 bg-canvas py-2 lg:top-4">
-				{placa(tried)}
-			</section>
-			<div className="mt-4 min-w-0 space-y-8 lg:mt-0">
-				<p className="media">Que muestre…</p>
-				{groups
-					.filter((g) => g.items.length)
-					.map((g) => (
-						<section key={g.title} aria-label={g.title}>
-							<h2>{g.title}</h2>
-							<ul className="mt-1 divide-y-2 divide-line">
-								{g.items.map((c) => (
-									<li key={c.key}>
-										<button
-											type="button"
-											className="opc"
-											aria-pressed={c.key === (tried?.key ?? triedKey) ? !c.current : !!c.current && !tried}
-											onClick={() => setTried(c.current ? undefined : c.key)}
-										>
-											<span className="min-w-0">
-												<b>{c.name}</b>
-												<small>
-													{c.current && 'Puesta ahora. '}
-													{c.desc}
-												</small>
-											</span>
-											<span aria-hidden="true" className="opc-mini">
-												{c.template && <Thumb template={c.template} assets={c.current ? assets : undefined} label="" />}
-											</span>
-										</button>
-									</li>
-								))}
-							</ul>
-						</section>
-					))}
-				{children}
-				{tried && (
-					<>
-						<Bandeja
-							key={tried.key}
-							title={`Reemplaza ${replaces.name}${replaces.who ? `, la puso ${replaces.who}` : ''}.`}
-							close="Dejar la de ahora"
-							onClose={() => setTried(undefined)}
+		<div className="grid gap-12">
+			{groups
+				.filter((g) => g.items.length)
+				.map((g) => (
+					<section key={g.title} aria-label={g.title} className="grid gap-2">
+						<h2>{g.title}</h2>
+						<ul className="estante">
+							{g.items.map((c) => (
+								<li key={c.key}>
+									<button
+										type="button"
+										className="puesto"
+										aria-pressed={!!c.current}
+										onClick={() => {
+											if (c.current) return
+											put.reset()
+											setAsked(c)
+										}}
+									>
+										<span className="arriba" aria-hidden="true">
+											{picture(c, c.current ? assets : undefined)}
+										</span>
+										<span className="abajo">
+											<span className="nombre">{c.name}</span>
+											{c.current && <small>Puesta ahora</small>}
+											{c.desc && <small>{c.desc}</small>}
+										</span>
+									</button>
+								</li>
+							))}
+						</ul>
+					</section>
+				))}
+			{children}
+			{asked && (
+				<Hoja titulo={`¿Cambiar ${current.name} por ${asked.name}?`} onClose={() => setAsked(undefined)}>
+					<div className="flex flex-wrap items-end justify-center gap-6" aria-hidden="true">
+						{picture(current, assets)}
+						{picture(asked)}
+					</div>
+					<div className="grid gap-2">
+						{note && <p>{note}</p>}
+						{!!asked.pruned?.length && (
+							<p>
+								Se quitarán estas variables, que la nueva no usa: <strong>{asked.pruned.join(', ')}</strong>.
+							</p>
+						)}
+						{!asked.template && <p>Solo su dueño la puede ver antes de ponerla.</p>}
+					</div>
+					<Problems lines={api.errorLines(put.error, EXPLAIN)} />
+					<div className="flex flex-wrap gap-2">
+						<button
+							type="button"
+							className="btn btn-primary"
+							disabled={put.isPending}
+							onClick={() => put.mutate(asked)}
 						>
-							<div className="space-y-3">
-								{!!tried.pruned?.length && (
-									<p>
-										Se quitarán estos datos, que la nueva no usa: <strong>{tried.pruned.join(', ')}</strong>.
-									</p>
-								)}
-								{!tried.template && <p>Solo su dueño la puede ver antes de ponerla.</p>}
-								<Problems lines={api.errorLines(put.error, EXPLAIN)} />
-								<button
-									type="button"
-									className="btn btn-primary w-full"
-									disabled={put.isPending}
-									onClick={() => put.mutate(tried)}
-								>
-									Poner {tried.name}
-								</button>
-							</div>
-						</Bandeja>
-						<div aria-hidden="true" className="h-[30dvh] lg:hidden" />
-					</>
-				)}
-			</div>
+							Poner {asked.name}
+						</button>
+						<button type="button" className="btn btn-secondary" onClick={() => setAsked(undefined)}>
+							Dejar {current.name}
+						</button>
+					</div>
+				</Hoja>
+			)}
 		</div>
 	)
 }

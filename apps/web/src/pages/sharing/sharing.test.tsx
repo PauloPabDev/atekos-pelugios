@@ -32,10 +32,9 @@ describe('pantallas compartidas', () => {
 			},
 		})
 		renderApp('/compartidas/p1')
-		await userEvent.click(await screen.findByRole('button', { name: /^Msg:/ }))
-		const input = screen.getByRole('textbox', { name: 'Msg' })
-		expect(screen.queryByText('Atajos')).not.toBeInTheDocument()
-		expect(screen.queryByText('Plantilla de esta pantalla')).not.toBeInTheDocument()
+		const input = await screen.findByRole('textbox', { name: 'Msg' })
+		// sin permiso de plantillas no hay botón para cambiarla
+		expect(screen.queryByRole('link', { name: 'Cambiar plantilla' })).not.toBeInTheDocument()
 		await userEvent.clear(input)
 		await userEvent.type(input, 'adiós')
 		await waitFor(() => expect(sent).toEqual({ msg: 'adiós' }), { timeout: 3000 })
@@ -58,7 +57,11 @@ describe('pantallas compartidas', () => {
 			},
 		})
 		renderApp('/compartidas')
-		expect(await screen.findByText(/Podrás: ver, enviar eventos/)).toBeInTheDocument()
+		expect(
+			await screen.findByText(
+				(_, el) => el?.tagName === 'P' && el.textContent === 'eva te invita a «Mesa». Podrás mandar eventos.',
+			),
+		).toBeInTheDocument()
 		await userEvent.click(screen.getByRole('button', { name: 'Aceptar' }))
 		expect(body).toEqual({})
 	})

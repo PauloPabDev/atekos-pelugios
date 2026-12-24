@@ -5,7 +5,7 @@ import { base, detail, mockDisplay, page } from '../../test/display'
 import { FakeSource, live, stubEventSource } from '../../test/live'
 import { renderApp } from '../../test/utils'
 
-// El detalle de una pantalla 2.x (pestañas Pantalla, Plantilla, Acciones, Actividad y Ajustes)
+// El detalle de una pantalla 2.x (pestañas Variables, Eventos, Compartir y Más)
 const template = {
 	id: 'inicio',
 	vars: { mensaje: '', nivel: 5, luz: false, color: '#ff0000', modo: 'a' },
@@ -95,19 +95,20 @@ beforeEach(() => {
 	} as unknown as CanvasRenderingContext2D)
 })
 
-test('la cabecera dice si está en línea, qué plantilla usa y la señal que informa la placa', async () => {
+test('la página dice si está en vivo, sus pestañas y, en Ajustes, la señal que informa la placa', async () => {
 	mock()
 	renderApp(page)
 
-	expect(await screen.findByText('En línea')).toBeInTheDocument()
-	const bar = screen.getByRole('navigation', { name: 'Esta pantalla' })
+	expect(await screen.findByText('En vivo')).toBeInTheDocument()
+	const tabs = screen.getByRole('navigation', { name: 'Partes de «Meta»' })
 	expect(
-		within(bar)
+		within(tabs)
 			.getAllByRole('link')
 			.map((a) => a.textContent),
-	).toEqual(['Ahora', 'Plantillas', 'Compartir', 'Conectar', 'Ajustes'])
-	expect(within(bar).getByRole('link', { name: 'Ahora' })).toHaveAttribute('aria-current', 'page')
-	await userEvent.click(within(bar).getByRole('link', { name: 'Ajustes' }))
+	).toEqual(['Variables', 'Eventos', 'Compartir', 'Más'])
+	expect(screen.getByRole('link', { name: 'Cambiar plantilla' })).toHaveAttribute('href', `${page}/escena`)
+	await userEvent.click(within(tabs).getByRole('link', { name: 'Más' }))
+	await userEvent.click(await screen.findByRole('link', { name: 'Ajustes de la pantalla' }))
 	expect(await screen.findByText('Un mensaje y una luz', { exact: false })).toBeInTheDocument()
 
 	// sin sondeo: el flujo en vivo trae la señal
@@ -117,12 +118,9 @@ test('la cabecera dice si está en línea, qué plantilla usa y la señal que in
 	expect(screen.getByText('Firmware 2.4.0')).toBeInTheDocument()
 })
 
-// Una palabra de la frase, por el nombre de su dato
-const word = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}:`) })
-
-test('Datos en vivo: la frase dice cada dato; la palabra lo cambia, sale solo y avisa que llegó', async () => {
+test('Variables: cada una en su fila; se cambia, sale sola y avisa que llegó', async () => {
 	const patched: Record<string, unknown>[] = []
-	const fetch = mock({
+	mock({
 		// lo guardado sigue a lo que se manda, como en la API
 		[`GET ${base}`]: () => ({ body: { ...v2, vars: Object.assign({}, v2.vars, ...patched) } }),
 		[`PATCH ${base}/vars`]: (init) => {
@@ -136,17 +134,11 @@ test('Datos en vivo: la frase dice cada dato; la palabra lo cambia, sale solo y 
 	})
 	renderApp(page)
 
-	// sin frase propia, se arma con las etiquetas
-	await screen.findByRole('button', { name: 'Nivel: 5. Toca para cambiar' })
-	expect(word('Mensaje')).toHaveTextContent('HOLA')
-	expect(word('Luz')).toHaveAttribute('aria-pressed', 'false')
-	expect(word('Color')).toHaveTextContent('#FF0000')
-	expect(screen.queryByRole('button', { name: /Enviar (Nivel|todo)/ })).not.toBeInTheDocument()
-
-	// número con rango, en la bandeja
-	await userEvent.click(word('Nivel'))
-	const nivel = screen.getByRole('spinbutton', { name: 'Nivel' })
+	const nivel = await screen.findByRole('spinbutton', { name: 'Nivel' })
+	expect(nivel).toHaveValue(5)
 	expect(nivel).toHaveAttribute('max', '10')
+	expect(screen.getByRole('textbox', { name: 'Mensaje' })).toHaveValue('HOLA')
+	expect(screen.getByRole('switch', { name: 'Luz' })).toHaveAttribute('aria-checked', 'false')
 
 	// fuera de rango: no se envía y se explica
 	await userEvent.clear(nivel)
@@ -156,39 +148,29 @@ test('Datos en vivo: la frase dice cada dato; la palabra lo cambia, sale solo y 
 
 	await userEvent.clear(nivel)
 	await userEvent.type(nivel, '7')
-	expect(await screen.findByText('✓ Llegó a la pantalla', {}, { timeout: 3000 })).toBeInTheDocument()
+	expect(await screen.findByText('Llegó a la pantalla', {}, { timeout: 3000 })).toBeInTheDocument()
 	expect(patched).toEqual([{ nivel: 7 }])
-	// el ejemplo listo para copiar sigue ahí
-	expect(screen.getByText(/curl -X PATCH/)).toHaveTextContent('"nivel":6')
-	await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
-	expect(word('Nivel')).toHaveFocus()
 
-	// varios seguidos: la palabra sí/no, las opciones y el texto, sin pasar de un envío por segundo
-	await userEvent.click(word('Luz'))
-	await userEvent.click(word('Modo'))
+	// varios seguidos: interruptor, opciones, tono y texto, sin pasar de un envío por segundo
+	await userEvent.click(screen.getByRole('switch', { name: 'Luz' }))
 	await userEvent.click(within(screen.getByRole('group', { name: 'Modo' })).getByRole('button', { name: 'b' }))
-	await userEvent.click(word('Mensaje'))
+	await userEvent.click(within(screen.getByRole('group', { name: 'Color' })).getByRole('button', { name: 'Lila' }))
 	const mensaje = screen.getByRole('textbox', { name: 'Mensaje' })
 	await userEvent.clear(mensaje)
 	await userEvent.type(mensaje, 'Adiós{Enter}')
 	await waitFor(
-		() => expect(Object.assign({}, ...patched)).toEqual({ nivel: 7, luz: true, modo: 'b', mensaje: 'Adiós' }),
-		{ timeout: 4000 },
+		() =>
+			expect(Object.assign({}, ...patched)).toEqual({
+				nivel: 7,
+				luz: true,
+				modo: 'b',
+				color: '#c9b8f0',
+				mensaje: 'Adiós',
+			}),
+		{ timeout: 5000 },
 	)
-	expect(patched.length).toBeLessThanOrEqual(3)
-	expect(fetch).toHaveBeenCalled()
+	expect(patched.length).toBeLessThanOrEqual(4)
 }, 15_000)
-
-test('con frase propia la pantalla se dice así, y lo que no nombra va debajo', async () => {
-	const t = { ...template, ui: { ...template.ui, frase: 'Dice {mensaje} con {nivel}.' } }
-	mock({ [`GET ${base}`]: () => ({ body: { ...v2, template: t } }) })
-	renderApp(page)
-
-	await screen.findByRole('button', { name: 'Mensaje: HOLA. Toca para cambiar' })
-	expect(screen.getByText(/Dice/).textContent).toBe('Dice HOLA con 5.')
-	const rest = screen.getByRole('list', { name: 'Más datos' })
-	expect(within(rest).getAllByRole('listitem')).toHaveLength(3)
-})
 
 test('si el envío falla lo dice y «Reintentar» lo manda', async () => {
 	let fail = true
@@ -198,18 +180,18 @@ test('si el envío falla lo dice y «Reintentar» lo manda', async () => {
 	})
 	renderApp(page)
 
-	await userEvent.click(await screen.findByRole('button', { name: /^Luz:/ }))
+	await userEvent.click(await screen.findByRole('switch', { name: 'Luz' }))
 	expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo enviar el cambio.')
-	expect(word('Luz')).toHaveAttribute('aria-pressed', 'true')
+	expect(screen.getByRole('switch', { name: 'Luz' })).toHaveAttribute('aria-checked', 'true')
 	fail = false
 	await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
 	expect(
-		await screen.findByText('✓ Guardado. Llegará cuando la pantalla se conecte', {}, { timeout: 3000 }),
+		await screen.findByText('Guardado. Llegará cuando la pantalla se conecte', {}, { timeout: 3000 }),
 	).toBeInTheDocument()
 	expect(lastSent(fetch, `PATCH ${base}/vars`)).toEqual({ luz: true })
 })
 
-test('los atajos mandan sus variables o su evento', async () => {
+test('los atajos de datos van en Variables y los de evento en Eventos', async () => {
 	const fetch = mock({
 		[`PATCH ${base}/vars`]: () => ({ body: { vars: {} } }),
 		[`POST ${base}/events`]: () => ok,
@@ -218,7 +200,8 @@ test('los atajos mandan sus variables o su evento', async () => {
 
 	await userEvent.click(await screen.findByRole('button', { name: 'Encender luz' }))
 	await waitFor(() => expect(sent(fetch, `PATCH ${base}/vars`)).toEqual({ luz: true }))
-	await userEvent.click(screen.getByRole('button', { name: 'Reiniciar' }))
+	await userEvent.click(screen.getByRole('link', { name: 'Eventos' }))
+	await userEvent.click(await screen.findByRole('button', { name: 'Probar Reiniciar' }))
 	await waitFor(() => expect(sent(fetch, `POST ${base}/events`)).toEqual({ name: 'reiniciar' }))
 })
 
@@ -227,8 +210,7 @@ test('lo que llega en vivo actualiza los campos sin pisar lo que estás escribie
 	mock({ [`GET ${base}`]: () => ({ body: { ...v2, vars } }) })
 	renderApp(page)
 
-	await userEvent.click(await screen.findByRole('button', { name: /^Mensaje:/ }))
-	const mensaje = screen.getByRole('textbox', { name: 'Mensaje' })
+	const mensaje = await screen.findByRole('textbox', { name: 'Mensaje' })
 	await userEvent.clear(mensaje)
 	await userEvent.type(mensaje, 'a medias')
 	vars = { mensaje: 'OTRO', nivel: 9 }
@@ -236,13 +218,13 @@ test('lo que llega en vivo actualiza los campos sin pisar lo que estás escribie
 	FakeSource.last.emit('vars', { displayId: 'd1', keys: ['mensaje', 'nivel'] })
 
 	// el que no tocaste sigue al valor nuevo; el que escribes, no
-	await waitFor(() => expect(word('Nivel')).toHaveTextContent('9'))
+	await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Nivel' })).toHaveValue(9))
 	expect(mensaje).toHaveValue('a medias')
 })
 
 test('pulsación simulada: llega a la pantalla conectada y a la vista previa', async () => {
 	const fetch = mock({ [`POST ${base}/buttons`]: () => ok })
-	renderApp(page)
+	renderApp(`${page}/eventos`)
 
 	await userEvent.click(await screen.findByRole('button', { name: 'Pulsación larga' }))
 	expect(sent(fetch, `POST ${base}/buttons`)).toEqual({ button: 0, press: 'long' })
@@ -250,16 +232,16 @@ test('pulsación simulada: llega a la pantalla conectada y a la vista previa', a
 	await waitFor(() => expect(lastSent(fetch, `POST ${base}/buttons`)).toEqual({ button: 0, press: 'short' }))
 	// la vista previa corrió btn0.short y la plantilla mandó «pulsado»
 	expect(await screen.findByText('Mandó «pulsado»')).toBeInTheDocument()
-	expect(screen.getByText('Corta: Manda «pulsado»')).toBeInTheDocument()
+	expect(screen.getByText('Manda «pulsado»')).toBeInTheDocument()
 })
 
 test('desconectada: avisa y la pulsación solo se prueba en la vista previa', async () => {
 	const fetch = mock({ [`GET ${base}`]: () => ({ body: { ...v2, online: false } }) })
-	renderApp(page)
+	renderApp(`${page}/eventos`)
 
 	await userEvent.click(await screen.findByRole('button', { name: 'Pulsación corta' }))
 	expect(await screen.findByText('Mandó «pulsado»')).toBeInTheDocument()
-	expect(screen.getByText(/no está conectada: puedes probar la pulsación aquí/)).toBeInTheDocument()
+	expect(screen.getByText(/la pulsación solo se prueba aquí/)).toBeInTheDocument()
 	expect(called(fetch, `POST ${base}/buttons`)).toBe(false)
 })
 
@@ -267,7 +249,7 @@ test('si la placa no sabe pulsar (firmware viejo) lo dice con palabras', async (
 	mock({
 		[`POST ${base}/buttons`]: () => ({ status: 422, body: { error: 'unsupported_by_device' } }),
 	})
-	renderApp(page)
+	renderApp(`${page}/eventos`)
 
 	await userEvent.click(await screen.findByRole('button', { name: 'Pulsación corta' }))
 	expect(await screen.findByRole('alert')).toHaveTextContent('necesita el firmware 2.4')
@@ -307,18 +289,18 @@ test('Plantilla: instrucciones en Markdown, cambio de plantilla con los datos qu
 	await screen.findByText('Instrucciones guardadas.')
 	expect(sent(fetch, `PUT ${base}/templates/inicio/docs`)).toEqual({ instructions: 'Solo `nivel`' })
 
-	// cambiar de plantilla: se prueba en grande y la bandeja dice qué reemplaza y qué datos se quitan, antes de hacerlo
+	// cambiar de plantilla: una hoja pregunta y dice qué datos se quitan, antes de hacerlo
 	await userEvent.click(screen.getByRole('button', { name: /^noche/ }))
-	const tray = await screen.findByRole('group', { name: 'Reemplaza inicio.' })
-	expect(tray).toHaveTextContent('Se quitarán estos datos')
-	expect(tray).toHaveTextContent('mensaje')
+	const sheet = await screen.findByRole('dialog', { name: '¿Cambiar inicio por noche?' })
+	expect(sheet).toHaveTextContent('Se quitarán estas variables')
+	expect(sheet).toHaveTextContent('mensaje')
 	expect(called(fetch, `PATCH ${base}`)).toBe(false)
-	await userEvent.click(within(tray).getByRole('button', { name: 'Poner noche' }))
+	await userEvent.click(within(sheet).getByRole('button', { name: 'Poner noche' }))
 	await waitFor(() => expect(sent(fetch, `PATCH ${base}`)).toEqual({ activeTemplateId: 'noche' }))
 	expect(await screen.findByText('Ya está puesta: noche')).toBeInTheDocument()
 
-	// al ponerla se vuelve a «Ahora»; las imágenes siguen en «Plantillas»
-	await userEvent.click(screen.getByRole('link', { name: 'Plantillas' }))
+	// al ponerla se vuelve a la pantalla; las imágenes siguen en «Cambiar plantilla»
+	await userEvent.click(await screen.findByRole('link', { name: 'Cambiar plantilla' }))
 	await screen.findByRole('heading', { name: 'inicio' })
 
 	// imágenes: la que no usa la activa está marcada y se limpia con confirmación
@@ -486,11 +468,8 @@ test('Ajustes: restablecer pide confirmación y borrar y desvincular, escribir e
 	})
 	renderApp(`${page}/ajustes`)
 
-	// el brillo se toca en la frase; avisa de que una plantilla puede fijar el suyo
-	await userEvent.click(await screen.findByRole('button', { name: /^Brillo: / }))
-	expect(screen.getByText(/Una plantilla puede fijar el suyo/)).toBeInTheDocument()
-	expect(screen.getByRole('slider', { name: 'Brillo base' })).toHaveAttribute('max', '50')
-	await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
+	const brillo = await screen.findByRole('slider', { name: /^Brillo: / })
+	expect(brillo).toHaveAttribute('max', '50')
 
 	await userEvent.click(screen.getByRole('button', { name: 'Restablecer la pantalla' }))
 	expect(screen.getByRole('alert')).toHaveTextContent('Perderá el WiFi')
@@ -513,7 +492,7 @@ test('Ajustes: restablecer pide confirmación y borrar y desvincular, escribir e
 test('las rutas de antes llevan a su sitio y las 1.x conservan su propia vista', async () => {
 	mock()
 	renderApp(`${page}/control`)
-	expect(await screen.findByRole('heading', { name: 'Datos en vivo' })).toBeInTheDocument()
+	expect(await screen.findByRole('region', { name: 'Variables' })).toBeInTheDocument()
 })
 
 test('Automatizar: el token es solo de esta pantalla, se ve una vez y no va en las instrucciones para la IA', async () => {
@@ -567,28 +546,26 @@ test('Compartir: las personas y los enlaces de esta pantalla, en una pestaña', 
 	})
 	renderApp(`${page}/compartir`)
 
-	expect(await screen.findByRole('heading', { name: 'Personas' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Invita a una persona' })).toBeInTheDocument()
 	expect(await screen.findByText('Casa y oficina')).toBeInTheDocument()
-	expect(screen.getByRole('link', { name: /Ver todos/ })).toHaveAttribute('href', '/enlaces')
+	expect(screen.getByRole('link', { name: 'Ver todos' })).toHaveAttribute('href', '/enlaces')
 })
 
-test('lo que cuelga de «Ajustes» deja marcada su palabra y lleva de vuelta', async () => {
+test('lo que cuelga de «Más» lleva de vuelta', async () => {
 	mock()
 	renderApp(`${page}/actividad`)
 
-	const back = await screen.findByRole('link', { name: '← Ajustes' })
-	expect(back).toHaveAttribute('href', `${page}/ajustes`)
-	const bar = screen.getByRole('navigation', { name: 'Esta pantalla' })
-	expect(within(bar).getByRole('link', { name: 'Ajustes' })).toHaveAttribute('aria-current', 'page')
+	const back = await screen.findByRole('link', { name: 'Más' })
+	expect(back).toHaveAttribute('href', `${page}/mas`)
 })
 
 test('las direcciones de antes llevan a su pestaña nueva', async () => {
 	mock({ 'GET /api/v1/links': () => ({ body: [] }) })
 	renderApp(`${page}/personas`)
-	expect(await screen.findByRole('heading', { name: 'Personas' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Invita a una persona' })).toBeInTheDocument()
 })
 
-test('Ajustes: el nombre se cambia en la frase', async () => {
+test('Ajustes: el nombre se cambia y se guarda al confirmar', async () => {
 	const fetch = mock({ [`PATCH ${base}`]: () => ({ body: {} }) })
 	renderApp(`${page}/ajustes`)
 	const name = await screen.findByRole('textbox', { name: 'Nombre' })

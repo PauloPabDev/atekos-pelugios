@@ -1,20 +1,19 @@
-import type { CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useMatch } from 'react-router'
 import type { User } from '@atekos/shared'
 import * as api from './api'
-import { BrandMark } from './components/Icon'
 import { ClaimedWatcher } from './components/ClaimedWatcher'
 import { LiveBanner } from './components/LiveBanner'
 import { TitleAnnouncer } from './components/TitleAnnouncer'
 import { ToastProvider } from './components/Toasts'
 import { Loading } from './components/ui'
-import { Barra, useScreenBase } from './dicho/Barra'
 import { LiveProvider, useLive } from './hooks/useLive'
+import { Cabecera } from './ui/Cabecera'
+import { Guia } from './ui/Guia'
 import { Account } from './pages/Account'
 import { AddDisplay } from './pages/AddDisplay'
 import { Claim } from './pages/Claim'
-import { Login, Register } from './pages/Auth'
+import { Bienvenida, Login, Register } from './pages/Auth'
 import { Authorize } from './pages/Authorize'
 import { Contract } from './pages/Contract'
 import { Devices } from './pages/Devices'
@@ -42,7 +41,7 @@ import { Library, LibraryItemPage } from './pages/community/Library'
 import { PlazaPage } from './pages/community/Plaza'
 import { Links as LinksPage } from './pages/sharing/Links'
 import { RoomPage, Rooms } from './pages/sharing/Rooms'
-import { SharedPage, SharedPeople, SharedTemplates, SharedWithMe } from './pages/sharing/Shared'
+import { SharedPage, SharedTemplates } from './pages/sharing/Shared'
 import { PublicDevice } from './pages/PublicDevice'
 
 export function App() {
@@ -58,7 +57,7 @@ export function App() {
 					<Route path="/galeria/:id" element={<PublicationPage />} />
 				</Route>
 				{/* Vincular una pantalla: un solo paso, sin pestañas; funciona con o sin sesión */}
-				<Route element={<Open nav={false} />}>
+				<Route element={<Open />}>
 					<Route path="/v/:code" element={<Claim />} />
 				</Route>
 				<Route element={<Open />}>
@@ -107,14 +106,17 @@ export function App() {
 							'compartir',
 							'automatizar',
 							'avanzado',
+							'eventos',
+							'mas',
 						].map((path) => (
 							<Route key={path} path={path} element={<Navigate to=".." relative="path" replace />} />
 						))}
 					</Route>
-					<Route path="/compartidas" element={<SharedWithMe />} />
+					<Route path="/compartidas" element={<Navigate to="/displays" replace />} />
 					<Route path="/compartidas/:id" element={<SharedPage />} />
+					<Route path="/compartidas/:id/eventos" element={<SharedPage tab="eventos" />} />
+					<Route path="/compartidas/:id/compartir" element={<SharedPage tab="compartir" />} />
 					<Route path="/compartidas/:id/plantillas" element={<SharedTemplates />} />
-					<Route path="/compartidas/:id/compartir" element={<SharedPeople />} />
 					<Route path="/enlaces" element={<LinksPage />} />
 					<Route path="/salas" element={<Rooms />} />
 					<Route path="/salas/:id" element={<RoomPage />} />
@@ -131,52 +133,31 @@ export function App() {
 	)
 }
 
-// Marco común: «Atekos» arriba (lleva a todas las pantallas), la página, y la barra de palabras de la pantalla
-function Shell({ user, nav = true }: { user?: User; nav?: boolean }) {
-	const { pathname } = useLocation()
+// Marco común: la cabecera, la página y, si está en marcha, la visita guiada
+function Shell({ user }: { user?: User }) {
 	const { status } = useLive()
-	const base = useScreenBase()
-	// El editor de plantillas es una tarea enfocada: sin barra, su barra de guardar ocupa ese sitio
-	const editor = !!useMatch('/displays/:deviceId/plantillas/:templateId')
 	const onLibrary = !!useMatch('/plantillas/:itemId')
 	// El editor visual de capas necesita más ancho que el resto
 	const wide = !!useMatch('/displays/:deviceId/plantillas/*') || onLibrary
-	const bar = user && nav && !editor ? base : undefined
 
 	return (
-		<div className="min-h-dvh" style={{ '--barra': bar ? 'var(--nav)' : '0px' } as CSSProperties}>
+		<div className="flex min-h-dvh flex-col overflow-x-clip">
 			<a
 				href="#contenido"
 				className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-xl focus:bg-fg focus:px-4 focus:py-3 focus:text-canvas"
 			>
 				Saltar al contenido
 			</a>
-			<header className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-1.5 sm:px-6 lg:px-10">
-				<Link to="/displays" className="flex min-h-11 items-center gap-2.5 rounded-md text-lg font-extrabold">
-					<BrandMark />
-				</Link>
-				{user ? (
-					<Link to="/cuenta" className="flex min-h-11 min-w-0 items-center rounded-md text-base font-semibold">
-						<span className="truncate">
-							<span className="sr-only">Mi cuenta: </span>
-							{user.username}
-						</span>
-					</Link>
-				) : (
-					<Link to={`/login?next=${encodeURIComponent(pathname)}`} className="btn btn-primary">
-						Entrar
-					</Link>
-				)}
-			</header>
+			<Cabecera user={user} />
 			<main
 				id="contenido"
 				tabIndex={-1}
-				className={`mx-auto w-full ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-4 py-4 outline-none sm:px-6 lg:px-10 lg:py-8 ${bar ? 'pb-28' : 'pb-12'}`}
+				className={`mx-auto w-full flex-1 ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-(--margen) pt-2 pb-12 outline-none`}
 				data-live={status}
 			>
 				<Outlet />
 			</main>
-			{bar && <Barra base={bar} />}
+			{user && <Guia />}
 		</div>
 	)
 }
@@ -189,7 +170,11 @@ function Home() {
 	const theirs = shared.data?.displays ?? []
 	// una invitación por aceptar se ve en la lista
 	const only = (own.data?.length ?? 0) + theirs.length === 1 && !shared.data?.invitations.length
-	const to = only ? (own.data?.[0] ? `/displays/${own.data[0].deviceId}` : `/compartidas/${theirs[0]!.id}`) : '/displays'
+	const to = only
+		? own.data?.[0]
+			? `/displays/${own.data[0].deviceId}`
+			: `/compartidas/${theirs[0]!.id}`
+		: '/displays'
 	return <Navigate to={to} replace />
 }
 
@@ -204,6 +189,7 @@ function Session() {
 				<Loading />
 			</main>
 		)
+	if (me.error instanceof api.HttpError && me.error.status === 401 && pathname === '/') return <Bienvenida />
 	if (me.error instanceof api.HttpError && me.error.status === 401)
 		return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}`} replace />
 	if (me.error)
@@ -230,16 +216,16 @@ function Session() {
 		<LiveProvider>
 			<ClaimedWatcher />
 			<LiveBanner />
-			<Shell user={me.data} nav={pathname !== '/autorizar'} />
+			<Shell user={me.data} />
 		</LiveProvider>
 	)
 }
 
 // Páginas públicas (contrato, vista pública, 404, vincular): no piden /auth/me por su cuenta, solo leen la sesión ya
 // cacheada (Claim la pide él mismo); sin ella se ven con «Entrar»
-function Open({ nav = true }: { nav?: boolean }) {
+function Open() {
 	const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: false })
-	return <Shell user={me.data} nav={nav} />
+	return <Shell user={me.data} />
 }
 
 function Visitor() {
