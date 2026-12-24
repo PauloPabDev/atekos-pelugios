@@ -12,6 +12,8 @@
 	--color-subtle: #f4f4f5;
 	--color-line: #e4e4e7;
 	--color-line-strong: #d4d4d8;
+	/* El borde de lo que se toca (campos, interruptor apagado): 3:1 contra el fondo, WCAG 1.4.11 */
+	--color-field: #84848e;
 	--color-fg: #18181b;
 	--color-fg-muted: #52525b;
 	--color-fg-subtle: #71717a;
@@ -84,6 +86,7 @@
 			--color-subtle: #1e1e24;
 			--color-line: #2b2b33;
 			--color-line-strong: #41414c;
+			--color-field: #73737f;
 			--color-fg: #f4f4f5;
 			--color-fg-muted: #b4b4bd;
 			--color-fg-subtle: #9393a0;
@@ -115,6 +118,7 @@
 		--color-subtle: #1e1e24;
 		--color-line: #2b2b33;
 		--color-line-strong: #41414c;
+		--color-field: #73737f;
 		--color-fg: #f4f4f5;
 		--color-fg-muted: #b4b4bd;
 		--color-fg-subtle: #9393a0;
@@ -190,8 +194,8 @@
 	input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
 	select,
 	textarea {
-		@apply block w-full rounded-md border border-line bg-surface px-3 text-base text-fg shadow-xs transition-[border-color,box-shadow] placeholder:text-fg-subtle sm:text-sm;
-		@apply focus:border-brand focus:ring-3 focus:ring-brand/15 focus:outline-none;
+		@apply block w-full rounded-md border border-field bg-surface px-3 text-base text-fg shadow-xs transition-[border-color,box-shadow] placeholder:text-fg-subtle sm:text-sm;
+		@apply focus:border-brand focus:ring-3 focus:ring-brand/15;
 	}
 
 	input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
@@ -221,7 +225,12 @@
 
 	input[type='checkbox'],
 	input[type='radio'] {
-		@apply size-4 shrink-0 accent-brand;
+		@apply size-5 shrink-0 accent-brand;
+	}
+
+	/* Una casilla se toca por toda su fila */
+	label:has(> input:is([type='checkbox'], [type='radio']):not(.sr-only)) {
+		@apply min-h-11 cursor-pointer sm:min-h-9;
 	}
 
 	input[type='range'] {
@@ -382,7 +391,7 @@
 	}
 
 	.switch-track {
-		@apply relative h-5 w-9 rounded-full bg-line-strong transition-colors;
+		@apply relative h-5 w-9 rounded-full bg-field transition-colors;
 	}
 
 	.switch-thumb {

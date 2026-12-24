@@ -65,9 +65,10 @@ test('toasts: se conecta, se desconecta y llega una alerta (pero no por el snaps
 	FakeSource.last.emit('presence', { displayId: 'd1', online: false, at: 'x' })
 	FakeSource.last.emit('alert', { displayId: 'd1', code: 'low_memory', level: 'error', msg: 'Poca memoria', at: 'x' })
 	const all = screen.getAllByRole('status').map((s) => s.textContent)
-	expect(all).toHaveLength(3)
+	expect(all).toHaveLength(2)
 	expect(all[1]).toContain('Meta se ha desconectado')
-	expect(all[2]).toContain('Poca memoria')
+	// un error interrumpe (role=alert) y no se va solo
+	expect(screen.getByRole('alert')).toHaveTextContent('Poca memoria')
 	act(() => void 0)
 })
 

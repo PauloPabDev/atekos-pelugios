@@ -5,6 +5,7 @@ import * as api from './api'
 import { BrandMark, Icon, type IconName } from './components/Icon'
 import { ClaimedWatcher } from './components/ClaimedWatcher'
 import { LiveBanner } from './components/LiveBanner'
+import { TitleAnnouncer } from './components/TitleAnnouncer'
 import { ToastProvider } from './components/Toasts'
 import { Loading } from './components/ui'
 import { LiveProvider, useLive } from './hooks/useLive'
@@ -45,6 +46,7 @@ import { PublicDevice } from './pages/PublicDevice'
 export function App() {
 	return (
 		<ToastProvider>
+			<TitleAnnouncer />
 			<Routes>
 				<Route path="/login" element={<Login />} />
 				<Route path="/register" element={<Register />} />

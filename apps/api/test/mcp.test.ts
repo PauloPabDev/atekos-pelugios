@@ -532,7 +532,12 @@ describe('mcp', () => {
 			constants: { mesa: 4 },
 		})
 		expect((await call('get_display', { deviceId })).body).toMatchObject({ constants: { mesa: 4 } })
-		expect((await call('get_display_state', { deviceId })).body).toEqual({ online: false, state: null, at: null })
+		expect((await call('get_display_state', { deviceId })).body).toEqual({
+			online: false,
+			state: null,
+			at: null,
+			fresh: false,
+		})
 		const rotate = { op: 'rotate', rot: 90 }
 		expect((await call('send_display_command', { deviceId, command: rotate })).body).toMatchObject({
 			error: 'device_offline',
