@@ -9,9 +9,8 @@ import { EmptyState, Loading, Switch } from '../../components/ui'
 import { useLiveEvents } from '../../hooks/useLive'
 import { fullDate } from '../../labels'
 import { alertTitle } from './alerts'
-import { listActions, listDeliveries, putActions, testAction } from './client'
+import { getDocs, listActions, listDeliveries, putActions, testAction } from './client'
 import type { D } from './DisplayLayout'
-import { useDocs } from './SendData'
 
 const MAX = 10
 const SYSTEM_ALERTS = ['low_signal', 'signal_ok', 'low_memory', 'storage_full', 'template_error', 'reconnected']
@@ -118,6 +117,14 @@ function whenLabel(on: string, sends: string[]) {
 	if (on.startsWith('alert:')) return `Aviso: ${alertTitle(on.slice(6))}`
 	return sends.includes(on) ? `La pantalla manda «${on}»` : `Evento «${on}»`
 }
+
+// empieza por ['display', id]: el flujo en vivo la recarga cuando cambia la plantilla
+const useDocs = (d: D) =>
+	useQuery({
+		queryKey: ['display', d.deviceId, 'docs', d.activeTemplateId, d.rev],
+		queryFn: () => getDocs(d.deviceId),
+		staleTime: 15_000,
+	})
 
 export function ActionsTab({ d }: { d: D }) {
 	const qc = useQueryClient()
@@ -272,7 +279,8 @@ function ActionItem({
 	onChange: (c: Partial<Row>) => void
 	onRemove: () => void
 }) {
-	const known = r.on === 'alert:*' || sends.includes(r.on) || (r.on.startsWith('alert:') && SYSTEM_ALERTS.includes(r.on.slice(6)))
+	const known =
+		r.on === 'alert:*' || sends.includes(r.on) || (r.on.startsWith('alert:') && SYSTEM_ALERTS.includes(r.on.slice(6)))
 	// «Otro»: lo elegido a mano, o algo que no está en la lista (las opciones de la escena llegan después)
 	const [pickedOther, setCustom] = useState(false)
 	const custom = pickedOther || (!known && r.on !== '')
@@ -281,7 +289,11 @@ function ActionItem({
 	const test = useMutation({
 		// los datos de muestra rellenan los {{data.x}} con lo que manda ese evento
 		mutationFn: () =>
-			testAction(d.deviceId, r.id!, sendFields.length ? Object.fromEntries(sendFields.map((f) => [f, 'prueba'])) : undefined),
+			testAction(
+				d.deviceId,
+				r.id!,
+				sendFields.length ? Object.fromEntries(sendFields.map((f) => [f, 'prueba'])) : undefined,
+			),
 	})
 	const host = (() => {
 		try {
@@ -300,7 +312,11 @@ function ActionItem({
 						{whenLabel(r.on, sends)} → {r.method} {host}
 					</p>
 				</div>
-				<Switch checked={r.enabled} label={`Acción activa: ${r.name || 'sin nombre'}`} onChange={() => onChange({ enabled: !r.enabled })} />
+				<Switch
+					checked={r.enabled}
+					label={`Acción activa: ${r.name || 'sin nombre'}`}
+					onChange={() => onChange({ enabled: !r.enabled })}
+				/>
 				<button type="button" className="btn btn-secondary" aria-expanded={isOpen} onClick={onToggle}>
 					{isOpen ? 'Cerrar' : 'Editar'} <span className="sr-only">{r.name}</span>
 				</button>
@@ -394,8 +410,8 @@ function ActionItem({
 							onChange={(e) => onChange({ url: e.target.value })}
 						/>
 						<small>
-							Debe empezar por https. Puedes meter datos del evento: {'{{data.nombre}}'}, y también {'{{name}}'} (el evento),{' '}
-							{'{{display}}'} (esta pantalla) y {'{{ts}}'} (la hora).
+							Debe empezar por https. Puedes meter datos del evento: {'{{data.nombre}}'}, y también {'{{name}}'} (el
+							evento), {'{{display}}'} (esta pantalla) y {'{{ts}}'} (la hora).
 						</small>
 					</label>
 
@@ -586,7 +602,12 @@ function Deliveries({ d, names }: { d: D; names: Record<string, string> }) {
 								· {e.event}
 								{e.test ? ' (prueba)' : ''}
 							</span>
-							{!e.ok && e.error && <span className="block text-danger-fg">{e.error}{e.status ? ` (código ${e.status})` : ''}</span>}
+							{!e.ok && e.error && (
+								<span className="block text-danger-fg">
+									{e.error}
+									{e.status ? ` (código ${e.status})` : ''}
+								</span>
+							)}
 						</span>
 						<time className="text-xs text-fg-muted" dateTime={e.at}>
 							{fullDate(e.at)} · {e.ms} ms

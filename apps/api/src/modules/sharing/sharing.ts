@@ -31,6 +31,7 @@ import { findV2 } from '../displays/application/access'
 import { toAssetInput } from '../displays/application/mdp2/assets'
 import type { SendEvent } from '../displays/application/mdp2/events'
 import type { PutTemplateV2 } from '../displays/application/mdp2/template'
+import type { GetDisplayState } from '../displays/application/mdp2/state'
 import { quotaExceeded } from '../displays/application/mdp2/issues'
 import { templateAssets } from '../displays/application/mdp2/sync'
 import { deviceVars, templateLists, type SetVars } from '../displays/application/mdp2/vars'
@@ -47,6 +48,7 @@ type Deps = {
 	setVars: SetVars
 	sendEvent: SendEvent
 	putTemplate: PutTemplateV2
+	getState: GetDisplayState
 }
 type Act = { vars: unknown; mode: 'merge' | 'replace' } | { event: { name: string; v?: unknown } }
 type User = Actor & { kind: 'user' }
@@ -75,12 +77,26 @@ export const blocked = async (db: NodePgDatabase, a: string, b: string) => {
 
 export const cannotInvite = () => Unprocessable('cannot_invite', 'No se puede invitar a esa persona')
 
-export function makeSharing({ db, repo, presence, assets, library, patch, setVars, sendEvent, putTemplate }: Deps) {
+export function makeSharing({ db, repo, presence, assets, library, patch, setVars, sendEvent, putTemplate, getState }: Deps) {
 	const member = (displayId: string, userId: string) => and(eq(m.displayId, displayId), eq(m.userId, userId))
 
 	// El registro que ven dueño e invitados; se guarda lo mismo que los mensajes
 	async function log(displayId: string, userId: string, action: string, detail = '') {
-		await db.insert(activity).values({ displayId, userId, action, detail: detail.slice(0, 120) })
+		const entry = { displayId, userId, action, detail: detail.slice(0, 120) }
+		// La web manda cada cambio solo: repetir lo mismo en un minuto actualiza la línea en vez de llenar el historial
+		const [last] = await db
+			.select()
+			.from(activity)
+			.where(eq(activity.displayId, displayId))
+			.orderBy(desc(activity.createdAt))
+			.limit(1)
+		const again =
+			last?.userId === userId &&
+			last.action === action &&
+			last.detail === entry.detail &&
+			Date.now() - last.createdAt.getTime() < 60_000
+		if (again) await db.update(activity).set({ createdAt: new Date() }).where(eq(activity.id, last.id))
+		else await db.insert(activity).values(entry)
 		await db.delete(activity).where(and(eq(activity.displayId, displayId), lt(activity.createdAt, expired())))
 	}
 
@@ -359,6 +375,12 @@ export function makeSharing({ db, repo, presence, assets, library, patch, setVar
 
 		message,
 		setData,
+
+		/** Lo que la pantalla dice tener ahora: quien puede cambiar datos lo usa para saber que llegaron. */
+		async state(userId: string, displayId: string) {
+			const { d } = await gate(userId, displayId, 'datos')
+			return getState.execute(asUser(d.ownerId), d.hardwareId, 2000)
+		},
 
 		// ---------- Una pantalla, propia o compartida (MCP sencillo y tokens por pantalla) ----------
 		/** La pantalla por su md-… o por su id: el invitado solo conoce el id de la ajena. Sin acceso, no existe. */

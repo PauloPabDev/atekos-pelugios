@@ -10,8 +10,25 @@ const template = {
 	id: 'inicio',
 	vars: { mensaje: '', nivel: 5, luz: false, color: '#ff0000', modo: 'a' },
 	layers: [],
-	rules: [{ on: 'btn0.short', do: [{ send: 'pulsado' }] }],
-	ui: { desc: 'Un mensaje y una luz' },
+	rules: [
+		{ on: 'btn0.short', do: [{ send: 'pulsado' }] },
+		{ on: 'event', name: 'reiniciar', do: [{ set: { nivel: 0 } }] },
+	],
+	ui: {
+		desc: 'Un mensaje y una luz',
+		buttons: { 'btn0.short': 'Manda «pulsado»' },
+		inputs: {
+			mensaje: { type: 'text', label: 'Mensaje' },
+			nivel: { type: 'number', label: 'Nivel', min: 0, max: 10 },
+			luz: { type: 'bool', label: 'Luz' },
+			color: { type: 'color', label: 'Color' },
+			modo: { type: 'text', label: 'Modo', options: ['a', 'b'] },
+		},
+		presets: [
+			{ name: 'Encender luz', vars: { luz: true } },
+			{ name: 'Reiniciar', event: 'reiniciar' },
+		],
+	},
 }
 const v2 = {
 	...detail,
@@ -63,7 +80,9 @@ const mock = (extra: Parameters<typeof mockDisplay>[0] = {}) =>
 const sent = (fetch: ReturnType<typeof mock>, key: string) =>
 	JSON.parse(String(fetch.mock.calls.find(([url, init]) => `${init?.method ?? 'GET'} ${url}` === key)![1]!.body))
 const lastSent = (fetch: ReturnType<typeof mock>, key: string) =>
-	JSON.parse(String(fetch.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${url}` === key).at(-1)![1]!.body))
+	JSON.parse(
+		String(fetch.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${url}` === key).at(-1)![1]!.body),
+	)
 const called = (fetch: ReturnType<typeof mock>, key: string) =>
 	fetch.mock.calls.some(([url, init]) => `${init?.method ?? 'GET'} ${url}` === key)
 
@@ -86,15 +105,27 @@ test('la cabecera dice si está en línea, qué escena usa y la señal que infor
 		expect(screen.getByRole('link', { name: tab })).toBeInTheDocument()
 
 	// sin sondeo: el flujo en vivo trae la señal
-	await screen.findByRole('heading', { name: 'Mandar datos' })
+	await screen.findByRole('heading', { name: 'Datos en vivo' })
 	FakeSource.last.emit('snapshot', { displays: [live({ id: 'd1', fw: '2.4.0' })] })
 	FakeSource.last.emit('info', { displayId: 'd1', rssi: -84 })
 	expect(await screen.findByRole('img', { name: 'Señal WiFi débil' })).toBeInTheDocument()
 	expect(screen.getByText('Firmware 2.4.0')).toBeInTheDocument()
 })
 
-test('Mandar datos: un control por tipo, con rango; se envía por variable o todo junto', async () => {
-	const fetch = mock({ [`PATCH ${base}/vars`]: () => ({ body: { vars: {} } }) })
+test('Datos en vivo: un control por tipo, con rango; cada cambio sale solo y avisa que llegó', async () => {
+	const patched: Record<string, unknown>[] = []
+	const fetch = mock({
+		// lo guardado sigue a lo que se manda, como en la API
+		[`GET ${base}`]: () => ({ body: { ...v2, vars: Object.assign({}, v2.vars, ...patched) } }),
+		[`PATCH ${base}/vars`]: (init) => {
+			patched.push(JSON.parse(String(init?.body)))
+			return { body: { vars: {} } }
+		},
+		// la placa contesta con lo último que se le mandó
+		[`GET ${base}/state?wait=1`]: () => ({
+			body: { online: true, at: 'x', fresh: true, state: { vars: Object.assign({}, ...patched) } },
+		}),
+	})
 	renderApp(page)
 
 	// número con rango
@@ -105,34 +136,54 @@ test('Mandar datos: un control por tipo, con rango; se envía por variable o tod
 	expect(screen.getByLabelText('Color')).toHaveAttribute('type', 'color')
 	expect(screen.getByLabelText('Modo').tagName).toBe('SELECT')
 	expect(screen.getByLabelText('Mensaje')).toHaveValue('HOLA')
+	expect(screen.queryByRole('button', { name: /Enviar (Nivel|todo)/ })).not.toBeInTheDocument()
 
 	// fuera de rango: no se envía y se explica
 	await userEvent.clear(nivel)
 	await userEvent.type(nivel, '11')
 	expect(screen.getByRole('alert')).toHaveTextContent('fuera del rango 0 a 10')
-	expect(screen.getByRole('button', { name: 'Enviar Nivel' })).toBeDisabled()
+	expect(patched).toEqual([])
 
 	await userEvent.clear(nivel)
 	await userEvent.type(nivel, '7')
-	await userEvent.click(screen.getByRole('button', { name: 'Enviar Nivel' }))
-	await screen.findByText('Datos enviados.')
-	expect(sent(fetch, `PATCH ${base}/vars`)).toEqual({ nivel: 7 })
+	expect(await screen.findByText('✓ Llegó a la pantalla', {}, { timeout: 3000 })).toBeInTheDocument()
+	expect(patched).toEqual([{ nivel: 7 }])
 
-	// todo junto
+	// varios seguidos salen juntos, sin pasar de un envío por segundo
 	await userEvent.click(screen.getByRole('switch', { name: 'Luz' }))
 	await userEvent.selectOptions(screen.getByLabelText('Modo'), 'b')
 	await userEvent.clear(screen.getByLabelText('Mensaje'))
 	await userEvent.type(screen.getByLabelText('Mensaje'), 'Adiós')
-	await userEvent.click(screen.getByRole('button', { name: 'Enviar todo (3)' }))
-	await waitFor(() => expect(fetch.mock.calls.filter(([, i]) => i?.method === 'PATCH')).toHaveLength(2))
-	expect(JSON.parse(String(fetch.mock.calls.filter(([, i]) => i?.method === 'PATCH')[1]![1]!.body))).toEqual({
-		luz: true,
-		modo: 'b',
-		mensaje: 'Adiós',
-	})
+	await waitFor(
+		() => expect(Object.assign({}, ...patched)).toEqual({ nivel: 7, luz: true, modo: 'b', mensaje: 'Adiós' }),
+		{
+			timeout: 4000,
+		},
+	)
+	expect(patched.length).toBeLessThanOrEqual(3)
 
-	// el ejemplo listo para copiar sale de /docs
+	// el ejemplo listo para copiar sigue ahí
 	expect(screen.getAllByText(/curl -X PATCH/)[0]).toHaveTextContent('"mensaje":"Hola"')
+	expect(fetch).toHaveBeenCalled()
+}, 15_000)
+
+test('si el envío falla lo dice y «Reintentar» lo manda', async () => {
+	let fail = true
+	const fetch = mock({
+		[`GET ${base}`]: () => ({ body: { ...v2, online: false } }),
+		[`PATCH ${base}/vars`]: () => (fail ? { status: 500, body: { error: 'internal' } } : { body: { vars: {} } }),
+	})
+	renderApp(page)
+
+	await userEvent.click(await screen.findByRole('switch', { name: 'Luz' }))
+	expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo enviar el cambio.')
+	expect(screen.getByRole('switch', { name: 'Luz' })).toHaveAttribute('aria-checked', 'true')
+	fail = false
+	await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+	expect(
+		await screen.findByText('✓ Guardado. Llegará cuando la pantalla se conecte', {}, { timeout: 3000 }),
+	).toBeInTheDocument()
+	expect(lastSent(fetch, `PATCH ${base}/vars`)).toEqual({ luz: true })
 })
 
 test('los atajos mandan sus variables o su evento', async () => {
@@ -286,7 +337,13 @@ const hook = {
 test('Acciones: el secreto guardado no se rellena de vuelta; solo se manda si lo cambias', async () => {
 	const fetch = mock({
 		[`GET ${base}/actions`]: () => ({ body: [hook] }),
-		[`PUT ${base}/actions`]: (init) => ({ body: JSON.parse(String(init?.body)).map((a: object) => ({ ...hook, ...a, auth: { type: 'bearer', hasSecret: true } })) }),
+		[`PUT ${base}/actions`]: (init) => ({
+			body: JSON.parse(String(init?.body)).map((a: object) => ({
+				...hook,
+				...a,
+				auth: { type: 'bearer', hasSecret: true },
+			})),
+		}),
 	})
 	renderApp(`${page}/acciones`)
 
@@ -358,7 +415,9 @@ test('Actividad: historial con filtros y avisos, alertas y conexión en vivo', a
 	]
 	const fetch = mock({
 		[`GET ${base}/events?kind=all&limit=100`]: () => ({ body: rows }),
-		[`GET ${base}/events?kind=alert&limit=100`]: () => ({ body: rows.filter((r) => (r as { kind: string }).kind === 'alert') }),
+		[`GET ${base}/events?kind=alert&limit=100`]: () => ({
+			body: rows.filter((r) => (r as { kind: string }).kind === 'alert'),
+		}),
 	})
 	renderApp(`${page}/actividad`)
 
@@ -421,7 +480,7 @@ test('Ajustes: restablecer pide confirmación y borrar y desvincular, escribir e
 test('las rutas de antes llevan a su sitio y las 1.x conservan su propia vista', async () => {
 	mock()
 	renderApp(`${page}/control`)
-	expect(await screen.findByRole('heading', { name: 'Mandar datos' })).toBeInTheDocument()
+	expect(await screen.findByRole('heading', { name: 'Datos en vivo' })).toBeInTheDocument()
 })
 
 test('Automatizar: el token es solo de esta pantalla, se ve una vez y no va en las instrucciones para la IA', async () => {

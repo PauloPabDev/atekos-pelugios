@@ -92,6 +92,10 @@ export function sharingRoutes(c: Container) {
 	r.get('/shared/:id/assets', async (req, res) => {
 		res.json(await k.sharing.assets(user(req), disp(req)))
 	})
+	// cada consulta acompaña a un cambio: comparte ventana con los cambios, con su propio contador
+	r.get('/shared/:id/state', limit('shared-state', 60, 90), async (req, res) => {
+		res.json(await k.sharing.state(user(req), disp(req as Request<{ id: string }>)))
+	})
 	r.post('/shared/:id/accept', async (req, res) => {
 		// sin `?? {}`: un formulario de otro origen no puede mandar JSON
 		await k.sharing.accept(user(req), disp(req), AcceptInput.parse(req.body).link)

@@ -135,6 +135,35 @@ describe('pantallas compartidas', () => {
 		expect(log).toContain(`${eva.name} cambió la plantilla`)
 		expect(log).toContain(`${ana.name} cambió datos`)
 
+		// la web manda cada cambio solo: repetirlo enseguida no llena el historial
+		const entries = async () =>
+			(await ana.agent.get(api(`/displays/${d.deviceId}/members`)).expect(200)).body.activity.length
+		await eva.agent
+			.patch(api(`/displays/${d.deviceId}/members/${eva.id}`))
+			.send({ permissions: ['datos'] })
+			.expect(404)
+		await ana.agent
+			.patch(api(`/displays/${d.deviceId}/members/${eva.id}`))
+			.send({ permissions: ['datos'] })
+			.expect(204)
+		const send = (msg: string) => eva.agent.patch(api(`/shared/${d.id}/vars`)).send({ msg }).expect(204)
+		await send('a')
+		const before = await entries()
+		await send('ab')
+		await send('abc')
+		expect(await entries()).toBe(before)
+
+		// quien puede cambiar datos puede preguntar qué tiene la pantalla, para saber que llegaron
+		expect((await eva.agent.get(api(`/shared/${d.id}/state`)).expect(200)).body).toMatchObject({
+			online: false,
+			fresh: false,
+		})
+		await ana.agent
+			.patch(api(`/displays/${d.deviceId}/members/${eva.id}`))
+			.send({ permissions: [] })
+			.expect(204)
+		await eva.agent.get(api(`/shared/${d.id}/state`)).expect(403)
+
 		// los tokens del invitado no entran
 		const token = await eva.agent
 			.post(api('/tokens'))

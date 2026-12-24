@@ -220,7 +220,7 @@ export type DisplayDetailV2 = Display & {
 		  })
 		| null
 }
-export type DeviceState = { online: boolean; state: StateMessage | null; at: string | null }
+export type DeviceState = { online: boolean; state: StateMessage | null; at: string | null; fresh?: boolean }
 export type Constants = Record<string, string | number | boolean>
 export type DeviceEventV2 = { ts: string; name: string; data: Record<string, Scalar>; id: number; boot: number }
 
@@ -233,7 +233,8 @@ export const patchVars = (deviceId: string, vars: Record<string, unknown>) =>
 	request<unknown>('PATCH', `${disp(deviceId)}/vars`, vars)
 export const sendEvent = (deviceId: string, event: { name: string; v?: unknown }) =>
 	request<unknown>('POST', `${disp(deviceId)}/events`, event)
-export const getDisplayState = (deviceId: string) => request<DeviceState>('GET', `${disp(deviceId)}/state`)
+export const getDisplayState = (deviceId: string, wait = false) =>
+	request<DeviceState>('GET', `${disp(deviceId)}/state${wait ? '?wait=1' : ''}`)
 export const getConstants = (deviceId: string) =>
 	request<{ constants: Constants }>('GET', `${disp(deviceId)}/constants`)
 export const putConstants = (deviceId: string, constants: Record<string, unknown>) =>
@@ -352,8 +353,10 @@ export const getSharedAssets = (id: string) => request<SharedAssets>('GET', `${s
 export const acceptShared = (id: string, link?: { deviceId: string; permissions: Permission[] }) =>
 	request<void>('POST', `${shared(id)}/accept`, { link })
 export const leaveShared = (id: string) => request<void>('DELETE', shared(id))
-export const sharedEvent = (id: string, name: string) => request<void>('POST', `${shared(id)}/events`, { name })
-export const sharedVars = (id: string, vars: Record<string, Scalar>) =>
+export const sharedEvent = (id: string, event: { name: string; v?: unknown }) =>
+	request<void>('POST', `${shared(id)}/events`, event)
+export const getSharedState = (id: string) => request<DeviceState>('GET', `${shared(id)}/state`)
+export const sharedVars = (id: string, vars: Record<string, unknown>) =>
 	request<void>('PATCH', `${shared(id)}/vars`, vars)
 export const sharedTemplate = (id: string, body: { templateId: string } | { libraryId: string }) =>
 	request<void>('PUT', `${shared(id)}/template`, body)

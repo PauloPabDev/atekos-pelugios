@@ -29,6 +29,7 @@ export class GetDisplayState {
 			await sleep(100)
 			last = await state.lastState(d.id)
 		}
-		return { online, state: last?.state ?? null, at: last?.at ?? null }
+		// `fresh`: la pantalla contestó a esta petición; sin eso, `state` puede ser de antes del último cambio
+		return { online, state: last?.state ?? null, at: last?.at ?? null, fresh: asked && last?.at !== before?.at }
 	}
 }

@@ -1,15 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { Permission, SharedList, SharedView } from '@atekos/shared'
-import type { Scalar } from '@atekos/shared/v2'
+import type { ServerVars } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
 import { EmptyState, Loading, PageHeader } from '../../components/ui'
 import { useTitle } from '../../hooks/useTitle'
 import { NO_DEVICE } from '../community/common'
+import { EXPLAIN } from '../display/common'
 import { EnginePreview } from '../display/EnginePreview'
-import { capabilities } from '../display/studio/control'
+import { LiveData, preview, templateDocs } from '../screen/LiveData'
+import { ScreenPage } from '../screen/ScreenPage'
+import { useAutoSend } from '../screen/useAutoSend'
 import { Online } from '../Displays'
 import { ActivityList, canDo, PermissionChecks, ScreenTabs } from './common'
 
@@ -128,10 +131,10 @@ const NO_META: api.AssetMeta[] = []
 const NO_ASSETS = {}
 
 const useShared = (id: string) =>
-	useQuery({ queryKey: ['shared-view', id], queryFn: () => api.getShared(id), refetchInterval: 3000, retry: false })
+	useQuery({ queryKey: ['shared-view', id], queryFn: () => api.getShared(id), refetchInterval: 5000, retry: false })
 
-// La pantalla tal como se ve: simulada con su escena y sus datos
-function Screen({ view }: { view: SharedView }) {
+// La pantalla tal como se ve: simulada con su plantilla y sus datos
+function Screen({ view, vars }: { view: SharedView; vars?: ServerVars }) {
 	const assets = useQuery({
 		queryKey: ['shared-assets', view.id, view.rev],
 		queryFn: () => api.getSharedAssets(view.id),
@@ -145,7 +148,7 @@ function Screen({ view }: { view: SharedView }) {
 			<EnginePreview
 				deviceId={NO_DEVICE}
 				template={view.template}
-				vars={view.vars}
+				vars={vars ?? view.vars}
 				assets={NO_META}
 				data={assets.data ?? NO_ASSETS}
 				label={`Pantalla ${view.name}`}
@@ -210,88 +213,67 @@ export function SharedPage() {
 					)
 				}
 			/>
-			<div className={v.linked.length ? 'grid gap-4 md:grid-cols-2' : ''}>
-				<Screen view={v} />
-				{v.linked.map((l) => (
-					<Linked key={l.id} id={l.id} />
-				))}
-			</div>
 			<Problems lines={api.errorLines(act.error)} />
-			{v.permissions.includes('mensajes') && <Events view={v} run={run} />}
-			{v.permissions.includes('datos') && <Data key={v.rev} view={v} run={run} />}
-			{v.permissions.includes('plantillas') && <Templates view={v} run={run} />}
-			<ActivityList items={v.activity} />
+			{/* key: al cambiar la plantilla, los borradores de la anterior no se arrastran */}
+			<Home key={`${v.id}:${v.rev}`} view={v} run={run} />
 		</div>
 	)
 }
 
 type Actions = { view: SharedView; run: (fn: () => Promise<void>) => void }
 
-function Events({ view, run }: Actions) {
-	const { events } = capabilities(view.template)
-	return (
-		<section className="card space-y-2 p-4">
-			<h2>Enviar un evento</h2>
-			<div className="flex flex-wrap gap-2">
-				{events.map((name) => (
-					<button
-						key={name}
-						type="button"
-						className="btn btn-secondary"
-						onClick={() => run(() => api.sharedEvent(view.id, name))}
-					>
-						{name}
-					</button>
-				))}
-				{!events.length && <p className="text-sm text-fg-muted">Esta escena no reacciona a eventos.</p>}
-			</div>
-		</section>
+function Home({ view, run }: Actions) {
+	const qc = useQueryClient()
+	const docs = useMemo(() => templateDocs(view.template), [view.template])
+	const refresh = () => qc.invalidateQueries({ queryKey: ['shared-view', view.id] })
+	const auto = useAutoSend({
+		online: view.online,
+		send: (v) => api.sharedVars(view.id, v),
+		state: () => api.getSharedState(view.id),
+		refresh,
+	})
+	const event = useMutation({
+		mutationFn: (e: { name: string; v?: Record<string, unknown> }) => api.sharedEvent(view.id, e),
+		onSuccess: refresh,
+	})
+	const vars = useMemo(
+		() => ({ ...view.vars, ...preview(docs, auto.drafts) }) as ServerVars,
+		[view.vars, docs, auto.drafts],
 	)
-}
 
-// Un campo por cada dato que la escena declara; se envían solo los que cambiaron
-function Data({ view, run }: Actions) {
-	const fields = Object.entries(view.template.vars ?? {}).map(
-		([name, initial]) => [name, (view.vars[name] ?? initial) as Scalar] as const,
-	)
-	const onSubmit = (e: FormEvent<HTMLFormElement>) => {
-		e.preventDefault()
-		const f = new FormData(e.currentTarget)
-		const changed: Record<string, Scalar> = {}
-		for (const [name, value] of fields) {
-			const text = String(f.get(name) ?? '')
-			const next = typeof value === 'number' ? Number(text) : typeof value === 'boolean' ? text === 'true' : text
-			if (next !== value) changed[name] = next
-		}
-		if (Object.keys(changed).length) run(() => api.sharedVars(view.id, changed))
-	}
-	if (!fields.length) return null
 	return (
-		<form className="card space-y-3 p-4" onSubmit={onSubmit}>
-			<h2>Cambiar datos</h2>
-			<div className="grid gap-3 sm:grid-cols-2">
-				{/* si otra persona cambia un dato, su campo se rehace: guardar no le devuelve el valor viejo */}
-				{fields.map(([name, value]) => (
-					<label key={`${name}:${String(value)}`} className="field">
-						{name}
-						{typeof value === 'boolean' ? (
-							<select name={name} defaultValue={String(value)}>
-								<option value="true">Sí</option>
-								<option value="false">No</option>
-							</select>
-						) : (
-							<input
-								name={name}
-								type={typeof value === 'number' ? 'number' : 'text'}
-								step="any"
-								defaultValue={String(value ?? '')}
-							/>
-						)}
-					</label>
-				))}
-			</div>
-			<button className="btn btn-primary">Guardar</button>
-		</form>
+		<ScreenPage
+			screen={<Screen view={view} vars={vars} />}
+			data={
+				<>
+					<LiveData
+						docs={docs}
+						vars={view.vars}
+						online={view.online}
+						auto={auto}
+						canData={view.permissions.includes('datos')}
+						{...(view.permissions.includes('mensajes') && {
+							onEvent: (e: { name: string; v?: Record<string, unknown> }) => event.mutate(e),
+						})}
+					/>
+					<div className="px-4 pb-4 empty:hidden sm:px-5">
+						<p role="status" className="text-sm font-medium text-success-fg empty:hidden">
+							{event.isSuccess && '✓ Evento enviado'}
+						</p>
+						<Problems lines={api.errorLines(event.error, EXPLAIN)} />
+					</div>
+				</>
+			}
+			controls={view.linked.map((l) => (
+				<Linked key={l.id} id={l.id} />
+			))}
+			extra={
+				<>
+					{view.permissions.includes('plantillas') && <Templates view={view} run={run} />}
+					<ActivityList items={view.activity} />
+				</>
+			}
+		/>
 	)
 }
 
@@ -300,7 +282,7 @@ function Templates({ view, run }: Actions) {
 	return (
 		<section className="card flex flex-wrap items-end gap-3 p-4">
 			<label className="field">
-				Escena de esta pantalla
+				Plantilla de esta pantalla
 				<select
 					value={view.template.id}
 					onChange={(e) => run(() => api.sharedTemplate(view.id, { templateId: e.target.value }))}

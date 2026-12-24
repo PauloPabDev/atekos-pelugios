@@ -1099,7 +1099,7 @@ describe('MDP2 2.1', () => {
 
 	it('estado en vivo: se pide sin inundar, se guarda el último y queda al desconectar', async () => {
 		const { agent, d, path, tok } = await setup()
-		expect((await agent.get(`${path}/state`).expect(200)).body).toEqual({ online: false, state: null, at: null })
+		expect((await agent.get(`${path}/state`).expect(200)).body).toEqual({ online: false, state: null, at: null, fresh: false })
 
 		const old = await device(tok.token)
 		await synced(old, d.deviceId)
@@ -1131,11 +1131,22 @@ describe('MDP2 2.1', () => {
 				online: true,
 				state,
 				at: expect.any(String),
+				fresh: false,
 			}),
 		)
+		// `?wait=1` espera lo que conteste la placa a esta petición: así la web sabe que el dato llegó
+		await new Promise((r) => setTimeout(r, 2100))
+		await dev.drain()
+		const waiting = agent
+			.get(`${path}/state?wait=1`)
+			.expect(200)
+			.then((r) => r.body)
+		expect(await dev.take()).toEqual({ type: 'cmd', op: 'state' })
+		dev.send({ ...state, vars: { mensaje: 'nuevo' } })
+		expect(await waiting).toMatchObject({ fresh: true, state: { vars: { mensaje: 'nuevo' } } })
 		dev.ws.close()
 		await vi.waitFor(async () =>
-			expect((await agent.get(`${path}/state`).expect(200)).body).toMatchObject({ online: false, state }),
+			expect((await agent.get(`${path}/state`).expect(200)).body).toMatchObject({ online: false, state: { vars: { mensaje: 'nuevo' } } }),
 		)
 		await request(s.url).get(`${path}/state`).expect(401)
 		await request(s.url).get(`${path}/state`).set(bearer(tok.token)).expect(404)

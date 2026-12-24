@@ -58,6 +58,7 @@ function LiveEffects({ store }: { store: LiveStore }) {
 					timers.delete(id)
 					const hw = store.find(id)?.hardwareId
 					void qc.invalidateQueries({ queryKey: hw ? ['display', hw] : ['display'] })
+					void qc.invalidateQueries({ queryKey: ['shared-view', id] })
 				}, 1000),
 			)
 		}

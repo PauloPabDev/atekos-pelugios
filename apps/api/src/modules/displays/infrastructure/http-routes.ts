@@ -98,7 +98,9 @@ export function displayRoutes(c: Container) {
 	})
 
 	r.get('/:deviceId/state', async (req, res) => {
-		res.json(await d.v2.getState.execute(requireActor(req.actor), hardwareId(req)))
+		// `?wait=1`: espera la respuesta de la pantalla (la web la usa para avisar que el dato llegó)
+		const wait = req.query.wait === '1' ? 2000 : 0
+		res.json(await d.v2.getState.execute(requireActor(req.actor), hardwareId(req), wait))
 	})
 	r.get('/:deviceId/constants', async (req, res) => {
 		res.json(await d.v2.getConstants.execute(requireActor(req.actor), hardwareId(req)))

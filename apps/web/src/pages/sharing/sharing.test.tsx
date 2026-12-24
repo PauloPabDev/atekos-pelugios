@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { mockFetch, renderApp, user } from '../../test/utils'
@@ -33,12 +33,11 @@ describe('pantallas compartidas', () => {
 		})
 		renderApp('/compartidas/p1')
 		const input = await screen.findByRole('textbox', { name: 'msg' })
-		expect(screen.queryByText('Enviar un evento')).not.toBeInTheDocument()
-		expect(screen.queryByText('Escena de esta pantalla')).not.toBeInTheDocument()
+		expect(screen.queryByText('Atajos')).not.toBeInTheDocument()
+		expect(screen.queryByText('Plantilla de esta pantalla')).not.toBeInTheDocument()
 		await userEvent.clear(input)
 		await userEvent.type(input, 'adiós')
-		await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-		expect(sent).toEqual({ msg: 'adiós' })
+		await waitFor(() => expect(sent).toEqual({ msg: 'adiós' }), { timeout: 3000 })
 	})
 
 	it('la invitación dice qué se podrá hacer y se acepta', async () => {

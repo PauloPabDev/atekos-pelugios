@@ -82,7 +82,10 @@ test('template y vars refrescan el detalle de esa pantalla (con un respiro entre
 	FakeSource.last.emit('vars', { displayId: 'd1', keys: ['b'] })
 	FakeSource.last.emit('template', { displayId: 'd1', templateId: 'x', rev: 'r' })
 	act(() => void vi.advanceTimersByTime(1000))
-	expect(spy).toHaveBeenCalledTimes(1)
-	expect(spy).toHaveBeenCalledWith({ queryKey: ['display', 'md-34B7DA01ABCD'] })
+	// una recarga para las tres: el detalle del dueño y la vista de quien la comparte
+	expect(spy.mock.calls.map(([f]) => f)).toEqual([
+		{ queryKey: ['display', 'md-34B7DA01ABCD'] },
+		{ queryKey: ['shared-view', 'd1'] },
+	])
 	vi.useRealTimers()
 })
