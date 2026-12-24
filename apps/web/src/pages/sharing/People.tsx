@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Permission } from '@atekos/shared'
 import * as api from '../../api'
 import { Problems } from '../../components/Problems'
-import { Loading, Switch } from '../../components/ui'
-import { ActivityList, PERMISSIONS, PermissionChecks } from './common'
+import { Loading } from '../../components/ui'
+import { Chip, Permisos } from '../../dicho/Permisos'
 
 const useMembers = (deviceId: string) =>
 	useQuery({ queryKey: ['members', deviceId], queryFn: () => api.getMembers(deviceId), refetchInterval: 5000 })
@@ -16,105 +16,106 @@ export function SharedBadge({ deviceId }: { deviceId: string }) {
 	return <span className="badge">{data.paused ? 'Acceso en pausa' : `Compartida con ${n}`}</span>
 }
 
-// Pestaña «Personas» de la pantalla: quién entra y qué puede hacer
+// «Compartir»: la invitación es una frase con los permisos dentro; debajo, quién la usa. Solo el dueño llega aquí.
 export function People({ d }: { d: api.DisplayDetailV2 }) {
 	const qc = useQueryClient()
 	const id = d.deviceId
 	const list = useMembers(id)
 	const refresh = () => qc.invalidateQueries({ queryKey: ['members', id] })
 	const act = useMutation({ mutationFn: (fn: () => Promise<void>) => fn(), onSuccess: refresh })
-	const [permissions, setPermissions] = useState<Permission[]>([])
-	const invite = useMutation({ mutationFn: (v: Parameters<typeof api.inviteMember>[1]) => api.inviteMember(id, v) })
+	const [permissions, setPermissions] = useState<Permission[]>(['datos'])
+	const [link, setLink] = useState(false)
+	const [username, setUsername] = useState('')
+	const invite = useMutation({
+		mutationFn: (v: Parameters<typeof api.inviteMember>[1]) => api.inviteMember(id, v),
+		onSuccess: () => {
+			setUsername('')
+			return refresh()
+		},
+	})
 
-	const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+	const onSubmit = (e: FormEvent) => {
 		e.preventDefault()
-		const form = e.currentTarget
-		const f = new FormData(form)
-		invite.mutate(
-			{ username: String(f.get('username')).trim(), permissions, link: f.get('link') === 'on' },
-			{
-				onSuccess: () => {
-					form.reset()
-					setPermissions([])
-					void refresh()
-				},
-			},
-		)
+		invite.mutate({ username: username.trim(), permissions, link })
 	}
 
 	if (!list.data) return list.error ? <Problems lines={api.errorLines(list.error)} /> : <Loading />
-	const { members, paused, activity } = list.data
+	const { members, paused } = list.data
 
 	return (
-		<div className="space-y-4">
-			<form className="card space-y-3 p-4" onSubmit={onSubmit}>
-				<h2>Invitar</h2>
-				<p className="text-sm text-fg-muted">
+		<div className="space-y-8">
+			<form aria-label="Invitar" className="space-y-4" onSubmit={onSubmit}>
+				<p className="frase">
+					Quiero compartir {d.name} con{' '}
+					<input
+						className="w-input"
+						aria-label="Nombre de usuario"
+						placeholder="usuario"
+						required
+						maxLength={40}
+						autoComplete="off"
+						autoCapitalize="none"
+						size={Math.max(7, username.length)}
+						value={username}
+						onChange={(e) => setUsername(e.target.value)}
+					/>
+					. Puede <Permisos value={permissions} onChange={setPermissions} />. Y{' '}
+					<Chip on={link} onClick={() => setLink(!link)}>
+						le pido ver una suya
+					</Chip>
+					.
+				</p>
+				<p className="text-fg-muted">
 					Quien acepte verá los datos que muestra esta pantalla. Borrar, tokens, webhooks y ajustes siguen siendo solo
 					tuyos.
 				</p>
-				<label className="field max-w-xs">
-					Nombre de usuario
-					<input name="username" required maxLength={40} autoComplete="off" />
-				</label>
-				<PermissionChecks value={permissions} onChange={setPermissions} />
-				<label className="flex items-center gap-1.5 text-sm">
-					<input type="checkbox" name="link" />
-					Vincular: pedirle que me deje ver también una pantalla suya
-				</label>
 				<Problems lines={api.errorLines(invite.error)} />
 				<button className="btn btn-primary" disabled={invite.isPending}>
 					Invitar
 				</button>
+				<p role="status" className="font-semibold empty:hidden">
+					{invite.isSuccess && `Invitación enviada a ${invite.variables.username}.`}
+				</p>
 			</form>
 
 			{members.length > 0 && (
-				<section className="card p-4">
-					<div className="flex flex-wrap items-center justify-between gap-2">
-						<h2>Personas</h2>
-						<button
-							type="button"
-							className={paused ? 'btn btn-primary' : 'btn btn-secondary'}
-							onClick={() => act.mutate(() => api.pauseSharing(id, !paused))}
-						>
-							{paused ? 'Reanudar acceso' : 'Pausar todo'}
-						</button>
-					</div>
-					<ul className="mt-2 divide-y divide-line">
+				<section aria-labelledby="quien" className="space-y-3 border-t-[3px] border-fg pt-3">
+					<h2 id="quien">Quién la usa</h2>
+					<ul className="divide-y-2 divide-line">
 						{members.map((p) => (
-							<li key={p.userId} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3 text-sm">
-								<span className="min-w-32 font-medium">
-									{p.username} {p.status === 'invited' && <span className="badge">Sin aceptar</span>}
-								</span>
-								{PERMISSIONS.map(([permission, label]) => {
-									const on = p.permissions.includes(permission)
-									const next = on ? p.permissions.filter((x) => x !== permission) : [...p.permissions, permission]
-									return (
-										<span key={permission} className="flex items-center gap-1.5">
-											<Switch
-												checked={on}
-												label={`${label}: ${p.username}`}
-												busy={act.isPending}
-												onChange={() => act.mutate(() => api.setMemberPermissions(id, p.userId, next))}
-											/>
-											{label}
-										</span>
-									)
-								})}
+							<li key={p.userId} className="space-y-1 py-4">
+								<p className="media">
+									{p.username}
+									{p.status === 'invited' && ' (sin aceptar)'} puede{' '}
+									<Permisos
+										value={p.permissions}
+										who={p.username}
+										busy={act.isPending}
+										onChange={(next) => act.mutate(() => api.setMemberPermissions(id, p.userId, next))}
+									/>
+									.
+								</p>
 								<button
 									type="button"
-									className="btn btn-ghost ml-auto"
+									className="btn btn-ghost -ml-3"
+									aria-label={`Quitar a ${p.username}`}
 									onClick={() => act.mutate(() => api.removeMember(id, p.userId))}
 								>
-									Quitar
+									Quitar a {p.username}
 								</button>
 							</li>
 						))}
 					</ul>
+					<button
+						type="button"
+						className={paused ? 'btn btn-primary' : 'btn btn-secondary'}
+						onClick={() => act.mutate(() => api.pauseSharing(id, !paused))}
+					>
+						{paused ? 'Reanudar acceso' : 'Pausar todo'}
+					</button>
 					<Problems lines={api.errorLines(act.error)} />
 				</section>
 			)}
-			<ActivityList items={activity} />
 		</div>
 	)
 }

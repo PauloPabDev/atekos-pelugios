@@ -5,6 +5,8 @@ import type { Permission, SharedList, SharedView } from '@atekos/shared'
 import type { ServerVars } from '@atekos/shared/v2'
 import * as api from '../../api'
 import { Antes, lastSender } from '../../dicho/Antes'
+import { Guia, startGuide } from '../../dicho/Guia'
+import { permissionWords } from '../../dicho/Permisos'
 import { Placa } from '../../dicho/Placa'
 import { useToast } from '../../components/Toasts'
 import { Problems } from '../../components/Problems'
@@ -86,6 +88,7 @@ function Invitation({
 	invitation: SharedList['invitations'][number]
 	run: (fn: () => Promise<void>) => void
 }) {
+	const navigate = useNavigate()
 	const displays = useQuery({ queryKey: ['displays'], queryFn: api.listDisplays, enabled: i.link })
 	const screens = displays.data?.filter((d) => d.protocol === 2) ?? []
 	const [deviceId, setDeviceId] = useState('')
@@ -116,7 +119,13 @@ function Invitation({
 				<button
 					type="button"
 					className="btn btn-primary"
-					onClick={() => run(() => api.acceptShared(i.id, deviceId ? { deviceId, permissions } : undefined))}
+					onClick={() =>
+						run(async () => {
+							await api.acceptShared(i.id, deviceId ? { deviceId, permissions } : undefined)
+							startGuide()
+							void navigate(`/compartidas/${i.id}`)
+						})
+					}
 				>
 					Aceptar
 				</button>
@@ -138,7 +147,18 @@ const useShared = (id: string) =>
 	useQuery({ queryKey: ['shared-view', id], queryFn: () => api.getShared(id), refetchInterval: 5000, retry: false })
 
 // La pantalla tal como se ve: simulada con su plantilla y sus datos
-function Screen({ view, vars, note }: { view: SharedView; vars?: ServerVars; note?: string | undefined }) {
+function Screen({
+	view,
+	vars,
+	note,
+	caption = true,
+}: {
+	view: SharedView
+	vars?: ServerVars
+	note?: string | undefined
+	/** la principal no lo lleva: la página ya dice cuál es */
+	caption?: boolean
+}) {
 	const assets = useQuery({
 		queryKey: ['shared-assets', view.id, view.rev],
 		queryFn: () => api.getSharedAssets(view.id),
@@ -146,9 +166,11 @@ function Screen({ view, vars, note }: { view: SharedView; vars?: ServerVars; not
 	})
 	return (
 		<figure className="space-y-2">
-			<figcaption className="flex flex-wrap items-center justify-center gap-2 text-sm">
-				<strong>{view.name}</strong> de {view.owner} <Online online={view.online} />
-			</figcaption>
+			{caption && (
+				<figcaption className="flex flex-wrap items-center justify-center gap-2 text-sm">
+					<strong>{view.name}</strong> de {view.owner} <Online online={view.online} />
+				</figcaption>
+			)}
 			<Placa online={view.online} note={note} last={lastSender(view.activity)}>
 				<EnginePreview
 					deviceId={NO_DEVICE}
@@ -171,17 +193,8 @@ function Linked({ id }: { id: string }) {
 
 export function SharedPage() {
 	const { id = '' } = useParams()
-	const navigate = useNavigate()
-	const qc = useQueryClient()
 	const view = useShared(id)
 	useTitle(view.data?.name ?? 'Compartidas conmigo')
-	const leave = useMutation({
-		mutationFn: () => api.leaveShared(id),
-		onSuccess: async () => {
-			await qc.invalidateQueries({ queryKey: ['shared'] })
-			navigate('/compartidas')
-		},
-	})
 	const v = view.data
 
 	// al perder el acceso, lo último visto no se queda en la página
@@ -202,20 +215,13 @@ export function SharedPage() {
 
 	return (
 		<div className="space-y-4">
-			<ScreenTabs />
-			<PageHeader
-				title={v.name}
-				description={v.isOwner ? 'Tu pantalla.' : `De ${v.owner}. Puedes: ${canDo(v.permissions)}.`}
-				actions={
-					!v.isOwner && (
-						<button type="button" className="btn btn-ghost" onClick={() => leave.mutate()}>
-							Salir
-						</button>
-					)
-				}
-			/>
+			<div className="flex flex-wrap items-baseline gap-x-3">
+				<h1 className="text-lg wrap-anywhere">{v.name}</h1>
+				<p className="text-sm">{v.isOwner ? 'Tu pantalla.' : `De ${v.owner}.`}</p>
+			</div>
 			{/* key: al cambiar la plantilla, los borradores de la anterior no se arrastran */}
 			<Home key={`${v.id}:${v.rev}`} view={v} />
+			<Guia templates={v.permissions.includes('plantillas')} />
 		</div>
 	)
 }
@@ -242,7 +248,7 @@ function Home({ view }: { view: SharedView }) {
 	return (
 		<ScreenPage
 			color={colorOf(docs, vars)}
-			screen={<Screen view={view} vars={vars} note={sendNote(auto.status)} />}
+			screen={<Screen view={view} vars={vars} note={sendNote(auto.status)} caption={false} />}
 			data={
 				<>
 					<LiveData
@@ -273,6 +279,38 @@ function Home({ view }: { view: SharedView }) {
 				</>
 			}
 		/>
+	)
+}
+
+/** «Compartir» visto por quien no es el dueño: de quién es, qué puede y cómo salir */
+export function SharedPeople() {
+	const { id = '' } = useParams()
+	const navigate = useNavigate()
+	const qc = useQueryClient()
+	const view = useShared(id)
+	useTitle('Compartir', view.data?.name)
+	const leave = useMutation({
+		mutationFn: () => api.leaveShared(id),
+		onSuccess: async () => {
+			await qc.invalidateQueries({ queryKey: ['shared'] })
+			navigate('/compartidas')
+		},
+	})
+	if (view.error) return <Problems lines={api.errorLines(view.error)} />
+	const v = view.data
+	if (!v) return <Loading />
+	if (v.isOwner) return <p className="media">Es tu pantalla.</p>
+	return (
+		<div className="space-y-4">
+			<h1 className="sr-only">Quién la usa</h1>
+			<p className="frase">Es de {v.owner} y la usas tú.</p>
+			<p className="media">Puedes {permissionWords(v.permissions)}.</p>
+			<p className="text-fg-muted">Solo {v.owner} puede invitar a alguien más.</p>
+			<Problems lines={api.errorLines(leave.error)} />
+			<button type="button" className="btn btn-secondary" onClick={() => leave.mutate()}>
+				Salir de esta pantalla
+			</button>
+		</div>
 	)
 }
 

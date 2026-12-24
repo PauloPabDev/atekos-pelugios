@@ -13,7 +13,9 @@ export function ShareTab({ d }: { d: D }) {
 	return (
 		<div className="space-y-8">
 			<section aria-labelledby="personas" className="space-y-3">
-				<h2 id="personas">Personas</h2>
+				<h2 id="personas" className="sr-only">
+					Personas
+				</h2>
 				<People d={d} />
 			</section>
 			<section aria-labelledby="enlaces" className="space-y-3">

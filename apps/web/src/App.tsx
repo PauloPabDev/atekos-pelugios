@@ -42,7 +42,7 @@ import { Library, LibraryItemPage } from './pages/community/Library'
 import { PlazaPage } from './pages/community/Plaza'
 import { Links as LinksPage } from './pages/sharing/Links'
 import { RoomPage, Rooms } from './pages/sharing/Rooms'
-import { SharedPage, SharedTemplates, SharedWithMe } from './pages/sharing/Shared'
+import { SharedPage, SharedPeople, SharedTemplates, SharedWithMe } from './pages/sharing/Shared'
 import { PublicDevice } from './pages/PublicDevice'
 
 export function App() {
@@ -114,6 +114,7 @@ export function App() {
 					<Route path="/compartidas" element={<SharedWithMe />} />
 					<Route path="/compartidas/:id" element={<SharedPage />} />
 					<Route path="/compartidas/:id/plantillas" element={<SharedTemplates />} />
+					<Route path="/compartidas/:id/compartir" element={<SharedPeople />} />
 					<Route path="/enlaces" element={<LinksPage />} />
 					<Route path="/salas" element={<Rooms />} />
 					<Route path="/salas/:id" element={<RoomPage />} />
