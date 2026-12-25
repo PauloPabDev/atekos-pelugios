@@ -21,7 +21,7 @@ const RESET_EXPLAIN: Record<string, string> = {
 
 export function SettingsTab({ d }: { d: D }) {
 	return (
-		<div className="mx-auto max-w-2xl space-y-8">
+		<div className="mx-auto max-w-2xl space-y-6">
 			<Basics d={d} />
 			<Constants d={d} />
 			<Memory d={d} />

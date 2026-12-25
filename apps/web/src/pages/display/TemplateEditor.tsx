@@ -148,7 +148,7 @@ function Editor({ d, initial, saved }: { d: DisplayDetail; initial: DisplayTempl
 				</div>
 			</div>
 
-			<div className="lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+			<div className="lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-6">
 				<div className={`space-y-2 lg:sticky lg:top-8 ${panel === 'code' ? 'max-lg:hidden' : ''}`}>
 					{/* Ancho y alto auto: manda el tamaño ×2 del SVG, recortado por los máximos sin deformarse */}
 					<div className="mx-auto w-fit max-w-full rounded-xl bg-zinc-900 p-2 [&_svg]:h-auto [&_svg]:max-h-[calc(100svh-17rem)] [&_svg]:w-auto [&_svg]:max-w-full lg:[&_svg]:max-h-[calc(100svh-22rem)]">

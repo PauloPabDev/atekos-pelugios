@@ -356,7 +356,7 @@ function ContractV1() {
 						<a href="#esquemas">Esquemas</a>
 					</nav>
 
-					<section id="descargas" className="mt-8 scroll-mt-20 space-y-3">
+					<section id="descargas" className="mt-6 scroll-mt-20 space-y-3">
 						<h2>Descargas</h2>
 						<Downloads items={DOWNLOADS} />
 					</section>

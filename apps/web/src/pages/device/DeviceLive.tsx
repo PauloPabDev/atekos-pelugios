@@ -109,7 +109,7 @@ export function DeviceLive() {
 	const data = Object.entries(d.data)
 
 	return (
-		<div className="space-y-8">
+		<div className="space-y-6">
 			<div className="space-y-3">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 					<span className={`badge ${live === 'live' ? 'badge-success' : live === 'offline' ? 'badge-warning' : ''}`}>
@@ -200,7 +200,7 @@ export function DeviceLive() {
 				</p>
 			</section>
 
-			<div className="flex flex-col gap-8 lg:flex-row lg:items-start">
+			<div className="flex flex-col gap-6 lg:flex-row lg:items-start">
 				<section className="min-w-0 lg:flex-1">
 					<div className="mb-2 flex items-center justify-between gap-3">
 						<h2>Datos actuales</h2>

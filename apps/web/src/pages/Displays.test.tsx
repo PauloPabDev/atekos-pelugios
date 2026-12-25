@@ -20,7 +20,7 @@ const display: Display = {
 	updatedAt: now,
 }
 
-test('sin pantallas: el hueco en la repisa, «Añadir una pantalla» y la oferta de la visita guiada', async () => {
+test('sin pantallas: el hueco, «Añadir una pantalla» y la oferta de la visita guiada', async () => {
 	mockFetch({
 		'GET /api/v1/auth/me': () => ({ body: user }),
 		'GET /api/v1/displays': () => ({ body: [] }),
@@ -52,7 +52,7 @@ test('con una sola pantalla, / entra directo a ella: sus pestañas y la vuelta a
 	expect(screen.getByRole('link', { name: 'Mis pantallas' })).toHaveAttribute('href', '/displays')
 })
 
-test('cada pantalla se apoya en la repisa, con su estado en palabras', async () => {
+test('cada pantalla sale con su estado en palabras', async () => {
 	mockFetch({
 		'GET /api/v1/auth/me': () => ({ body: user }),
 		'GET /api/v1/displays': () => ({ body: [display] }),

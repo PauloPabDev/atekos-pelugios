@@ -52,7 +52,7 @@ function Consent({ id }: { id: string }) {
 		setPicked([...new Set(next)])
 	}
 	return (
-		<div className="card mx-auto max-w-md p-6 sm:mt-8 sm:p-8">
+		<div className="card mx-auto max-w-md p-6 sm:mt-6 sm:p-8">
 			<span
 				className="grid size-12 place-items-center rounded-xl border border-line bg-subtle text-lg font-semibold text-fg"
 				aria-hidden="true"

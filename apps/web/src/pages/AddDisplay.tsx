@@ -70,7 +70,7 @@ export function AddDisplay() {
 				</p>
 			</div>
 
-			<details className="card mt-8 p-4">
+			<details className="card mt-6 p-4">
 				<summary>Tengo un token / servidor propio</summary>
 				<Advanced />
 			</details>

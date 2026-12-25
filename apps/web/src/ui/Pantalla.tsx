@@ -1,4 +1,4 @@
-// La página de una pantalla: su nombre, cómo está, ella apoyada en la repisa, las pestañas colgando y debajo lo de la
+// La página de una pantalla: su nombre, cómo está, ella, las pestañas y debajo lo de la
 // pestaña. Vale igual para el dueño y para el invitado.
 import type { ReactNode } from 'react'
 import { EnVivo } from './Estado'
@@ -31,7 +31,7 @@ export function PaginaPantalla({
 				<div className={online ? 'w-full' : 'dormida w-full'}>{preview}</div>
 			</section>
 			<Pestanas label={`Partes de «${name}»`} tabs={tabs} />
-			<div className="mx-auto mt-8 grid max-w-[35rem] gap-8">{children}</div>
+			<div className="mx-auto mt-6 grid max-w-[35rem] gap-6">{children}</div>
 		</>
 	)
 }

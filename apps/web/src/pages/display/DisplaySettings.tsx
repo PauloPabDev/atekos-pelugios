@@ -43,7 +43,7 @@ export function DisplaySettings() {
 	}
 
 	return (
-		<div className="space-y-8">
+		<div className="space-y-6">
 			<section>
 				<form
 					className="card"
@@ -105,8 +105,8 @@ export function DisplaySettings() {
 					{confirming ? (
 						<>
 							<p className="mt-1 text-sm text-fg">
-								¿Borrar «{name}»? Se borran sus plantillas, sus datos y sus programas, y sus tokens dejan de funcionar al
-								momento. No se puede deshacer.
+								¿Borrar «{name}»? Se borran sus plantillas, sus datos y sus programas, y sus tokens dejan de funcionar
+								al momento. No se puede deshacer.
 							</p>
 							<div className="mt-4 flex flex-wrap gap-2">
 								<button

@@ -38,7 +38,7 @@ export function People({ d }: { d: api.DisplayDetailV2 }) {
 	const person = members.find((p) => p.userId === editing)
 
 	return (
-		<div className="grid gap-12">
+		<div className="grid gap-8">
 			<section aria-label="Quién la usa" className="filas">
 				<ul className="filas">
 					<li className="fila">

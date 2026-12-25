@@ -1,4 +1,4 @@
-// Las partes de una pantalla: cuelgan de la repisa
+// Las partes de una pantalla: una fila bajo ella
 import { NavLink } from 'react-router'
 import { Icono, type IconoName } from './Icono'
 

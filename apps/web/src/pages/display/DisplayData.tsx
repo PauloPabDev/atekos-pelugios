@@ -48,7 +48,7 @@ export function DisplayData() {
 		keys.map((k) => <VarRow key={k} name={k} saved={values[k]} value={edits[k]} onChange={(v) => edit(k, v)} />)
 
 	return (
-		<div className="lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-8">
+		<div className="lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-6">
 			<details open className="mb-6 lg:sticky lg:top-28 lg:order-last lg:mb-0">
 				<summary>Vista previa</summary>
 				<div className="mx-auto mt-2 w-fit max-w-full rounded-xl bg-zinc-900 p-2 [&_svg]:h-auto [&_svg]:max-h-[30svh] [&_svg]:w-auto [&_svg]:max-w-full lg:[&_svg]:max-h-[calc(100svh-16rem)]">

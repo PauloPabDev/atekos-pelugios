@@ -36,7 +36,7 @@ function useEnter<T>(mutationFn: (input: T) => Promise<unknown>) {
 function Marca({ to, label }: { to: string; label: string }) {
 	return (
 		<header className="mx-auto flex min-h-14 w-full max-w-5xl items-center justify-between gap-4 px-(--margen) py-2">
-			<Link to="/" className="enlace text-lg">
+			<Link to="/" className="enlace marca">
 				Atekos
 			</Link>
 			<Link to={to} className="enlace">
@@ -52,7 +52,7 @@ export function Bienvenida() {
 	return (
 		<div className="min-h-dvh overflow-x-clip">
 			<Marca to="/login" label="Entrar" />
-			<main className="bienvenida mx-auto grid w-full max-w-5xl justify-items-center gap-8 px-(--margen) pb-12 text-center">
+			<main className="bienvenida mx-auto grid w-full max-w-5xl justify-items-center gap-6 px-(--margen) pb-8 text-center">
 				<div className="escena a-sangre">
 					<Thumb template={HOLA} label="Una pantalla de Atekos que dice «Hola, mundo»" />
 				</div>
@@ -85,7 +85,7 @@ function AuthFrame({
 	return (
 		<div className="min-h-dvh">
 			<Marca {...other} />
-			<main className="mx-auto grid w-full max-w-[29rem] gap-6 px-(--margen) pt-8 pb-12">
+			<main className="mx-auto grid w-full max-w-[29rem] gap-6 px-(--margen) pt-6 pb-8">
 				<h1>{title}</h1>
 				{description && <p>{description}</p>}
 				{children}

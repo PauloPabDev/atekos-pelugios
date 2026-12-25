@@ -1,4 +1,4 @@
-// «Mis pantallas»: las propias y las que me comparten, cada una apoyada en la repisa con lo que muestra
+// «Mis pantallas»: las propias y las que me comparten, cada una con lo que muestra
 import { type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -63,7 +63,7 @@ export function Displays() {
 	const loaded = !!displays.data && !shared.isPending
 
 	return (
-		<div className="grid gap-8">
+		<div className="grid gap-6">
 			<div className="flex flex-wrap items-center justify-between gap-4">
 				<h1>Mis pantallas</h1>
 				{items.length > 0 && (

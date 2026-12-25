@@ -154,7 +154,7 @@ test('Variables: cada una en su fila; se cambia, sale sola y avisa que llegó', 
 	// varios seguidos: interruptor, opciones, tono y texto, sin pasar de un envío por segundo
 	await userEvent.click(screen.getByRole('switch', { name: 'Luz' }))
 	await userEvent.click(within(screen.getByRole('group', { name: 'Modo' })).getByRole('button', { name: 'b' }))
-	await userEvent.click(within(screen.getByRole('group', { name: 'Color' })).getByRole('button', { name: 'Lila' }))
+	await userEvent.click(within(screen.getByRole('group', { name: 'Color' })).getByRole('button', { name: 'Azul' }))
 	const mensaje = screen.getByRole('textbox', { name: 'Mensaje' })
 	await userEvent.clear(mensaje)
 	await userEvent.type(mensaje, 'Adiós{Enter}')
@@ -164,7 +164,7 @@ test('Variables: cada una en su fila; se cambia, sale sola y avisa que llegó', 
 				nivel: 7,
 				luz: true,
 				modo: 'b',
-				color: '#c9b8f0',
+				color: '#1f5fad',
 				mensaje: 'Adiós',
 			}),
 		{ timeout: 5000 },

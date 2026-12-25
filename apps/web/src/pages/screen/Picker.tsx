@@ -1,4 +1,4 @@
-// «Cambiar plantilla»: cada una apoyada en la repisa. Al tocar una se pregunta antes, con la de ahora y la nueva a la
+// «Cambiar plantilla»: cada una con su vista. Al tocar una se pregunta antes, con la de ahora y la nueva a la
 // vista, porque reemplaza lo que ven todos.
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
@@ -65,7 +65,7 @@ export function Picker({
 		)
 
 	return (
-		<div className="grid gap-12">
+		<div className="grid gap-8">
 			{groups
 				.filter((g) => g.items.length)
 				.map((g) => (

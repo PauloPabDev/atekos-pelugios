@@ -152,7 +152,7 @@ function Shell({ user }: { user?: User }) {
 			<main
 				id="contenido"
 				tabIndex={-1}
-				className={`mx-auto w-full flex-1 ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-(--margen) pt-2 pb-12 outline-none`}
+				className={`mx-auto w-full flex-1 ${wide ? 'max-w-7xl' : 'max-w-5xl'} px-(--margen) pt-2 pb-8 outline-none`}
 				data-live={status}
 			>
 				<Outlet />
@@ -242,7 +242,7 @@ function Visitor() {
 
 function NotFound() {
 	return (
-		<div className="mx-auto flex max-w-md flex-col items-center py-16 text-center">
+		<div className="mx-auto flex max-w-md flex-col items-center py-10 text-center">
 			<p className="font-mono text-sm text-fg-subtle">404</p>
 			<h1 className="mt-2">No encontramos esta página</h1>
 			<p className="mt-2 text-sm text-fg-muted">El enlace está roto o la página ya no existe.</p>

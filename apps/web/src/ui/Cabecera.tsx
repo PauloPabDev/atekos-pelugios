@@ -40,7 +40,7 @@ export function Cabecera({ user }: { user?: User | undefined }) {
 					<span className="truncate">{back.label}</span>
 				</Link>
 			) : (
-				<Link to="/" className="enlace text-lg">
+				<Link to="/" className="enlace marca">
 					Atekos
 				</Link>
 			)}

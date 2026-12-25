@@ -52,8 +52,8 @@ export function DisplayLive() {
 	const offline = !d.online
 
 	return (
-		<div className="space-y-8">
-			<div className="grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8">
+		<div className="space-y-6">
+			<div className="grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-6">
 				<section aria-labelledby="ahora">
 					<h2 id="ahora" className="mb-3 text-center lg:text-left">
 						Así se ve ahora

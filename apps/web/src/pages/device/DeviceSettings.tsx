@@ -64,7 +64,7 @@ export function DeviceSettings() {
 	}
 
 	return (
-		<div className="space-y-8">
+		<div className="space-y-6">
 			<form
 				className="card"
 				aria-labelledby="ajustes-general"

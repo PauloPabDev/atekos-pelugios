@@ -1,11 +1,13 @@
-# Diseño de la web: «repisa»
+# Diseño de la web: «Paulo»
 
-Guía: https://claude.ai/artifact/PqqhrKwFxFLqhLY2rxdJYA · Orden de la información: https://claude.ai/artifact/F2jqAchsbyadJL13SpxkP2
+Design system: https://claude.ai/artifact/C1XMn4UipoWor2Nho41z3k · Orden de la información: https://claude.ai/artifact/F2jqAchsbyadJL13SpxkP2
 
-- Colores: miel `#F3BD58` (solo el botón principal, uno por página), texto `#14233F`, fondo `#B9D9EF`, fondo claro `#E3F0FA`, bien `#0B4A35`, espera `#613600`, error `#8A1C12`. De noche se invierten texto y fondo (`src/index.css`).
-- Gabarito 400 y 600. Espacios 8/16/24/32/48. Botones de 44 px.
-- La repisa (línea de 10 px) es la única firma: ahí se apoyan las pantallas y cuelgan las pestañas. Sin tarjetas.
-- Seis íconos Phosphor bold (`src/ui/Icono.tsx`), siempre con palabra.
+- Colores: mostaza `#D9A21B`, blanco `#FFFDF7`, esmeralda `#0A5C42`, negro `#141414`; rojo y azul solo para estados. Sin degradados ni sombras suaves (`src/index.css`).
+- El sistema no define tema oscuro: aquí el fondo es el negro y la marca pasa a mostaza.
+- Schibsted Grotesk en títulos, Red Hat Mono en textos (servidas desde `src/assets`). Radios 4 y 8. Objetivos de 44 px.
+- Botón principal en esmeralda con sombra dura; botones en etiqueta (mayúsculas).
+- Una sola ola: la franja de arriba. La mostaza en bloque solo en la portada y la visita guiada.
+- Sin tarjetas, sin animaciones ni transiciones de adorno. Iconos Lucide 1.5 (`src/ui/Icono.tsx`), siempre con palabra.
 - Navegación: Mis pantallas → una pantalla (Variables · Eventos · Compartir · Más) → Cambiar plantilla. Sin barra inferior.
 - Piezas compartidas en `src/ui/` (pantalla, pestañas, hoja, estado, permisos, visita guiada).
 
